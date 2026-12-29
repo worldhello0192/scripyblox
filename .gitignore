@@ -1,0 +1,14 @@
+# Roblox Studio temp & lock files
+*.rbxl.lock
+*.rbxlx.lock
+*.rbxm.lock
+*.tmp
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local agent/editor state
+.sync_state.json
