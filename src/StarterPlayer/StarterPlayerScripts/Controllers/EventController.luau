@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
@@ -15,6 +16,7 @@ local CardView = require(script.Parent.CardView)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
+type CardInstance = GameTypes.CardInstance
 
 local EventController = {}
 
@@ -25,12 +27,65 @@ local _descLabel: TextLabel? = nil
 local _goldLabel: TextLabel? = nil
 local _contentFrame: Frame? = nil
 local _campfireStage: Frame? = nil
-local _campfireHandRow: Frame? = nil
+local _campfireDeckSpread: Frame? = nil
+local _campfireDeckGrid: Frame? = nil
+local _campfirePromptLabel: TextLabel? = nil
+local _campfireInputConn: RBXScriptConnection? = nil
+local _campfirePickingMode = false
+local _currentCampfireSnap: ActiveEventSnapshot? = nil
+local _campfireCard3DPart: Part? = nil
+local _campfireCard3DRoot: Frame? = nil
 local _resultLabel: TextLabel? = nil
 local _continueBtn: TextButton? = nil
 local _selectedUidA: string? = nil
 local _selectedUidB: string? = nil
 local _onDone: () -> ()
+
+local COMBAT_TABLE_PROPS = { "CombatBoard3D", "BalanceScale3D", "CombatBell3D", "LifeCandles3D", "OpponentEyes3D" }
+
+-- Hides combat board, scale, bell, candles, and eyes during Campfire so only the campfire diorama occupies the table
+local function setCombatPropsHiddenForCampfire(hidden: boolean)
+	local room = Workspace:FindFirstChild("DarkOmensRoom")
+	if not room then
+		return
+	end
+	for _, propName in COMBAT_TABLE_PROPS do
+		local obj = room:FindFirstChild(propName)
+		if obj then
+			for _, desc in obj:GetDescendants() do
+				if desc:IsA("BasePart") then
+					if hidden then
+						if desc:GetAttribute("CampPrevTrans") == nil then
+							desc:SetAttribute("CampPrevTrans", desc.Transparency)
+						end
+						desc.Transparency = 1
+					else
+						local prev = desc:GetAttribute("CampPrevTrans")
+						if type(prev) == "number" then
+							desc.Transparency = prev
+							desc:SetAttribute("CampPrevTrans", nil)
+						end
+					end
+				elseif desc:IsA("SurfaceGui") then
+					desc.Enabled = not hidden
+				elseif desc:IsA("PointLight") then
+					if hidden then
+						if desc:GetAttribute("CampPrevEnabled") == nil then
+							desc:SetAttribute("CampPrevEnabled", desc.Enabled)
+						end
+						desc.Enabled = false
+					else
+						local prev = desc:GetAttribute("CampPrevEnabled")
+						if type(prev) == "boolean" then
+							desc.Enabled = prev
+							desc:SetAttribute("CampPrevEnabled", nil)
+						end
+					end
+				end
+			end
+		end
+	end
+end
 
 local function setCampfireDioramaVisible(visible: boolean)
 	local room = Workspace:FindFirstChild("DarkOmensRoom")
@@ -42,15 +97,80 @@ local function setCampfireDioramaVisible(visible: boolean)
 		return
 	end
 
+	setCombatPropsHiddenForCampfire(visible)
+
 	for _, desc in camp:GetDescendants() do
 		if desc:IsA("BasePart") then
-			desc.Transparency = if visible then 0 else 1
+			local shownTrans = desc:GetAttribute("ShownTransparency")
+			local targetTrans = if type(shownTrans) == "number" then shownTrans else 0
+			desc.Transparency = if visible then targetTrans else 1
+		elseif desc:IsA("SurfaceGui") then
+			desc.Enabled = visible
 		elseif desc:IsA("PointLight") then
-			desc.Brightness = if visible then 1.8 else 0
+			desc.Enabled = visible
+			desc.Brightness = if visible then 2.4 else 0
 		elseif desc:IsA("ParticleEmitter") then
 			desc.Enabled = visible
 		end
 	end
+end
+
+local function clearCampfire3DCard()
+	if _campfireCard3DPart and _campfireCard3DPart.Parent then
+		_campfireCard3DPart:Destroy()
+	end
+	_campfireCard3DPart = nil
+	_campfireCard3DRoot = nil
+end
+
+local function renderCardOn3DHearth(card: CardInstance?)
+	clearCampfire3DCard()
+	if not card then
+		return
+	end
+
+	local room = Workspace:FindFirstChild("DarkOmensRoom")
+	local camp = if room then room:FindFirstChild("CampfireDiorama") else nil
+	local hearth = if camp then camp:FindFirstChild("CampfireHearthSlot") :: BasePart? else nil
+	local anchorFolder = if camp then camp:FindFirstChild("CampfireCard3D") else nil
+	if not hearth or not anchorFolder then
+		return
+	end
+
+	local part = Instance.new("Part")
+	part.Name = "CampfireActiveCard3D"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CastShadow = true
+	part.Material = Enum.Material.SmoothPlastic
+	part.Color = Color3.fromRGB(204, 168, 122)
+	part.Size = Vector3.new(1.32, 0.04, 1.02)
+	part.CFrame = hearth.CFrame + Vector3.new(0, 0.038, 0)
+	part.Parent = anchorFolder
+
+	local sgui = Instance.new("SurfaceGui")
+	sgui.Face = Enum.NormalId.Top
+	sgui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	sgui.CanvasSize = Vector2.new(236, 316)
+	sgui.LightInfluence = 0.05
+	sgui.Brightness = 1.15
+	sgui.Parent = part
+
+	local v = CardView.Create(sgui, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+	v.setData({
+		name = card.name,
+		species = card.species,
+		illustrationId = card.illustrationId,
+		attack = card.attack,
+		health = card.currentHealth,
+		cost = card.cost,
+		resourceType = card.resourceType,
+		sigils = card.sigils,
+	})
+
+	_campfireCard3DPart = part
+	_campfireCard3DRoot = v.root
 end
 
 local function animateCampfireMinisJump()
@@ -64,13 +184,13 @@ local function animateCampfireMinisJump()
 		if mini:IsA("Model") and string.sub(mini.Name, 1, 13) == "SurvivorMini_" then
 			for _, part in mini:GetDescendants() do
 				if part:IsA("BasePart") then
-					local orig = part.Position
-					local up = TweenService:Create(part, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-						Position = orig + Vector3.new(0, 0.38, 0),
+					local orig = part.CFrame
+					local up = TweenService:Create(part, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+						CFrame = orig + Vector3.new(0, 0.42, 0),
 					})
 					up:Play()
 					up.Completed:Connect(function()
-						TweenService:Create(part, TweenInfo.new(0.18, Enum.EasingStyle.Bounce), { Position = orig }):Play()
+						TweenService:Create(part, TweenInfo.new(0.2, Enum.EasingStyle.Bounce), { CFrame = orig }):Play()
 					end)
 				end
 			end
@@ -89,22 +209,70 @@ local function sendAction(payload: { [string]: any }): ActiveEventSnapshot?
 	return nil
 end
 
-local function renderCampfireEvent(snap: ActiveEventSnapshot)
-	if not _panel or not _campfireStage or not _campfireHandRow or not _resultLabel or not _continueBtn then
+local renderCampfireEvent: (snap: ActiveEventSnapshot) -> ()
+
+local function setCampfireDeckPickView(picking: boolean)
+	_campfirePickingMode = picking
+	if picking then
+		CameraController.SetMode("CampfireDeckPick")
+		if _campfireDeckSpread then
+			_campfireDeckSpread.Visible = true
+		end
+		if _campfirePromptLabel then
+			_campfirePromptLabel.Text = "Escolha uma carta do seu baralho para aquecer na fogueira  •  [W] Voltar aos Sobreviventes"
+		end
+	else
+		CameraController.SetMode("CampfireFocus")
+		if _campfireDeckSpread then
+			_campfireDeckSpread.Visible = false
+		end
+	end
+end
+
+local function disconnectCampfireKeys()
+	if _campfireInputConn then
+		_campfireInputConn:Disconnect()
+		_campfireInputConn = nil
+	end
+end
+
+local function bindCampfireKeys()
+	disconnectCampfireKeys()
+	_campfireInputConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if gameProcessed or not _gui or not _gui.Enabled or not _campfireStage or not _campfireStage.Visible then
+			return
+		end
+		local snap = _currentCampfireSnap
+		if not snap or snap.completed or (snap.campfireAttempt or 0) > 0 then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.S then
+			setCampfireDeckPickView(true)
+			AudioController.PlaySFX("Hover", 1.0, 0.25)
+		elseif input.KeyCode == Enum.KeyCode.W then
+			setCampfireDeckPickView(false)
+			AudioController.PlaySFX("Hover", 0.95, 0.25)
+		end
+	end)
+end
+
+renderCampfireEvent = function(snap: ActiveEventSnapshot)
+	if not _panel or not _campfireStage or not _campfireDeckSpread or not _campfireDeckGrid or not _resultLabel or not _continueBtn then
 		return
 	end
 
+	_currentCampfireSnap = snap
 	_panel.Visible = false
 	_campfireStage.Visible = true
 	setCampfireDioramaVisible(true)
-	CameraController.SetMode("TableCombat")
+	bindCampfireKeys()
 
 	for _, ch in _campfireStage:GetChildren() do
-		if ch.Name == "CampfireCardFocus" or ch.Name == "CampfireControls" or ch.Name == "CampfireHeader" then
+		if ch.Name == "CampfireControls" or ch.Name == "CampfireHeader" or ch.Name == "CampfireViewToggle" then
 			ch:Destroy()
 		end
 	end
-	for _, ch in _campfireHandRow:GetChildren() do
+	for _, ch in _campfireDeckGrid:GetChildren() do
 		if ch:IsA("TextButton") then
 			ch:Destroy()
 		end
@@ -112,8 +280,8 @@ local function renderCampfireEvent(snap: ActiveEventSnapshot)
 
 	local header = Instance.new("Frame")
 	header.Name = "CampfireHeader"
-	header.Size = UDim2.new(0.76, 0, 0, 62)
-	header.Position = UDim2.new(0.5, 0, 0.04, 0)
+	header.Size = UDim2.new(0.76, 0, 0, 52)
+	header.Position = UDim2.new(0.5, 0, 0.025, 0)
 	header.AnchorPoint = Vector2.new(0.5, 0)
 	UIStyleUtil.StyleParchmentPanel(header, ThemeConfig.Colors.CandleAmber)
 	header.Parent = _campfireStage
@@ -129,11 +297,16 @@ local function renderCampfireEvent(snap: ActiveEventSnapshot)
 	hText.TextScaled = true
 	hText.Text = if snap.completed
 		then (snap.resultMessage or "Fogueira encerrada.")
-		else `FOGUEIRA — Risco de perder a carta: {snap.campfireRiskPercent or 15}% (Tentativa #{(snap.campfireAttempt or 0) + 1})`
+		elseif _selectedUidA
+		then `FOGUEIRA — Risco de perder a carta: {snap.campfireRiskPercent or 15}% (Tentativa #{(snap.campfireAttempt or 0) + 1})`
+		else "FOGUEIRA DOS SOBREVIVENTES — Pressione [S] para abrir a visão das cartas"
 	hText.Parent = header
+	_campfirePromptLabel = hText
 
 	if snap.completed then
-		UIStyleUtil.CreateActionButton(_campfireStage, "VOLTAR AO MAPA", UDim2.new(0, 220, 0, 44), UDim2.new(0.5, 0, 0.78, 0), {
+		setCampfireDeckPickView(false)
+		clearCampfire3DCard()
+		UIStyleUtil.CreateActionButton(_campfireStage, "VOLTAR AO MAPA", UDim2.new(0, 220, 0, 44), UDim2.new(0.5, 0, 0.84, 0), {
 			onClick = function()
 				AudioController.PlaySFX("Confirm", 1.0, 0.4)
 				EventController.Hide()
@@ -143,8 +316,7 @@ local function renderCampfireEvent(snap: ActiveEventSnapshot)
 		return
 	end
 
-	-- Selected card placed directly over the 3D campfire on the table!
-	local activeCard = nil
+	local activeCard: CardInstance? = nil
 	if _selectedUidA then
 		for _, c in snap.deck do
 			if c.uid == _selectedUidA then
@@ -155,23 +327,14 @@ local function renderCampfireEvent(snap: ActiveEventSnapshot)
 	end
 
 	if activeCard then
-		local focus = CardView.Create(_campfireStage, UDim2.new(0, 148, 0, 204), UDim2.new(0.5, 0, 0.42, 0), false)
-		focus.root.Name = "CampfireCardFocus"
-		focus.setData({
-			name = activeCard.name,
-			species = activeCard.species,
-			illustrationId = activeCard.illustrationId,
-			attack = activeCard.attack,
-			health = activeCard.currentHealth,
-			cost = activeCard.cost,
-			resourceType = activeCard.resourceType,
-			sigils = activeCard.sigils,
-		})
+		-- Return camera directly to Campfire focus (Image 2) with card placed on the 3D hearth!
+		setCampfireDeckPickView(false)
+		renderCardOn3DHearth(activeCard)
 
 		local ctrl = Instance.new("Frame")
 		ctrl.Name = "CampfireControls"
-		ctrl.Size = UDim2.new(0.56, 0, 0, 48)
-		ctrl.Position = UDim2.new(0.5, 0, 0.65, 0)
+		ctrl.Size = UDim2.new(0.62, 0, 0, 48)
+		ctrl.Position = UDim2.new(0.5, 0, 0.86, 0)
 		ctrl.AnchorPoint = Vector2.new(0.5, 0.5)
 		ctrl.BackgroundTransparency = 1
 		ctrl.Parent = _campfireStage
@@ -183,70 +346,112 @@ local function renderCampfireEvent(snap: ActiveEventSnapshot)
 				return
 			end
 			if #nextSnap.deck < prevCount then
-				-- Card was consumed by the flames!
 				AudioController.PlaySFX("Cancel", 0.8, 0.5)
-				CameraController.Shake(0.12, 0.25)
+				CameraController.Shake(0.14, 0.28)
 				animateCampfireMinisJump()
-				CardView.AnimateBurnDeath(focus.root)
+				if _campfireCard3DRoot and _campfireCard3DPart then
+					TweenService:Create(_campfireCard3DPart, TweenInfo.new(0.35), {
+						Color = Color3.fromRGB(10, 8, 8),
+						Transparency = 1,
+					}):Play()
+					CardView.AnimateBurnDeath(_campfireCard3DRoot)
+				end
+				clearCampfire3DCard()
 			else
 				AudioController.PlaySFX("CardSelect", 1.15, 0.45)
-				CardView.AnimateGoldUpgrade(focus.root)
+				if _campfireCard3DRoot then
+					CardView.AnimateGoldUpgrade(_campfireCard3DRoot)
+				end
 				task.wait(0.25)
 			end
 			renderCampfireEvent(nextSnap)
 		end
 
-		UIStyleUtil.CreateActionButton(ctrl, "+1 ATAQUE", UDim2.new(0, 150, 0, 42), UDim2.new(0.2, 0, 0.5, 0), {
+		UIStyleUtil.CreateActionButton(ctrl, "+1 ATAQUE", UDim2.new(0, 150, 0, 42), UDim2.new(0.18, 0, 0.5, 0), {
 			onClick = function() triggerWarm("Attack") end,
 		})
 		UIStyleUtil.CreateActionButton(ctrl, "+2 VIDA", UDim2.new(0, 150, 0, 42), UDim2.new(0.5, 0, 0.5, 0), {
 			onClick = function() triggerWarm("Health") end,
 		})
 		if (snap.campfireAttempt or 0) > 0 then
-			UIStyleUtil.CreateActionButton(ctrl, "RECOLHER", UDim2.new(0, 140, 0, 42), UDim2.new(0.82, 0, 0.5, 0), {
+			UIStyleUtil.CreateActionButton(ctrl, "RECOLHER", UDim2.new(0, 150, 0, 42), UDim2.new(0.82, 0, 0.5, 0), {
 				onClick = function()
 					local nextSnap = sendAction({ action = "Stop" })
 					if nextSnap then renderCampfireEvent(nextSnap) end
 				end,
 			})
+		elseif (snap.campfireAttempt or 0) == 0 then
+			UIStyleUtil.CreateActionButton(ctrl, "[S] TROCAR", UDim2.new(0, 140, 0, 42), UDim2.new(0.82, 0, 0.5, 0), {
+				onClick = function()
+					_selectedUidA = nil
+					clearCampfire3DCard()
+					setCampfireDeckPickView(true)
+					renderCampfireEvent(snap)
+				end,
+			})
 		end
+		return
 	end
 
-	-- Bottom hand of cards to pick which creature goes into the fire (when attempt == 0)
-	if (snap.campfireAttempt or 0) == 0 then
-		for idx, card in snap.deck do
-			local wrapper = Instance.new("TextButton")
-			wrapper.Size = UDim2.new(0, 118, 0, 162)
-			wrapper.BackgroundTransparency = 1
-			wrapper.Text = ""
-			wrapper.AutoButtonColor = false
-			wrapper.Parent = _campfireHandRow
-
-			local v = CardView.Create(wrapper, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
-			v.setData({
-				name = card.name,
-				species = card.species,
-				illustrationId = card.illustrationId,
-				attack = card.attack,
-				health = card.currentHealth,
-				cost = card.cost,
-				resourceType = card.resourceType,
-				sigils = card.sigils,
-			})
-
-			wrapper.MouseEnter:Connect(function()
-				TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.new(0.5, 0, 0.5, -16) }):Play()
-				AudioController.PlaySFX("Hover", 1.05 + idx * 0.03, 0.2)
-			end)
-			wrapper.MouseLeave:Connect(function()
-				TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.fromScale(0.5, 0.5) }):Play()
-			end)
-			wrapper.Activated:Connect(function()
-				_selectedUidA = card.uid
-				AudioController.PlaySFX("Confirm", 1.05, 0.35)
+	-- No card chosen yet: allow toggling between CampfireFocus (Image 2) and CampfireDeckPick (Image 3) via S / W!
+	clearCampfire3DCard()
+	local toggleBtn = UIStyleUtil.CreateActionButton(
+		_campfireStage,
+		if _campfirePickingMode then "[W] VER FOGUEIRA" else "[S] ABRIR BARALHO",
+		UDim2.new(0, 220, 0, 42),
+		UDim2.new(0.5, 0, 0.91, 0),
+		{
+			onClick = function()
+				setCampfireDeckPickView(not _campfirePickingMode)
 				renderCampfireEvent(snap)
-			end)
-		end
+			end,
+		}
+	)
+	toggleBtn.Name = "CampfireViewToggle"
+
+	if not _campfirePickingMode then
+		CameraController.SetMode("CampfireFocus")
+		_campfireDeckSpread.Visible = false
+	else
+		CameraController.SetMode("CampfireDeckPick")
+		_campfireDeckSpread.Visible = true
+	end
+
+	-- Build the wide table-spread grid of all deck cards (Image 3!) inside _campfireDeckGrid
+	for idx, card in snap.deck do
+		local wrapper = Instance.new("TextButton")
+		wrapper.Name = "DeckPickCard_" .. tostring(idx)
+		wrapper.Size = UDim2.new(0, 120, 0, 166)
+		wrapper.BackgroundTransparency = 1
+		wrapper.Text = ""
+		wrapper.AutoButtonColor = false
+		wrapper.Parent = _campfireDeckGrid
+
+		local v = CardView.Create(wrapper, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+		v.setData({
+			name = card.name,
+			species = card.species,
+			illustrationId = card.illustrationId,
+			attack = card.attack,
+			health = card.currentHealth,
+			cost = card.cost,
+			resourceType = card.resourceType,
+			sigils = card.sigils,
+		})
+
+		wrapper.MouseEnter:Connect(function()
+			TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.new(0.5, 0, 0.5, -14) }):Play()
+			AudioController.PlaySFX("Hover", 1.05 + idx * 0.03, 0.2)
+		end)
+		wrapper.MouseLeave:Connect(function()
+			TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+		end)
+		wrapper.Activated:Connect(function()
+			_selectedUidA = card.uid
+			AudioController.PlaySFX("Confirm", 1.05, 0.35)
+			setCampfireDeckPickView(false)
+			renderCampfireEvent(snap)
+		end)
 	end
 end
 
@@ -256,7 +461,9 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		return
 	end
 
+	disconnectCampfireKeys()
 	setCampfireDioramaVisible(false)
+	clearCampfire3DCard()
 	if _campfireStage then _campfireStage.Visible = false end
 	if _panel then _panel.Visible = true end
 
@@ -525,7 +732,7 @@ function EventController.Init(callbacks: { onDone: () -> () })
 		end,
 	})
 
-	-- Transparent overlay for 3D Campfire on the wooden table
+	-- Transparent overlay for 3D Campfire diorama on the wooden table
 	local campStage = Instance.new("Frame")
 	campStage.Name = "CampfireStage"
 	campStage.Size = UDim2.fromScale(1, 1)
@@ -534,21 +741,43 @@ function EventController.Init(callbacks: { onDone: () -> () })
 	campStage.Parent = gui
 	_campfireStage = campStage
 
-	local campHand = Instance.new("Frame")
-	campHand.Name = "CampfireHandRow"
-	campHand.Size = UDim2.new(0.92, 0, 0.25, 0)
-	campHand.Position = UDim2.new(0.5, 0, 0.85, 0)
-	campHand.AnchorPoint = Vector2.new(0.5, 0.5)
-	campHand.BackgroundTransparency = 1
-	campHand.Parent = campStage
-	_campfireHandRow = campHand
+	-- Wide open tabletop card grid spread matching Image 3 (revealed when pressing S!)
+	local deckSpread = Instance.new("Frame")
+	deckSpread.Name = "CampfireDeckSpread"
+	deckSpread.Size = UDim2.new(0.88, 0, 0.56, 0)
+	deckSpread.Position = UDim2.new(0.5, 0, 0.56, 0)
+	deckSpread.AnchorPoint = Vector2.new(0.5, 0.5)
+	deckSpread.BackgroundColor3 = ThemeConfig.Colors.DarkWood
+	deckSpread.BackgroundTransparency = 0.25
+	deckSpread.BorderSizePixel = 0
+	deckSpread.Visible = false
+	deckSpread.Parent = campStage
+	Instance.new("UICorner", deckSpread).CornerRadius = UDim.new(0, 6)
+	local spreadStroke = Instance.new("UIStroke")
+	spreadStroke.Color = ThemeConfig.Colors.CandleAmber
+	spreadStroke.Thickness = 2
+	spreadStroke.Transparency = 0.35
+	spreadStroke.Parent = deckSpread
+	_campfireDeckSpread = deckSpread
 
-	local list = Instance.new("UIListLayout")
-	list.FillDirection = Enum.FillDirection.Horizontal
-	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	list.VerticalAlignment = Enum.VerticalAlignment.Center
-	list.Padding = UDim.new(0, 10)
-	list.Parent = campHand
+	local deckGrid = Instance.new("ScrollingFrame")
+	deckGrid.Name = "CampfireDeckGrid"
+	deckGrid.Size = UDim2.new(1, -24, 1, -20)
+	deckGrid.Position = UDim2.fromScale(0.5, 0.5)
+	deckGrid.AnchorPoint = Vector2.new(0.5, 0.5)
+	deckGrid.BackgroundTransparency = 1
+	deckGrid.BorderSizePixel = 0
+	deckGrid.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	deckGrid.CanvasSize = UDim2.new(0, 0, 0, 0)
+	deckGrid.Parent = deckSpread
+	_campfireDeckGrid = deckGrid :: any
+
+	local gridLayout = Instance.new("UIGridLayout")
+	gridLayout.CellSize = UDim2.new(0, 120, 0, 166)
+	gridLayout.CellPadding = UDim2.new(0, 8, 0, 10)
+	gridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	gridLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+	gridLayout.Parent = deckGrid
 
 	gui.Parent = playerGui
 	_gui = gui
@@ -560,12 +789,17 @@ function EventController.Show(snap: ActiveEventSnapshot)
 	end
 	_selectedUidA = nil
 	_selectedUidB = nil
+	_campfirePickingMode = false
 	renderEvent(snap)
 	_gui.Enabled = true
 end
 
 function EventController.Hide()
+	disconnectCampfireKeys()
+	clearCampfire3DCard()
 	setCampfireDioramaVisible(false)
+	_campfirePickingMode = false
+	_currentCampfireSnap = nil
 	if _gui then
 		_gui.Enabled = false
 	end

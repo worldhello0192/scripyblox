@@ -21,7 +21,7 @@ export type CardViewData = {
 
 export type CardViewHandle = {
 	root: Frame,
-	artButton: TextButton,
+	artButton: any,
 	setData: (data: CardViewData) -> (),
 }
 
@@ -126,17 +126,20 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	costLabel.Parent = root
 	Instance.new("UICorner", costLabel).CornerRadius = UDim.new(0, 3)
 
-	local artButton = Instance.new("TextButton")
+	-- Use Frame when not interactive so child clicks on Hand/Deck cards bubble cleanly to their TextButton wrapper
+	local artButton: any = if artClickable then Instance.new("TextButton") else Instance.new("Frame")
 	artButton.Name = "ArtSlot"
 	artButton.Size = UDim2.new(0.86, 0, 0.44, 0)
 	artButton.Position = UDim2.new(0.5, 0, 0.4, 0)
 	artButton.AnchorPoint = Vector2.new(0.5, 0.5)
 	artButton.BackgroundColor3 = ThemeConfig.Colors.Obsidian
 	artButton.BorderSizePixel = 0
-	artButton.Text = ""
-	artButton.AutoButtonColor = false
-	artButton.Active = if artClickable then true else false
-	artButton.Selectable = if artClickable then true else false
+	if artClickable then
+		artButton.Text = ""
+		artButton.AutoButtonColor = false
+		artButton.Active = true
+		artButton.Selectable = true
+	end
 	artButton.Parent = root
 	Instance.new("UICorner", artButton).CornerRadius = UDim.new(0, 4)
 

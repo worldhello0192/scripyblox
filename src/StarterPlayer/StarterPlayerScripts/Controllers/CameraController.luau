@@ -10,7 +10,13 @@ local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 type PlayerSettings = GameTypes.PlayerSettings
 
-export type CameraMode = "Seated" | "TableCombat" | "TableMap"
+export type CameraMode =
+	"Seated"
+	| "TableCombat"
+	| "CombatBoardTopDown"
+	| "CampfireFocus"
+	| "CampfireDeckPick"
+	| "TableMap"
 
 local CameraController = {}
 
@@ -21,9 +27,15 @@ local _started = false
 local _sensitivity = 1.0
 local _mode: CameraMode = "Seated"
 local _seatedCFrame = CFrame.lookAt(Vector3.new(0, 6.2, 5.6), Vector3.new(0, 3.8, -1.2))
--- Image 1 exact first-person combat angle: 3D scale & bell on left, 4x3 wood board right-center, eyes in black void
+-- [S] Normal first-person combat view: hand cards, scale, bell, front lanes & haunting eyes
 local _tableCombatCFrame = CFrame.lookAt(Vector3.new(0.08, 5.88, 3.98), Vector3.new(-0.18, 3.92, -0.55))
--- Image 2 top-down parchment map angle looking straight down onto the unrolled table map
+-- [W] Wider top-down combat board view: clear overview of all 4x3 lanes and incoming enemy queue
+local _combatTopDownCFrame = CFrame.lookAt(Vector3.new(0.42, 9.35, 2.70), Vector3.new(0.42, 3.55, 0.35))
+-- [Campfire W / Focus] Focused diorama view (5 spear survivors, palisade & glowing hearth)
+local _campfireFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.05, 3.35), Vector3.new(0, 3.95, -0.35))
+-- [Campfire S / DeckPick] Open lower-table view for choosing which card from the deck to warm
+local _campfireDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.15, 2.65), Vector3.new(0, 3.55, 0.95))
+-- Top-down parchment map angle
 local _tableMapCFrame = CFrame.lookAt(Vector3.new(0, 8.25, 0.08), Vector3.new(0, 3.57, 0.05))
 
 local _targetBaseCFrame = _seatedCFrame
@@ -76,6 +88,12 @@ function CameraController.SetMode(mode: CameraMode)
 	_mode = mode
 	if mode == "TableCombat" then
 		_targetBaseCFrame = _tableCombatCFrame
+	elseif mode == "CombatBoardTopDown" then
+		_targetBaseCFrame = _combatTopDownCFrame
+	elseif mode == "CampfireFocus" then
+		_targetBaseCFrame = _campfireFocusCFrame
+	elseif mode == "CampfireDeckPick" then
+		_targetBaseCFrame = _campfireDeckPickCFrame
 	elseif mode == "TableMap" then
 		_targetBaseCFrame = _tableMapCFrame
 	else
@@ -135,7 +153,17 @@ function CameraController.Start()
 			camera.CameraType = Enum.CameraType.Scriptable
 		end
 
-		local targetFov = if _mode == "TableCombat" then 54 elseif _mode == "TableMap" then 48 else 58
+		local targetFov = if _mode == "TableCombat"
+			then 54
+			elseif _mode == "CombatBoardTopDown"
+			then 52
+			elseif _mode == "CampfireFocus"
+			then 52
+			elseif _mode == "CampfireDeckPick"
+			then 55
+			elseif _mode == "TableMap"
+			then 48
+			else 58
 		camera.FieldOfView = camera.FieldOfView + (targetFov - camera.FieldOfView) * math.clamp(dt * 7.5, 0, 1)
 		local camAlpha = 1 - math.exp(-dt * 7.2)
 		_baseCFrame = _baseCFrame:Lerp(_targetBaseCFrame, camAlpha)
@@ -148,7 +176,9 @@ function CameraController.Start()
 			local mousePos = UserInputService:GetMouseLocation()
 			local nx = math.clamp((mousePos.X / viewport.X) * 2 - 1, -1, 1)
 			local ny = math.clamp((mousePos.Y / viewport.Y) * 2 - 1, -1, 1)
-			local parallaxScale = if _mode == "TableMap" then 0.18 else 0.72
+			local parallaxScale = if _mode == "TableMap" or _mode == "CombatBoardTopDown" or _mode == "CampfireDeckPick"
+				then 0.20
+				else 0.72
 			local maxYaw = math.rad(3.8 * _sensitivity * parallaxScale)
 			local maxPitch = math.rad(2.4 * _sensitivity * parallaxScale)
 			targetYaw = -nx * maxYaw

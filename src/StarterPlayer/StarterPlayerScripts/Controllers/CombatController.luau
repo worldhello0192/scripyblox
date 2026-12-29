@@ -76,6 +76,7 @@ local _drawDeckBtn: TextButton? = nil
 local _drawSquirrelBtn: TextButton? = nil
 local _sacrificeBtn: TextButton? = nil
 local _endTurnBtn: TextButton? = nil
+local _camToggleLabel: TextLabel? = nil
 local _resultModal: Frame? = nil
 local _resultLabel: TextLabel? = nil
 local _onExitCombat: (boolean) -> ()
@@ -1136,7 +1137,27 @@ local function bind3DBoardInteractions(
 	_boardBound = true
 
 	_inputConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if not _gui or not _gui.Enabled or _animating or not _snapshot or _snapshot.phase ~= "Action" then
+		if not _gui or not _gui.Enabled then
+			return
+		end
+		-- W = Top-down full board view; S = Normal hand/front table view
+		if not gameProcessed then
+			if input.KeyCode == Enum.KeyCode.W then
+				CameraController.SetMode("CombatBoardTopDown")
+				if _camToggleLabel then
+					_camToggleLabel.Text = "[W] Visão Tabuleiro (Ativa)  •  [S] Visão Mão"
+				end
+				return
+			elseif input.KeyCode == Enum.KeyCode.S then
+				CameraController.SetMode("TableCombat")
+				if _camToggleLabel then
+					_camToggleLabel.Text = "[W] Visão Tabuleiro  •  [S] Visão Mão (Ativa)"
+				end
+				return
+			end
+		end
+
+		if _animating or not _snapshot or _snapshot.phase ~= "Action" then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
@@ -1240,6 +1261,21 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	status.TextScaled = true
 	status.Parent = gui
 	_statusLabel = status
+
+	local camHint = Instance.new("TextLabel")
+	camHint.Name = "CameraHintLabel"
+	camHint.Size = UDim2.new(0.45, 0, 0, 18)
+	camHint.Position = UDim2.new(0.02, 0, 0.965, 0)
+	camHint.AnchorPoint = Vector2.new(0, 1)
+	camHint.BackgroundTransparency = 1
+	camHint.Font = ThemeConfig.Fonts.Mono
+	camHint.TextXAlignment = Enum.TextXAlignment.Left
+	camHint.Text = "[W] Visão Tabuleiro  •  [S] Visão Mão (Ativa)"
+	camHint.TextColor3 = ThemeConfig.Colors.AgedPaperDark
+	camHint.TextStrokeTransparency = 0.5
+	camHint.TextScaled = true
+	camHint.Parent = gui
+	_camToggleLabel = camHint
 
 	local controls = Instance.new("Frame")
 	controls.Size = UDim2.new(0.14, 0, 0.34, 0)
@@ -1358,6 +1394,9 @@ function CombatController.Show(snapshot: CombatSnapshot)
 	_hoveredBell = false
 	_lastDisplayedBalance = snapshot.balance
 	CameraController.SetMode("TableCombat")
+	if _camToggleLabel then
+		_camToggleLabel.Text = "[W] Visão Tabuleiro  •  [S] Visão Mão (Ativa)"
+	end
 	applySnapshotToUI(snapshot)
 	_gui.Enabled = true
 
@@ -1451,6 +1490,7 @@ function CombatController.Hide()
 	BossVisualController.Hide()
 	setOpponentEyesVisible(false)
 	clearAll3DBoardCards()
+	CameraController.SetMode("TableCombat")
 	_hoveredLane = nil
 	_hoveredBell = false
 	set3DBellHighlight(false)
