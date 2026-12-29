@@ -1,0 +1,174 @@
+--!strict
+
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CardCatalog = require(ReplicatedStorage.Shared.Configs.CardCatalog)
+local IllustrationCatalog = require(ReplicatedStorage.Shared.Configs.IllustrationCatalog)
+local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+
+type CardDefinition = GameTypes.CardDefinition
+type CardInstance = GameTypes.CardInstance
+
+export type PlayerDeckState = {
+	cards: { CardInstance },
+	hand: { CardInstance },
+	drawPile: { CardInstance },
+	starterConfirmed: boolean,
+}
+
+local DeckService = {}
+
+local STARTER_CARD_COUNT = 3
+local TOTAL_BUILD_POINTS = 10
+local ATTACK_POINT_COST = 2
+local HEALTH_POINT_COST = 1
+
+local _offeredIllustrations: { [number]: { [string]: boolean } } = {}
+local _playerDecks: { [number]: PlayerDeckState } = {}
+
+local function createCardInstanceFromDef(def: CardDefinition): CardInstance
+	return {
+		uid = HttpService:GenerateGUID(false),
+		definitionId = def.id,
+		name = def.name,
+		species = def.species,
+		category = def.category,
+		illustrationId = def.illustrationId,
+		attack = def.attack,
+		maxHealth = def.maxHealth,
+		currentHealth = def.maxHealth,
+		cost = def.cost,
+		resourceType = def.resourceType,
+		sigils = table.clone(def.sigils),
+		rarity = def.rarity,
+		description = def.description,
+		permanentModifiers = {},
+		temporaryModifiers = {},
+	}
+end
+
+function DeckService.GenerateStarterIllustrationPool(player: Player): { string }
+	local pool = table.clone(IllustrationCatalog.StarterPool)
+	-- Fisher-Yates shuffle for varied starter runs
+	for i = #pool, 2, -1 do
+		local j = math.random(1, i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+
+	local offered = {}
+	local allowedMap: { [string]: boolean } = {}
+	local count = math.min(6, #pool)
+	for i = 1, count do
+		local id = pool[i]
+		table.insert(offered, id)
+		allowedMap[id] = true
+	end
+
+	_offeredIllustrations[player.UserId] = allowedMap
+	return offered
+end
+
+function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean, PlayerDeckState | string)
+	if type(rawCards) ~= "table" or #rawCards ~= STARTER_CARD_COUNT then
+		return false, "É necessário enviar exatamente 3 cartas iniciais."
+	end
+
+	local allowed = _offeredIllustrations[player.UserId]
+	if not allowed then
+		return false, "Pool de ilustrações não inicializado."
+	end
+
+	local spentPoints = 0
+	local createdCards: { CardInstance } = {}
+
+	for index = 1, STARTER_CARD_COUNT do
+		local entry = rawCards[index]
+		if type(entry) ~= "table" then
+			return false, `Carta {index} inválida.`
+		end
+
+		local atk = entry.attack
+		local hp = entry.health
+		local illId = entry.illustrationId
+
+		if type(atk) ~= "number" or atk ~= math.floor(atk) or atk < 0 or atk > 5 then
+			return false, `Ataque inválido na carta {index}.`
+		end
+		if type(hp) ~= "number" or hp ~= math.floor(hp) or hp < 1 or hp > 10 then
+			return false, `Vida inválida na carta {index} (mínimo 1).`
+		end
+		if type(illId) ~= "string" or not allowed[illId] then
+			return false, `Ilustração inválida na carta {index}.`
+		end
+
+		local ill = IllustrationCatalog.Get(illId)
+		if not ill then
+			return false, `Ilustração desconhecida na carta {index}.`
+		end
+
+		spentPoints += (atk * ATTACK_POINT_COST) + (hp * HEALTH_POINT_COST)
+
+		local card: CardInstance = {
+			uid = HttpService:GenerateGUID(false),
+			definitionId = `Starter_{ill.id}`,
+			name = ill.name,
+			species = ill.species,
+			category = ill.category,
+			illustrationId = ill.id,
+			attack = atk,
+			maxHealth = hp,
+			currentHealth = hp,
+			cost = 1,
+			resourceType = "Blood",
+			sigils = {},
+			rarity = "Common",
+			description = "Criatura forjada no início da jornada.",
+			permanentModifiers = {},
+			temporaryModifiers = {},
+		}
+		table.insert(createdCards, card)
+	end
+
+	if spentPoints ~= TOTAL_BUILD_POINTS then
+		return false, `Distribua exatamente {TOTAL_BUILD_POINTS} pontos (atual: {spentPoints}).`
+	end
+
+	-- Add 2 starter sacrifice squirrels so the deck can pay Blood costs in Stage 3
+	local squirrelDef = CardCatalog.Get("Squirrel")
+	local fullDeck = table.clone(createdCards)
+	if squirrelDef then
+		table.insert(fullDeck, createCardInstanceFromDef(squirrelDef))
+		table.insert(fullDeck, createCardInstanceFromDef(squirrelDef))
+	end
+
+	local hand: { CardInstance } = {}
+	local drawPile: { CardInstance } = {}
+	for i, card in fullDeck do
+		if i <= 4 then
+			table.insert(hand, card)
+		else
+			table.insert(drawPile, card)
+		end
+	end
+
+	local state: PlayerDeckState = {
+		cards = fullDeck,
+		hand = hand,
+		drawPile = drawPile,
+		starterConfirmed = true,
+	}
+	_playerDecks[player.UserId] = state
+	return true, state
+end
+
+function DeckService.GetDeckState(player: Player): PlayerDeckState?
+	return _playerDecks[player.UserId]
+end
+
+function DeckService.ClearPlayer(player: Player)
+	_offeredIllustrations[player.UserId] = nil
+	_playerDecks[player.UserId] = nil
+end
+
+return DeckService

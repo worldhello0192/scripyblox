@@ -60,7 +60,7 @@ StarterPlayer/StarterPlayerScripts/
   - `CameraController` em primeira pessoa com sensibilidade e tremor.
   - `SaveService` com `DataStoreService` validado no servidor.
   - Menu Principal (`Jogar`, `Configurações`, `Créditos`), `SettingsController` e `DifficultyController` (4 cartas de Tarô com animações exclusivas, incluindo `O Olho`).
-- [ ] **Etapa 2 — Cartas & Construção Inicial**
+- [x] **Etapa 2 — Cartas & Construção Inicial** *(concluída e testada em Playtest)*
   - Catálogo de cartas, espécies, hand-drawn card frame, distribuição dos 10 pontos (Ataque = 2, Vida = 1), seleção de ilustrações e baralho.
 - [ ] **Etapa 3 — Combate**
   - Tabuleiro 4x2, balança central (±5), Sangue e Ossos, sacrifícios, 10 sigilos iniciais e IA tática.

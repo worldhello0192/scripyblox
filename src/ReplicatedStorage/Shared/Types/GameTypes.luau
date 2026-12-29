@@ -52,5 +52,60 @@ export type ClientScreenState =
 	| "Credits"
 	| "Difficulty"
 	| "DeckBuilder"
+	| "DeckReady"
+
+export type ResourceType = "Free" | "Blood" | "Bones"
+export type CardCategory = "Predator" | "Defender" | "Specialist" | "Sacrifice" | "Mystic"
+export type CardRarity = "Common" | "Uncommon" | "Rare" | "Mythic"
+
+export type StatModifier = {
+	id: string,
+	attackDelta: number,
+	healthDelta: number,
+	source: string,
+}
+
+export type CardDefinition = {
+	id: string,
+	name: string,
+	species: string,
+	category: CardCategory,
+	illustrationId: string,
+	attack: number,
+	maxHealth: number,
+	cost: number,
+	resourceType: ResourceType,
+	sigils: { string },
+	rarity: CardRarity,
+	description: string,
+}
+
+export type CardInstance = {
+	uid: string,
+	definitionId: string,
+	name: string,
+	species: string,
+	category: CardCategory,
+	illustrationId: string,
+	attack: number,
+	maxHealth: number,
+	currentHealth: number,
+	cost: number,
+	resourceType: ResourceType,
+	sigils: { string },
+	rarity: CardRarity,
+	description: string,
+	permanentModifiers: { StatModifier },
+	temporaryModifiers: { StatModifier },
+}
+
+export type IllustrationOption = {
+	id: string,
+	name: string,
+	species: string,
+	category: CardCategory,
+	accentColor: Color3,
+	motif: "Wolf" | "Raven" | "Serpent" | "Turtle" | "Spider" | "Owl" | "Boar" | "Squirrel" | "Griffin",
+}
 
 return nil

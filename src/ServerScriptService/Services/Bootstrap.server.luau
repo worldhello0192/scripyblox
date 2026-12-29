@@ -7,6 +7,7 @@ local StarterGui = game:GetService("StarterGui")
 local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local SaveService = require(script.Parent.SaveService)
 local DifficultyService = require(script.Parent.DifficultyService)
+local DeckService = require(script.Parent.DeckService)
 
 -- Enforce landscape on mobile devices from join
 StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
@@ -17,6 +18,9 @@ SaveService.Start()
 local getProfileFn = RemoteRegistry.GetFunction("GetProfile")
 local updateSettingsFn = RemoteRegistry.GetFunction("UpdateSettings")
 local selectDifficultyFn = RemoteRegistry.GetFunction("SelectDifficulty")
+local getStarterIllFn = RemoteRegistry.GetFunction("GetStarterIllustrations")
+local confirmStarterDeckFn = RemoteRegistry.GetFunction("ConfirmStarterDeck")
+local getDeckStateFn = RemoteRegistry.GetFunction("GetDeckState")
 
 -- Simple per-player rate limiting for remote calls
 local _lastCallTime: { [number]: { [string]: number } } = {}
@@ -67,6 +71,31 @@ selectDifficultyFn.OnServerInvoke = function(player: Player, rawDifficultyId: an
 	return { ok = false, reason = result }
 end
 
+getStarterIllFn.OnServerInvoke = function(player: Player)
+	if not allowRate(player, "GetStarterIllustrations", 0.2) then
+		return nil
+	end
+	return DeckService.GenerateStarterIllustrationPool(player)
+end
+
+confirmStarterDeckFn.OnServerInvoke = function(player: Player, rawCards: any)
+	if not allowRate(player, "ConfirmStarterDeck", 0.25) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, result = DeckService.ConfirmStarterDeck(player, rawCards)
+	if ok then
+		return { ok = true, deckState = result }
+	end
+	return { ok = false, reason = result }
+end
+
+getDeckStateFn.OnServerInvoke = function(player: Player)
+	if not allowRate(player, "GetDeckState", 0.2) then
+		return nil
+	end
+	return DeckService.GetDeckState(player)
+end
+
 Players.PlayerAdded:Connect(function(player: Player)
 	SaveService.LoadPlayer(player)
 end)
@@ -74,6 +103,7 @@ end)
 Players.PlayerRemoving:Connect(function(player: Player)
 	SaveService.UnloadPlayer(player)
 	DifficultyService.ClearPlayer(player)
+	DeckService.ClearPlayer(player)
 	_lastCallTime[player.UserId] = nil
 end)
 

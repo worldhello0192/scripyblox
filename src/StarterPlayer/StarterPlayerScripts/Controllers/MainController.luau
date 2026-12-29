@@ -4,16 +4,16 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 
-local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
+local DeckBuilderController = require(script.Parent.DeckBuilderController)
 local DifficultyController = require(script.Parent.DifficultyController)
+local HandDeckController = require(script.Parent.HandDeckController)
 local MenuController = require(script.Parent.MenuController)
 local SettingsController = require(script.Parent.SettingsController)
-local UIStyleUtil = require(script.Parent.UIStyleUtil)
 local VFXController = require(script.Parent.VFXController)
 
 type DifficultyId = GameTypes.DifficultyId
@@ -21,57 +21,7 @@ type PlayerSettings = GameTypes.PlayerSettings
 
 local MainController = {}
 
-local _transitionGui: ScreenGui? = nil
-local _transitionLabel: TextLabel? = nil
-
-local function buildDeckStagePlaceholder()
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-	local gui = UIStyleUtil.CreateScreenGui("DarkOmensDeckPlaceholderGui", 14, false)
-	gui.Enabled = false
-
-	local panel = Instance.new("Frame")
-	panel.Size = UDim2.new(0.56, 0, 0.36, 0)
-	panel.Position = UDim2.fromScale(0.5, 0.5)
-	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	UIStyleUtil.StyleParchmentPanel(panel, ThemeConfig.Colors.CandleAmber)
-	panel.Parent = gui
-
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -40, 0.55, 0)
-	label.Position = UDim2.new(0.5, 0, 0.14, 0)
-	label.AnchorPoint = Vector2.new(0.5, 0)
-	label.BackgroundTransparency = 1
-	label.Font = ThemeConfig.Fonts.Title
-	label.TextWrapped = true
-	label.TextColor3 = ThemeConfig.Colors.BoneWhite
-	label.TextScaled = true
-	label.Text = "Presságio aceito."
-	label.Parent = panel
-
-	UIStyleUtil.CreateActionButton(
-		panel,
-		"VOLTAR AO MENU",
-		UDim2.new(0, 220, 0, 44),
-		UDim2.new(0.5, 0, 0.8, 0),
-		{
-			onHover = function()
-				AudioController.PlaySFX("Hover", 1.0, 0.25)
-			end,
-			onClick = function()
-				AudioController.PlaySFX("Cancel", 1.0, 0.4)
-				gui.Enabled = false
-				MenuController.Show()
-			end,
-		}
-	)
-
-	gui.Parent = playerGui
-	_transitionGui = gui
-	_transitionLabel = label
-end
-
 function MainController.Start()
-	-- Keep mobile orientation landscape and hide default backpack clutter
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	if playerGui:IsA("PlayerGui") then
 		playerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
@@ -88,6 +38,8 @@ function MainController.Start()
 	local getProfileFn = RemoteRegistry.GetFunction("GetProfile")
 	local updateSettingsFn = RemoteRegistry.GetFunction("UpdateSettings")
 	local selectDifficultyFn = RemoteRegistry.GetFunction("SelectDifficulty")
+	local getStarterIllFn = RemoteRegistry.GetFunction("GetStarterIllustrations")
+	local confirmStarterDeckFn = RemoteRegistry.GetFunction("ConfirmStarterDeck")
 
 	local profile = getProfileFn:InvokeServer()
 	local settings: PlayerSettings = if profile and profile.settings
@@ -107,8 +59,6 @@ function MainController.Start()
 		CameraController.ApplySettings(nextSettings)
 	end
 	applyAllSettings(settings)
-
-	buildDeckStagePlaceholder()
 
 	MenuController.Init({
 		onPlay = function()
@@ -137,14 +87,39 @@ function MainController.Start()
 		end,
 	})
 
+	HandDeckController.Init({
+		onBackToMenu = function()
+			MenuController.Show()
+		end,
+	})
+
+	DeckBuilderController.Init({
+		onConfirm = function(drafts)
+			local res = confirmStarterDeckFn:InvokeServer(drafts)
+			if res and res.ok and res.deckState then
+				DeckBuilderController.Hide()
+				HandDeckController.Show(res.deckState.hand, #res.deckState.drawPile)
+			else
+				warn("[MainController] Deck confirmation rejected:", res and res.reason)
+			end
+		end,
+		onBack = function()
+			DeckBuilderController.Hide()
+			DifficultyController.Show()
+		end,
+	})
+
 	DifficultyController.Init({
 		onSelect = function(difficultyId: DifficultyId)
 			local res = selectDifficultyFn:InvokeServer(difficultyId)
 			DifficultyController.Hide()
 			if res and res.ok then
-				if _transitionLabel and _transitionGui then
-					_transitionLabel.Text = `Presságio: {res.tarotTitle}\nPronto para a Etapa 2: Construção do Baralho (10 Pontos).`
-					_transitionGui.Enabled = true
+				local pool = getStarterIllFn:InvokeServer()
+				if type(pool) == "table" and #pool > 0 then
+					DeckBuilderController.Show(pool)
+				else
+					warn("[MainController] Empty illustration pool")
+					MenuController.Show()
 				end
 			else
 				warn("[MainController] Failed to select difficulty:", res and res.reason)
@@ -158,7 +133,7 @@ function MainController.Start()
 	})
 
 	MenuController.Show()
-	print("[DARK OMENS] Client Stage 1 initialized.")
+	print("[DARK OMENS] Client Stage 2 initialized.")
 end
 
 return MainController

@@ -11,6 +11,9 @@ local REMOTE_SPECS = {
 	GetProfile = "RemoteFunction",
 	UpdateSettings = "RemoteFunction",
 	SelectDifficulty = "RemoteFunction",
+	GetStarterIllustrations = "RemoteFunction",
+	ConfirmStarterDeck = "RemoteFunction",
+	GetDeckState = "RemoteFunction",
 }
 
 local function getOrCreateFolder(): Folder
