@@ -247,6 +247,32 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 	return true, buildSnapshot(player, state)
 end
 
+function EventService.StartExactEvent(player: Player, exactKind: EventKind): (boolean, ActiveEventSnapshot | string)
+	local meta = EVENT_META[exactKind]
+	if not meta then
+		return false, "Evento desconhecido."
+	end
+	local mapState = MapService.GetState(player)
+	local mapIndex = if mapState then mapState.currentMapIndex else 1
+	local diffSession = DifficultyService.GetSession(player)
+	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
+	local resMult = if diffDef then diffDef.modifiers.resourceMultiplier else 1.0
+
+	local state: ActiveEventState = {
+		kind = exactKind,
+		title = meta.title,
+		description = meta.description,
+		campfireAttempt = 0,
+		campfireCardUid = nil,
+		shopOffers = if exactKind == "Shop" then generateShopOffers(mapIndex, resMult) else {},
+		completed = false,
+		resultMessage = nil,
+	}
+
+	_activeEvents[player.UserId] = state
+	return true, buildSnapshot(player, state)
+end
+
 function EventService.PerformAction(player: Player, payload: any): (boolean, ActiveEventSnapshot | string)
 	local state = _activeEvents[player.UserId]
 	local deck = DeckService.GetDeckState(player)

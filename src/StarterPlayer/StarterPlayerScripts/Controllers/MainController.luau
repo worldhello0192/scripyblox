@@ -9,6 +9,7 @@ local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local AudioController = require(script.Parent.AudioController)
+local AdminController = require(script.Parent.AdminController)
 local CameraController = require(script.Parent.CameraController)
 local CombatController = require(script.Parent.CombatController)
 local DeckBuilderController = require(script.Parent.DeckBuilderController)
@@ -234,6 +235,7 @@ function MainController.Start()
 		end,
 	})
 
+	AdminController.Init()
 	MenuController.Show()
 	print("[DARK OMENS] Client Stage 2 initialized.")
 end

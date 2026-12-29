@@ -26,6 +26,7 @@ local REMOTE_SPECS = {
 	ReportCombatDefeat = "RemoteFunction",
 	StartEvent = "RemoteFunction",
 	PerformEventAction = "RemoteFunction",
+	AdminAction = "RemoteFunction",
 }
 
 local function getOrCreateFolder(): Folder

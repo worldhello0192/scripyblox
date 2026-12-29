@@ -906,4 +906,15 @@ function CombatService.ClearPlayer(player: Player)
 	_combats[player.UserId] = nil
 end
 
+function CombatService.AdminForceVictory(player: Player): (boolean, CombatSnapshot | string)
+	local state = _combats[player.UserId]
+	if not state then
+		return false, "Nenhum combate ativo."
+	end
+	state.balance = WIN_BALANCE
+	state.events = {}
+	checkVictoryOrDefeat(state)
+	return true, buildSnapshot(state)
+end
+
 return CombatService

@@ -11,6 +11,7 @@ local DeckService = require(script.Parent.DeckService)
 local CombatService = require(script.Parent.CombatService)
 local MapService = require(script.Parent.MapService)
 local EventService = require(script.Parent.EventService)
+local AdminService = require(script.Parent.AdminService)
 
 -- Enforce landscape on mobile devices from join
 StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
@@ -36,6 +37,7 @@ local completeMapNodeFn = RemoteRegistry.GetFunction("CompleteMapNode")
 local reportCombatDefeatFn = RemoteRegistry.GetFunction("ReportCombatDefeat")
 local startEventFn = RemoteRegistry.GetFunction("StartEvent")
 local performEventActionFn = RemoteRegistry.GetFunction("PerformEventAction")
+local adminActionFn = RemoteRegistry.GetFunction("AdminAction")
 
 -- Simple per-player rate limiting for remote calls
 local _lastCallTime: { [number]: { [string]: number } } = {}
@@ -251,6 +253,13 @@ performEventActionFn.OnServerInvoke = function(player: Player, payload: any)
 		return { ok = true, event = res }
 	end
 	return { ok = false, reason = res }
+end
+
+adminActionFn.OnServerInvoke = function(player: Player, payload: any)
+	if not allowRate(player, "AdminAction", 0.1) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	return AdminService.HandleAction(player, payload)
 end
 
 Players.PlayerAdded:Connect(function(player: Player)

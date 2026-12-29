@@ -302,4 +302,21 @@ function MapService.ClearPlayer(player: Player)
 	_prevNodeIds[player.UserId] = nil
 end
 
+function MapService.AdminJumpToSin(player: Player, sinId: string): RunMapState?
+	local state = _runs[player.UserId]
+	if not state then
+		state = MapService.InitRun(player)
+	end
+	local sinOrder = { "Sloth", "Gluttony", "Envy", "Greed", "Lust", "Pride", "Wrath" }
+	local targetIdx = table.find(sinOrder, sinId)
+	if not targetIdx then
+		return nil
+	end
+	state.currentMapIndex = targetIdx
+	state.currentMap = generateMapGraph(targetIdx, sinId)
+	state.runCompleted = false
+	_prevNodeIds[player.UserId] = state.currentMap.currentNodeId
+	return state
+end
+
 return MapService
