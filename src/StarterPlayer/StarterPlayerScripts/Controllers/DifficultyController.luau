@@ -340,7 +340,7 @@ function DifficultyController.Init(callbacks: { onSelect: (DifficultyId) -> (), 
 	local root = Instance.new("Frame")
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundColor3 = ThemeConfig.Colors.AbyssBlack
-	root.BackgroundTransparency = 0.45
+	root.BackgroundTransparency = 0.85
 	root.BorderSizePixel = 0
 	root.Parent = gui
 

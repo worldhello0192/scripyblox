@@ -68,6 +68,34 @@ local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 		title = "Marca Sombria",
 		description = "Uma criatura do seu baralho receberá um sigilo negativo permanente nesta run.",
 	},
+	MossBank = {
+		title = "Banco de Musgo (Preguiça)",
+		description = "Descanse sobre o musgo: ganhe +5 moedas ou fortaleça todas as cartas (+1 Vida) ao custo de ficarem fatigadas.",
+	},
+	BanquetTable = {
+		title = "Mesa do Banquete (Gula)",
+		description = "Escolha uma criatura para devorar outra do baralho, herdando metade de seus atributos (+1 de custo).",
+	},
+	WaterMirror = {
+		title = "Espelho d'Água (Inveja)",
+		description = "Copie perfeitamente uma carta do seu baralho — mas o reflexo também servirá ao chefe.",
+	},
+	MinerAuction = {
+		title = "Leilão do Mineiro (Avareza)",
+		description = "Três cartas estão viradas: duas são Pedras (0/4) e uma é Rara. Escolha apenas uma.",
+	},
+	VineGreenhouse = {
+		title = "Estufa de Vinhas (Luxúria)",
+		description = "Entrelace duas criaturas com vinhas vermelhas: ambas ganham +1 Ataque e +1 Vida.",
+	},
+	JudgmentAltar = {
+		title = "Altar do Julgamento (Orgulho)",
+		description = "Sacrifique uma carta comum para conceder um sigilo raro a uma carta nobre.",
+	},
+	EmberForge = {
+		title = "Forja em Brasas (Ira)",
+		description = "Aumente o ataque de uma carta em +2 permanentemente, mas ela receberá o sigilo Frágil.",
+	},
 }
 
 local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEventSnapshot
@@ -169,12 +197,24 @@ local function pickGeneralEventKind(player: Player): EventKind
 	return "SacrificeSigil"
 end
 
-function EventService.StartEvent(player: Player, nodeKind: string): (boolean, ActiveEventSnapshot | string)
+local SIN_EXCLUSIVE_EVENT: { [string]: EventKind } = {
+	Sloth = "MossBank",
+	Gluttony = "BanquetTable",
+	Envy = "WaterMirror",
+	Greed = "MinerAuction",
+	Lust = "VineGreenhouse",
+	Pride = "JudgmentAltar",
+	Wrath = "EmberForge",
+}
+
+function EventService.StartEvent(player: Player, nodeKind: string, sinId: string?): (boolean, ActiveEventSnapshot | string)
 	local kind: EventKind
 	if nodeKind == "Campfire" then
 		kind = "Campfire"
 	elseif nodeKind == "Shop" then
 		kind = "Shop"
+	elseif sinId and SIN_EXCLUSIVE_EVENT[sinId] and math.random() < 0.5 then
+		kind = SIN_EXCLUSIVE_EVENT[sinId]
 	else
 		kind = pickGeneralEventKind(player)
 	end
@@ -419,6 +459,136 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			table.insert(card.sigils, sigil)
 			state.completed = true
 			state.resultMessage = `{card.name} recebeu o sigilo negativo: {sigil}.`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "MossBank" then
+		if action == "Rest" then
+			for _, c in deck.cards do
+				c.maxHealth += 1
+				c.currentHealth += 1
+			end
+			DeckService.AddGold(player, 5)
+			state.completed = true
+			state.resultMessage = "Todas as criaturas ganharam +1 Vida e você encontrou 5 moedas."
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "BanquetTable" then
+		if action == "Devour" then
+			local eater = DeckService.FindCard(player, tostring(payload.eaterUid))
+			local food = DeckService.FindCard(player, tostring(payload.foodUid))
+			if not eater or not food or eater.uid == food.uid then
+				return false, "Escolha duas cartas diferentes."
+			end
+			eater.attack += math.floor(food.attack / 2)
+			eater.maxHealth += math.max(1, math.floor(food.maxHealth / 2))
+			eater.currentHealth = eater.maxHealth
+			eater.cost += 1
+			DeckService.RemoveCard(player, food.uid)
+			state.completed = true
+			state.resultMessage = `{eater.name} devorou {food.name} e cresceu!`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "WaterMirror" then
+		if action == "MirrorCard" then
+			local card = DeckService.FindCard(player, tostring(payload.cardUid))
+			if not card then
+				return false, "Carta não encontrada."
+			end
+			local copy = {
+				uid = HttpService:GenerateGUID(false),
+				definitionId = card.definitionId,
+				name = card.name .. " (Reflexo)",
+				species = card.species,
+				category = card.category,
+				illustrationId = card.illustrationId,
+				attack = card.attack,
+				maxHealth = card.maxHealth,
+				currentHealth = card.maxHealth,
+				cost = card.cost,
+				resourceType = card.resourceType,
+				sigils = table.clone(card.sigils),
+				rarity = card.rarity,
+				description = card.description,
+				permanentModifiers = table.clone(card.permanentModifiers),
+				temporaryModifiers = {},
+			}
+			table.insert(deck.cards, copy)
+			table.insert(deck.trophyCards, copy)
+			DeckService.RebuildHandAndDrawPile(deck)
+			state.completed = true
+			state.resultMessage = `O Espelho duplicou {card.name} para você e para o chefe.`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "MinerAuction" then
+		if action == "PickHidden" then
+			local winningSlot = math.random(1, 3)
+			if payload.slot == winningSlot then
+				local rareDef = CardCatalog.Get("Griffin") or CardCatalog.Get("Golem")
+				if rareDef then
+					DeckService.AddCardFromDef(player, rareDef)
+					state.resultMessage = `Sorte! Você revelou a carta rara: {rareDef.name}!`
+				end
+			else
+				DeckService.AddCardFromDef(player, {
+					id = "MineStone",
+					name = "Pedra da Mina",
+					species = "Pedra",
+					category = "Defender",
+					illustrationId = "Turtle",
+					attack = 0,
+					maxHealth = 4,
+					cost = 0,
+					resourceType = "Free",
+					sigils = {},
+					rarity = "Common",
+					description = "Rocha pesada e imóvel.",
+				})
+				state.resultMessage = "Você revelou apenas uma Pedra inútil (0/4)."
+			end
+			state.completed = true
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "VineGreenhouse" then
+		if action == "Entwine" then
+			local cardA = DeckService.FindCard(player, tostring(payload.uidA))
+			local cardB = DeckService.FindCard(player, tostring(payload.uidB))
+			if not cardA or not cardB or cardA.uid == cardB.uid then
+				return false, "Escolha duas cartas diferentes."
+			end
+			cardA.attack += 1
+			cardA.maxHealth += 1
+			cardA.currentHealth += 1
+			cardB.attack += 1
+			cardB.maxHealth += 1
+			cardB.currentHealth += 1
+			state.completed = true
+			state.resultMessage = `{cardA.name} e {cardB.name} foram entrelaçadas (+1/+1 em ambas).`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "JudgmentAltar" then
+		if action == "Judge" then
+			local donor = DeckService.FindCard(player, tostring(payload.donorUid))
+			local noble = DeckService.FindCard(player, tostring(payload.nobleUid))
+			if not donor or not noble or donor.uid == noble.uid then
+				return false, "Escolha duas cartas diferentes."
+			end
+			DeckService.RemoveCard(player, donor.uid)
+			table.insert(noble.sigils, "Voo")
+			state.completed = true
+			state.resultMessage = `{noble.name} recebeu o sigilo raro Voo no Altar!`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "EmberForge" then
+		if action == "Forge" then
+			local card = DeckService.FindCard(player, tostring(payload.cardUid))
+			if not card then
+				return false, "Carta não encontrada."
+			end
+			card.attack += 2
+			table.insert(card.sigils, "Investida")
+			table.insert(card.sigils, "Frágil")
+			state.completed = true
+			state.resultMessage = `{card.name} foi forjada em brasas (+2 ATQ, Investida, Frágil)!`
 			return true, buildSnapshot(player, state)
 		end
 	end

@@ -66,6 +66,13 @@ export type EventKind =
 	| "Shred"
 	| "StatLoss"
 	| "NegativeSigil"
+	| "MossBank"
+	| "BanquetTable"
+	| "WaterMirror"
+	| "MinerAuction"
+	| "VineGreenhouse"
+	| "JudgmentAltar"
+	| "EmberForge"
 
 export type ShopOffer = {
 	offerId: string,
@@ -110,6 +117,10 @@ export type CombatSnapshot = {
 	playerLanes: { [number]: CardInstance? },
 	enemyLanes: { [number]: CardInstance? },
 	enemyQueue: { [number]: CardInstance? },
+	isBoss: boolean?,
+	bossSinId: string?,
+	bossName: string?,
+	bossPhase: number?,
 	events: { CombatEvent },
 }
 

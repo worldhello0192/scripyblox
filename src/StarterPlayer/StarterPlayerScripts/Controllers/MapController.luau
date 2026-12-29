@@ -137,6 +137,40 @@ local function renderMap(state: RunMapState)
 		end
 	end
 
+	-- Hand-drawn themed scenery props around the map parchment
+	local props = {
+		{ x = 0.06, y = 0.14, r = -10 },
+		{ x = 0.92, y = 0.16, r = 12 },
+		{ x = 0.08, y = 0.86, r = 8 },
+		{ x = 0.9, y = 0.84, r = -14 },
+		{ x = 0.5, y = 0.08, r = 0 },
+		{ x = 0.5, y = 0.92, r = 4 },
+	}
+	local PROP_GLYPHS: { [string]: string } = {
+		Sloth = "🌲",
+		Gluttony = "🦴",
+		Envy = "〰",
+		Greed = "◆",
+		Lust = "🥀",
+		Pride = "🕯",
+		Wrath = "🔥",
+	}
+	local glyph = PROP_GLYPHS[map.sinId] or "✦"
+	for _, prop in props do
+		local deco = Instance.new("TextLabel")
+		deco.Size = UDim2.fromOffset(32, 32)
+		deco.Position = UDim2.fromScale(prop.x, prop.y)
+		deco.AnchorPoint = Vector2.new(0.5, 0.5)
+		deco.Rotation = prop.r
+		deco.BackgroundTransparency = 1
+		deco.Text = glyph
+		deco.TextColor3 = map.accentColor
+		deco.TextTransparency = 0.45
+		deco.TextScaled = true
+		deco.ZIndex = 1
+		deco.Parent = _canvas
+	end
+
 	local currentNode = map.nodes[map.currentNodeId]
 	local reachableSet: { [string]: boolean } = {}
 	if currentNode then

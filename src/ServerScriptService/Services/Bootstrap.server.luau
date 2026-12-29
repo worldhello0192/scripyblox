@@ -114,7 +114,17 @@ startCombatFn.OnServerInvoke = function(player: Player)
 	if not allowRate(player, "StartCombat", 0.25) then
 		return { ok = false, reason = "Rate limited" }
 	end
-	local ok, res = CombatService.StartCombat(player)
+	local mapState = MapService.GetState(player)
+	local isBoss = false
+	local sinId: string? = nil
+	if mapState then
+		local node = mapState.currentMap.nodes[mapState.currentMap.currentNodeId]
+		if node and node.kind == "Boss" then
+			isBoss = true
+		end
+		sinId = mapState.currentMap.sinId
+	end
+	local ok, res = CombatService.StartCombat(player, isBoss, sinId)
 	if ok then
 		return { ok = true, snapshot = res }
 	end
@@ -205,7 +215,9 @@ startEventFn.OnServerInvoke = function(player: Player, nodeKind: any)
 	if not allowRate(player, "StartEvent", 0.2) then
 		return { ok = false, reason = "Rate limited" }
 	end
-	local ok, res = EventService.StartEvent(player, tostring(nodeKind))
+	local mapState = MapService.GetState(player)
+	local sinId = if mapState then mapState.currentMap.sinId else nil
+	local ok, res = EventService.StartEvent(player, tostring(nodeKind), sinId)
 	if ok then
 		return { ok = true, event = res }
 	end

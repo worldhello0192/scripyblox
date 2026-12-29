@@ -5,13 +5,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local BossConfig = require(ReplicatedStorage.Shared.Configs.BossConfig)
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local AudioController = require(script.Parent.AudioController)
+local BossVisualController = require(script.Parent.BossVisualController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
+local DialogueController = require(script.Parent.DialogueController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type CardInstance = GameTypes.CardInstance
@@ -335,6 +338,7 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 end
 
 local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
+	local prevBossPhase = if _snapshot then (_snapshot.bossPhase or 1) else 1
 	_animating = true
 	for _, ev in nextSnap.events do
 		if ev.kind == "Attack" and ev.lane then
@@ -348,13 +352,27 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 				CameraController.Shake(0.09, 0.2)
 				flashScreenDamage()
 			end
-		elseif ev.kind == "Death" or ev.kind == "Sacrifice" then
+		elseif (ev.kind == "Death" or ev.kind == "Sacrifice") and ev.lane then
 			AudioController.PlaySFX("Cancel", 0.85, 0.35)
+			local slot = if ev.side == "Player" then _playerSlots[ev.lane] else _enemySlots[ev.lane]
+			local cardFrame = if slot then slot:FindFirstChild("CardFrame") else nil
+			if cardFrame and cardFrame:IsA("Frame") then
+				CardView.AnimateBurnDeath(cardFrame)
+			end
 		elseif ev.kind == "Play" then
 			AudioController.PlaySFX("Confirm", 1.0, 0.3)
 		end
 	end
 	applySnapshotToUI(nextSnap)
+
+	if nextSnap.isBoss and nextSnap.bossSinId and (nextSnap.bossPhase or 1) > prevBossPhase then
+		BossVisualController.TriggerPhase2()
+		local bDef = BossConfig.Get(nextSnap.bossSinId)
+		if bDef then
+			DialogueController.PlaySequence(bDef.name, bDef.color, bDef.phase2Lines)
+		end
+	end
+
 	_animating = false
 end
 
@@ -511,11 +529,18 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 				return
 			end
 			if _sacrificeMode then
+				local pSlot = _playerSlots[lane]
+				local victimFrame = if pSlot then pSlot:FindFirstChild("CardFrame") else nil
 				local res = sacrificeFn:InvokeServer(lane)
 				_sacrificeMode = false
 				if res and res.ok and res.snapshot then
-					AudioController.PlaySFX("Cancel", 0.9, 0.35)
+					_animating = true
+					AudioController.PlaySFX("Cancel", 0.9, 0.4)
+					if victimFrame and victimFrame:IsA("Frame") then
+						CardView.AnimateBurnDeath(victimFrame)
+					end
 					applySnapshotToUI(res.snapshot)
+					_animating = false
 				else
 					AudioController.PlaySFX("Cancel", 0.85, 0.3)
 					if _snapshot then applySnapshotToUI(_snapshot) end
@@ -673,6 +698,18 @@ function CombatController.Show(snapshot: CombatSnapshot)
 	applySnapshotToUI(snapshot)
 	_gui.Enabled = true
 
+	if snapshot.isBoss and snapshot.bossSinId then
+		BossVisualController.Show(snapshot.bossSinId)
+		local bDef = BossConfig.Get(snapshot.bossSinId)
+		if bDef then
+			task.spawn(function()
+				DialogueController.PlaySequence(bDef.name, bDef.color, bDef.introLines)
+			end)
+		end
+	else
+		BossVisualController.Hide()
+	end
+
 	if not _floatConn then
 		_floatConn = RunService.RenderStepped:Connect(function(dt: number)
 			_elapsed += dt
@@ -702,6 +739,7 @@ function CombatController.Show(snapshot: CombatSnapshot)
 end
 
 function CombatController.Hide()
+	BossVisualController.Hide()
 	CameraController.SetMode("Seated")
 	if _gui then
 		_gui.Enabled = false

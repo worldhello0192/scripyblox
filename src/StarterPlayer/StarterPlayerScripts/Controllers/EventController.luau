@@ -2,12 +2,16 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local AudioController = require(script.Parent.AudioController)
+local CameraController = require(script.Parent.CameraController)
+local CardView = require(script.Parent.CardView)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
@@ -15,15 +19,64 @@ type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
 local EventController = {}
 
 local _gui: ScreenGui? = nil
+local _panel: Frame? = nil
 local _titleLabel: TextLabel? = nil
 local _descLabel: TextLabel? = nil
 local _goldLabel: TextLabel? = nil
 local _contentFrame: Frame? = nil
+local _campfireStage: Frame? = nil
+local _campfireHandRow: Frame? = nil
 local _resultLabel: TextLabel? = nil
 local _continueBtn: TextButton? = nil
 local _selectedUidA: string? = nil
 local _selectedUidB: string? = nil
 local _onDone: () -> ()
+
+local function setCampfireDioramaVisible(visible: boolean)
+	local room = Workspace:FindFirstChild("DarkOmensRoom")
+	if not room then
+		return
+	end
+	local camp = room:FindFirstChild("CampfireDiorama")
+	if not (camp and camp:IsA("Model")) then
+		return
+	end
+
+	for _, desc in camp:GetDescendants() do
+		if desc:IsA("BasePart") then
+			desc.Transparency = if visible then 0 else 1
+		elseif desc:IsA("PointLight") then
+			desc.Brightness = if visible then 1.8 else 0
+		elseif desc:IsA("ParticleEmitter") then
+			desc.Enabled = visible
+		end
+	end
+end
+
+local function animateCampfireMinisJump()
+	local room = Workspace:FindFirstChild("DarkOmensRoom")
+	local camp = if room then room:FindFirstChild("CampfireDiorama") else nil
+	if not camp then
+		return
+	end
+
+	for _, mini in camp:GetChildren() do
+		if mini:IsA("Model") and string.sub(mini.Name, 1, 13) == "SurvivorMini_" then
+			for _, part in mini:GetDescendants() do
+				if part:IsA("BasePart") then
+					local orig = part.Position
+					local up = TweenService:Create(part, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+						Position = orig + Vector3.new(0, 0.38, 0),
+					})
+					up:Play()
+					up.Completed:Connect(function()
+						TweenService:Create(part, TweenInfo.new(0.18, Enum.EasingStyle.Bounce), { Position = orig }):Play()
+					end)
+				end
+			end
+		end
+	end
+end
 
 local function sendAction(payload: { [string]: any }): ActiveEventSnapshot?
 	local fn = RemoteRegistry.GetFunction("PerformEventAction")
@@ -36,7 +89,177 @@ local function sendAction(payload: { [string]: any }): ActiveEventSnapshot?
 	return nil
 end
 
+local function renderCampfireEvent(snap: ActiveEventSnapshot)
+	if not _panel or not _campfireStage or not _campfireHandRow or not _resultLabel or not _continueBtn then
+		return
+	end
+
+	_panel.Visible = false
+	_campfireStage.Visible = true
+	setCampfireDioramaVisible(true)
+	CameraController.SetMode("TableCombat")
+
+	for _, ch in _campfireStage:GetChildren() do
+		if ch.Name == "CampfireCardFocus" or ch.Name == "CampfireControls" or ch.Name == "CampfireHeader" then
+			ch:Destroy()
+		end
+	end
+	for _, ch in _campfireHandRow:GetChildren() do
+		if ch:IsA("TextButton") then
+			ch:Destroy()
+		end
+	end
+
+	local header = Instance.new("Frame")
+	header.Name = "CampfireHeader"
+	header.Size = UDim2.new(0.76, 0, 0, 62)
+	header.Position = UDim2.new(0.5, 0, 0.04, 0)
+	header.AnchorPoint = Vector2.new(0.5, 0)
+	UIStyleUtil.StyleParchmentPanel(header, ThemeConfig.Colors.CandleAmber)
+	header.Parent = _campfireStage
+
+	local hText = Instance.new("TextLabel")
+	hText.Size = UDim2.new(1, -24, 1, -8)
+	hText.Position = UDim2.fromScale(0.5, 0.5)
+	hText.AnchorPoint = Vector2.new(0.5, 0.5)
+	hText.BackgroundTransparency = 1
+	hText.Font = ThemeConfig.Fonts.Title
+	hText.TextWrapped = true
+	hText.TextColor3 = ThemeConfig.Colors.CandleAmber
+	hText.TextScaled = true
+	hText.Text = if snap.completed
+		then (snap.resultMessage or "Fogueira encerrada.")
+		else `FOGUEIRA — Risco de perder a carta: {snap.campfireRiskPercent or 15}% (Tentativa #{(snap.campfireAttempt or 0) + 1})`
+	hText.Parent = header
+
+	if snap.completed then
+		UIStyleUtil.CreateActionButton(_campfireStage, "VOLTAR AO MAPA", UDim2.new(0, 220, 0, 44), UDim2.new(0.5, 0, 0.78, 0), {
+			onClick = function()
+				AudioController.PlaySFX("Confirm", 1.0, 0.4)
+				EventController.Hide()
+				_onDone()
+			end,
+		}).Name = "CampfireControls"
+		return
+	end
+
+	-- Selected card placed directly over the 3D campfire on the table!
+	local activeCard = nil
+	if _selectedUidA then
+		for _, c in snap.deck do
+			if c.uid == _selectedUidA then
+				activeCard = c
+				break
+			end
+		end
+	end
+
+	if activeCard then
+		local focus = CardView.Create(_campfireStage, UDim2.new(0, 148, 0, 204), UDim2.new(0.5, 0, 0.42, 0), false)
+		focus.root.Name = "CampfireCardFocus"
+		focus.setData({
+			name = activeCard.name,
+			species = activeCard.species,
+			illustrationId = activeCard.illustrationId,
+			attack = activeCard.attack,
+			health = activeCard.currentHealth,
+			cost = activeCard.cost,
+			resourceType = activeCard.resourceType,
+			sigils = activeCard.sigils,
+		})
+
+		local ctrl = Instance.new("Frame")
+		ctrl.Name = "CampfireControls"
+		ctrl.Size = UDim2.new(0.56, 0, 0, 48)
+		ctrl.Position = UDim2.new(0.5, 0, 0.65, 0)
+		ctrl.AnchorPoint = Vector2.new(0.5, 0.5)
+		ctrl.BackgroundTransparency = 1
+		ctrl.Parent = _campfireStage
+
+		local function triggerWarm(stat: string)
+			local prevCount = #snap.deck
+			local nextSnap = sendAction({ action = "Warm", cardUid = activeCard.uid, stat = stat })
+			if not nextSnap then
+				return
+			end
+			if #nextSnap.deck < prevCount then
+				-- Card was consumed by the flames!
+				AudioController.PlaySFX("Cancel", 0.8, 0.5)
+				CameraController.Shake(0.12, 0.25)
+				animateCampfireMinisJump()
+				CardView.AnimateBurnDeath(focus.root)
+			else
+				AudioController.PlaySFX("CardSelect", 1.15, 0.45)
+				CardView.AnimateGoldUpgrade(focus.root)
+				task.wait(0.25)
+			end
+			renderCampfireEvent(nextSnap)
+		end
+
+		UIStyleUtil.CreateActionButton(ctrl, "+1 ATAQUE", UDim2.new(0, 150, 0, 42), UDim2.new(0.2, 0, 0.5, 0), {
+			onClick = function() triggerWarm("Attack") end,
+		})
+		UIStyleUtil.CreateActionButton(ctrl, "+2 VIDA", UDim2.new(0, 150, 0, 42), UDim2.new(0.5, 0, 0.5, 0), {
+			onClick = function() triggerWarm("Health") end,
+		})
+		if (snap.campfireAttempt or 0) > 0 then
+			UIStyleUtil.CreateActionButton(ctrl, "RECOLHER", UDim2.new(0, 140, 0, 42), UDim2.new(0.82, 0, 0.5, 0), {
+				onClick = function()
+					local nextSnap = sendAction({ action = "Stop" })
+					if nextSnap then renderCampfireEvent(nextSnap) end
+				end,
+			})
+		end
+	end
+
+	-- Bottom hand of cards to pick which creature goes into the fire (when attempt == 0)
+	if (snap.campfireAttempt or 0) == 0 then
+		for idx, card in snap.deck do
+			local wrapper = Instance.new("TextButton")
+			wrapper.Size = UDim2.new(0, 118, 0, 162)
+			wrapper.BackgroundTransparency = 1
+			wrapper.Text = ""
+			wrapper.AutoButtonColor = false
+			wrapper.Parent = _campfireHandRow
+
+			local v = CardView.Create(wrapper, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+			v.setData({
+				name = card.name,
+				species = card.species,
+				illustrationId = card.illustrationId,
+				attack = card.attack,
+				health = card.currentHealth,
+				cost = card.cost,
+				resourceType = card.resourceType,
+				sigils = card.sigils,
+			})
+
+			wrapper.MouseEnter:Connect(function()
+				TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.new(0.5, 0, 0.5, -16) }):Play()
+				AudioController.PlaySFX("Hover", 1.05 + idx * 0.03, 0.2)
+			end)
+			wrapper.MouseLeave:Connect(function()
+				TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+			end)
+			wrapper.Activated:Connect(function()
+				_selectedUidA = card.uid
+				AudioController.PlaySFX("Confirm", 1.05, 0.35)
+				renderCampfireEvent(snap)
+			end)
+		end
+	end
+end
+
 local function renderEvent(snap: ActiveEventSnapshot)
+	if snap.kind == "Campfire" then
+		renderCampfireEvent(snap)
+		return
+	end
+
+	setCampfireDioramaVisible(false)
+	if _campfireStage then _campfireStage.Visible = false end
+	if _panel then _panel.Visible = true end
+
 	if not _titleLabel or not _descLabel or not _goldLabel or not _contentFrame or not _resultLabel or not _continueBtn then
 		return
 	end
@@ -58,68 +281,10 @@ local function renderEvent(snap: ActiveEventSnapshot)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = _contentFrame
 
-	if snap.kind == "Campfire" then
-		local riskText = Instance.new("TextLabel")
-		riskText.Size = UDim2.new(1, 0, 0, 28)
-		riskText.BackgroundTransparency = 1
-		riskText.Font = ThemeConfig.Fonts.Mono
-		riskText.TextColor3 = ThemeConfig.Colors.CandleAmber
-		riskText.TextScaled = true
-		riskText.Text = `Tentativa #{(snap.campfireAttempt or 0) + 1} — Risco de perder a carta: {snap.campfireRiskPercent or 15}%`
-		riskText.Parent = _contentFrame
-
-		for _, card in snap.deck do
-			if _selectedUidA == nil or _selectedUidA == card.uid then
-				local row = Instance.new("Frame")
-				row.Size = UDim2.new(1, 0, 0, 40)
-				row.BackgroundColor3 = ThemeConfig.Colors.DarkWood
-				row.BorderSizePixel = 0
-				row.Parent = _contentFrame
-
-				local lbl = Instance.new("TextLabel")
-				lbl.Size = UDim2.new(0.45, 0, 1, 0)
-				lbl.Position = UDim2.new(0.02, 0, 0, 0)
-				lbl.BackgroundTransparency = 1
-				lbl.Font = ThemeConfig.Fonts.Body
-				lbl.TextXAlignment = Enum.TextXAlignment.Left
-				lbl.TextColor3 = ThemeConfig.Colors.BoneWhite
-				lbl.TextScaled = true
-				lbl.Text = `{card.name} (⚔{card.attack} ♥{card.maxHealth})`
-				lbl.Parent = row
-
-				UIStyleUtil.CreateActionButton(row, "+1 ATQ", UDim2.new(0, 96, 0, 32), UDim2.new(0.62, 0, 0.5, 0), {
-					onClick = function()
-						_selectedUidA = card.uid
-						AudioController.PlaySFX("Confirm", 1.0, 0.35)
-						local nextSnap = sendAction({ action = "Warm", cardUid = card.uid, stat = "Attack" })
-						if nextSnap then renderEvent(nextSnap) end
-					end,
-				})
-
-				UIStyleUtil.CreateActionButton(row, "+2 VIDA", UDim2.new(0, 96, 0, 32), UDim2.new(0.84, 0, 0.5, 0), {
-					onClick = function()
-						_selectedUidA = card.uid
-						AudioController.PlaySFX("Confirm", 1.0, 0.35)
-						local nextSnap = sendAction({ action = "Warm", cardUid = card.uid, stat = "Health" })
-						if nextSnap then renderEvent(nextSnap) end
-					end,
-				})
-			end
-		end
-
-		if (snap.campfireAttempt or 0) > 0 then
-			UIStyleUtil.CreateActionButton(_contentFrame, "PARAR E RECOLHER CARTA", UDim2.new(0, 260, 0, 38), UDim2.fromScale(0.5, 0.5), {
-				onClick = function()
-					AudioController.PlaySFX("Cancel", 1.0, 0.35)
-					local nextSnap = sendAction({ action = "Stop" })
-					if nextSnap then renderEvent(nextSnap) end
-				end,
-			})
-		end
-	elseif snap.kind == "Shop" and snap.shopOffers then
+	if snap.kind == "Shop" and snap.shopOffers then
 		for _, offer in snap.shopOffers do
 			local row = Instance.new("Frame")
-			row.Size = UDim2.new(1, 0, 0, 40)
+			row.Size = UDim2.new(1, 0, 0, 42)
 			row.BackgroundColor3 = ThemeConfig.Colors.DarkWood
 			row.BorderSizePixel = 0
 			row.Parent = _contentFrame
@@ -152,16 +317,34 @@ local function renderEvent(snap: ActiveEventSnapshot)
 				if nextSnap then renderEvent(nextSnap) end
 			end,
 		})
-	elseif snap.kind == "SacrificeSigil" or snap.kind == "Merge" then
+	elseif snap.kind == "MinerAuction" then
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, 0, 0, 180)
+		row.BackgroundTransparency = 1
+		row.Parent = _contentFrame
+		for slot = 1, 3 do
+			UIStyleUtil.CreateActionButton(row, `CARTA VIRADA #{slot}`, UDim2.new(0.28, 0, 0, 150), UDim2.new(0.18 + (slot - 1) * 0.32, 0, 0.5, 0), {
+				onClick = function()
+					local nextSnap = sendAction({ action = "PickHidden", slot = slot })
+					if nextSnap then renderEvent(nextSnap) end
+				end,
+			})
+		end
+	elseif snap.kind == "MossBank" then
+		UIStyleUtil.CreateActionButton(_contentFrame, "DESCANSAR NO MUSGO (+1 VIDA & +5 OURO)", UDim2.new(0, 360, 0, 44), UDim2.fromScale(0.5, 0.5), {
+			onClick = function()
+				local nextSnap = sendAction({ action = "Rest" })
+				if nextSnap then renderEvent(nextSnap) end
+			end,
+		})
+	elseif snap.kind == "SacrificeSigil" or snap.kind == "Merge" or snap.kind == "BanquetTable" or snap.kind == "VineGreenhouse" or snap.kind == "JudgmentAltar" then
 		local hint = Instance.new("TextLabel")
 		hint.Size = UDim2.new(1, 0, 0, 26)
 		hint.BackgroundTransparency = 1
 		hint.Font = ThemeConfig.Fonts.Mono
 		hint.TextColor3 = ThemeConfig.Colors.CandleAmber
 		hint.TextScaled = true
-		hint.Text = if snap.kind == "SacrificeSigil"
-			then (if not _selectedUidA then "1) Escolha a carta com sigilos para SACRIFICAR:" else "2) Escolha a carta que RECEBERÁ os sigilos:")
-			else (if not _selectedUidA then "1) Escolha a 1ª carta da espécie:" else "2) Escolha a 2ª carta da MESMA espécie para fundir:")
+		hint.Text = if not _selectedUidA then "1) Escolha a primeira carta:" else "2) Escolha a segunda carta:"
 		hint.Parent = _contentFrame
 
 		for _, card in snap.deck do
@@ -175,9 +358,18 @@ local function renderEvent(snap: ActiveEventSnapshot)
 						renderEvent(snap)
 					else
 						_selectedUidB = card.uid
-						local payload = if snap.kind == "SacrificeSigil"
-							then { action = "Transfer", donorUid = _selectedUidA, targetUid = _selectedUidB }
-							else { action = "MergeCards", uidA = _selectedUidA, uidB = _selectedUidB }
+						local payload: { [string]: any }
+						if snap.kind == "SacrificeSigil" then
+							payload = { action = "Transfer", donorUid = _selectedUidA, targetUid = _selectedUidB }
+						elseif snap.kind == "Merge" then
+							payload = { action = "MergeCards", uidA = _selectedUidA, uidB = _selectedUidB }
+						elseif snap.kind == "BanquetTable" then
+							payload = { action = "Devour", eaterUid = _selectedUidA, foodUid = _selectedUidB }
+						elseif snap.kind == "VineGreenhouse" then
+							payload = { action = "Entwine", uidA = _selectedUidA, uidB = _selectedUidB }
+						else
+							payload = { action = "Judge", donorUid = _selectedUidA, nobleUid = _selectedUidB }
+						end
 						_selectedUidA = nil
 						_selectedUidB = nil
 						local nextSnap = sendAction(payload)
@@ -186,7 +378,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 				end,
 			})
 		end
-	elseif snap.kind == "Trophy" or snap.kind == "StatLoss" then
+	elseif snap.kind == "Trophy" or snap.kind == "StatLoss" or snap.kind == "WaterMirror" or snap.kind == "EmberForge" then
 		for _, card in snap.deck do
 			local row = Instance.new("Frame")
 			row.Size = UDim2.new(1, 0, 0, 38)
@@ -212,6 +404,20 @@ local function renderEvent(snap: ActiveEventSnapshot)
 						if nextSnap then renderEvent(nextSnap) end
 					end,
 				})
+			elseif snap.kind == "WaterMirror" then
+				UIStyleUtil.CreateActionButton(row, "COPIAR", UDim2.new(0, 130, 0, 30), UDim2.new(0.84, 0, 0.5, 0), {
+					onClick = function()
+						local nextSnap = sendAction({ action = "MirrorCard", cardUid = card.uid })
+						if nextSnap then renderEvent(nextSnap) end
+					end,
+				})
+			elseif snap.kind == "EmberForge" then
+				UIStyleUtil.CreateActionButton(row, "FORJAR (+2 ATQ)", UDim2.new(0, 150, 0, 30), UDim2.new(0.84, 0, 0.5, 0), {
+					onClick = function()
+						local nextSnap = sendAction({ action = "Forge", cardUid = card.uid })
+						if nextSnap then renderEvent(nextSnap) end
+					end,
+				})
 			else
 				UIStyleUtil.CreateActionButton(row, "-1 ATQ", UDim2.new(0, 90, 0, 30), UDim2.new(0.68, 0, 0.5, 0), {
 					onClick = function()
@@ -228,7 +434,6 @@ local function renderEvent(snap: ActiveEventSnapshot)
 			end
 		end
 	else
-		-- Shred / NegativeSigil
 		local act = if snap.kind == "Shred" then "AcceptShred" else "AcceptCurse"
 		UIStyleUtil.CreateActionButton(_contentFrame, "ACEITAR DESTINO", UDim2.new(0, 240, 0, 44), UDim2.fromScale(0.5, 0.5), {
 			onClick = function()
@@ -248,11 +453,12 @@ function EventController.Init(callbacks: { onDone: () -> () })
 	gui.Enabled = false
 
 	local panel = Instance.new("Frame")
-	panel.Size = UDim2.new(0.78, 0, 0.82, 0)
+	panel.Size = UDim2.new(0.76, 0, 0.78, 0)
 	panel.Position = UDim2.fromScale(0.5, 0.5)
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	UIStyleUtil.StyleParchmentPanel(panel, ThemeConfig.Colors.CandleAmber)
 	panel.Parent = gui
+	_panel = panel
 
 	local title = Instance.new("TextLabel")
 	title.Size = UDim2.new(0.68, 0, 0, 38)
@@ -319,6 +525,31 @@ function EventController.Init(callbacks: { onDone: () -> () })
 		end,
 	})
 
+	-- Transparent overlay for 3D Campfire on the wooden table
+	local campStage = Instance.new("Frame")
+	campStage.Name = "CampfireStage"
+	campStage.Size = UDim2.fromScale(1, 1)
+	campStage.BackgroundTransparency = 1
+	campStage.Visible = false
+	campStage.Parent = gui
+	_campfireStage = campStage
+
+	local campHand = Instance.new("Frame")
+	campHand.Name = "CampfireHandRow"
+	campHand.Size = UDim2.new(0.92, 0, 0.25, 0)
+	campHand.Position = UDim2.new(0.5, 0, 0.85, 0)
+	campHand.AnchorPoint = Vector2.new(0.5, 0.5)
+	campHand.BackgroundTransparency = 1
+	campHand.Parent = campStage
+	_campfireHandRow = campHand
+
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Horizontal
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.VerticalAlignment = Enum.VerticalAlignment.Center
+	list.Padding = UDim.new(0, 10)
+	list.Parent = campHand
+
 	gui.Parent = playerGui
 	_gui = gui
 end
@@ -334,6 +565,7 @@ function EventController.Show(snap: ActiveEventSnapshot)
 end
 
 function EventController.Hide()
+	setCampfireDioramaVisible(false)
 	if _gui then
 		_gui.Enabled = false
 	end

@@ -205,7 +205,7 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 	local root = Instance.new("Frame")
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundColor3 = ThemeConfig.Colors.AbyssBlack
-	root.BackgroundTransparency = 0.35
+	root.BackgroundTransparency = 0.85
 	root.BorderSizePixel = 0
 	root.Parent = gui
 

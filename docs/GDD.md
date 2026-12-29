@@ -68,8 +68,8 @@ StarterPlayer/StarterPlayerScripts/
   - Mapa físico na mesa, geração ramificada (8–11 nós) garantida até o chefe, navegação e transições físicas de mapa.
 - [x] **Etapa 5 — Eventos** *(concluída e testada em Playtest)*
   - Fogueira (risco crescente 15%→90%), Vendedora de espólios, Sacrifício, Fusão, Troféu, Triturador, Perda de atributos, Sigilo negativo.
-- [ ] **Etapa 6 — Os 7 Mapas, 7 Chefes & Diálogos**
-  - Preguiça, Gula, Inveja, Avareza, Luxúria, Orgulho e Ira (silhuetas sombrias + olhos flutuantes + 2 fases + diálogos cromáticos).
+- [x] **Etapa 6 — Os 7 Mapas, 7 Chefes & Diálogos** *(concluída e testada em Playtest)*
+  - Preguiça, Gula, Inveja, Avareza, Luxúria, Orgulho e Ira (silhuetas sombrias + 5 olhos flutuantes independentes + 2 fases + mecânicas exclusivas + diálogos cromáticos + 7 eventos exclusivos de mapa + diorama 3D da fogueira + morte queimada das cartas + câmera 1ª pessoa travada na mesa).
 - [ ] **Etapa 7 — Polimento**
   - Refino de animações, VFX, áudio original e responsividade mobile/PC.
 - [ ] **Etapa 8 — Testes & Balanceamento**

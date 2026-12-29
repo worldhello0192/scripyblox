@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CardCatalog = require(ReplicatedStorage.Shared.Configs.CardCatalog)
 local DifficultyConfig = require(ReplicatedStorage.Shared.Configs.DifficultyConfig)
 local EnemyCatalog = require(ReplicatedStorage.Shared.Configs.EnemyCatalog)
+local BossConfig = require(ReplicatedStorage.Shared.Configs.BossConfig)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local DeckService = require(script.Parent.DeckService)
@@ -31,6 +32,10 @@ export type CombatState = {
 	enemyQueue: { [number]: CardInstance? },
 	enemyHealthMult: number,
 	enemyAttackMult: number,
+	isBoss: boolean,
+	bossSinId: string?,
+	bossPhase: number,
+	sleepingPlayerUids: { [string]: boolean },
 	rewardGranted: boolean,
 	goldAwarded: number,
 	events: { CombatEvent },
@@ -116,6 +121,7 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		eLanes[key] = state.enemyLanes[i]
 		eQueue[key] = state.enemyQueue[i]
 	end
+	local bossDef = if state.isBoss and state.bossSinId then BossConfig.Get(state.bossSinId) else nil
 	return {
 		turn = state.turn,
 		phase = state.phase,
@@ -128,6 +134,10 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		playerLanes = pLanes,
 		enemyLanes = eLanes,
 		enemyQueue = eQueue,
+		isBoss = state.isBoss,
+		bossSinId = state.bossSinId,
+		bossName = if bossDef then bossDef.name else nil,
+		bossPhase = state.bossPhase,
 		events = state.events,
 	}
 end
@@ -229,6 +239,15 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 	if not attacker or attacker.attack <= 0 then
 		return
 	end
+	if attackerSide == "Player" and state.sleepingPlayerUids[attacker.uid] then
+		pushEvent(state, {
+			kind = "Sigil",
+			side = "Player",
+			lane = lane,
+			text = `{attacker.name} está adormecido e não atacou!`,
+		})
+		return
+	end
 
 	local targetLane: number? = lane
 	local defender = defLanes[lane]
@@ -255,22 +274,42 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 		end
 	end
 
+	local dmgAmount = attacker.attack
+	-- Pride boss mechanic: cost 0 or 1 cards deal reduced damage
+	if attackerSide == "Player" and state.isBoss and state.bossSinId == "Pride" and attacker.cost <= 1 then
+		if defender or state.bossPhase >= 2 then
+			dmgAmount = math.floor(dmgAmount * 0.5)
+		end
+	end
+
 	pushEvent(state, {
 		kind = "Attack",
 		side = attackerSide,
 		lane = lane,
-		amount = attacker.attack,
-		text = `{attacker.name} ataca ({attacker.attack})`,
+		amount = dmgAmount,
+		text = `{attacker.name} ataca ({dmgAmount})`,
 	})
 
 	if defender and targetLane then
-		defender.currentHealth -= attacker.attack
+		defender.currentHealth -= dmgAmount
 		pushEvent(state, {
 			kind = "Damage",
 			side = defSide,
 			lane = targetLane,
-			amount = attacker.attack,
+			amount = dmgAmount,
 		})
+
+		-- Wrath boss mechanic: damaging boss's creatures boosts their attack!
+		if defSide == "Enemy" and state.isBoss and state.bossSinId == "Wrath" and defender.currentHealth > 0 and dmgAmount > 0 then
+			local rageGain = if state.bossPhase >= 2 then 2 else 1
+			defender.attack += rageGain
+			pushEvent(state, {
+				kind = "Sigil",
+				side = "Enemy",
+				lane = targetLane,
+				text = `Ira fortaleceu {defender.name} (+{rageGain} ATQ)!`,
+			})
+		end
 
 		-- Espinhos: reflects 1 damage per stack to the attacker
 		local thorns = SigilSystem.CountSigil(defender, "Espinhos")
@@ -307,7 +346,7 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 			handleDeath(state, attackerSide, lane, depth + 1)
 		end
 	else
-		applyBalanceDamage(state, defSide, attacker.attack)
+		applyBalanceDamage(state, defSide, dmgAmount)
 	end
 
 	if checkVictoryOrDefeat(state) then
@@ -366,8 +405,88 @@ local function applyTurnStartRegen(state: CombatState, side: "Player" | "Enemy")
 	end
 end
 
-local function runEnemyAITurn(state: CombatState)
+local function applyBossTurnMechanics(state: CombatState)
+	if not state.isBoss or not state.bossSinId then
+		return
+	end
+
+	-- Transition to Phase 2 at Turn 3 or when player gets ahead (balance >= 2)
+	if state.bossPhase == 1 and (state.turn >= 3 or state.balance >= 2) then
+		state.bossPhase = 2
+		pushEvent(state, {
+			kind = "Turn",
+			side = "Enemy",
+			text = "FASE 2 DO CHEFE!",
+		})
+	end
+
+	local sin = state.bossSinId
+	table.clear(state.sleepingPlayerUids)
+
+	if sin == "Sloth" and state.turn % 2 == 0 then
+		local maxSleep = if state.bossPhase >= 2 then 2 else 1
+		local slept = 0
+		for l = 1, LANE_COUNT do
+			local pc = state.playerLanes[l]
+			if pc and slept < maxSleep then
+				state.sleepingPlayerUids[pc.uid] = true
+				slept += 1
+				pushEvent(state, { kind = "Sigil", side = "Enemy", lane = l, text = `Preguiça adormeceu {pc.name}!` })
+			end
+		end
+	elseif sin == "Gluttony" then
+		for l = 1, LANE_COUNT do
+			local ec = state.enemyLanes[l]
+			if ec and ec.currentHealth <= 2 then
+				state.enemyLanes[l] = nil
+				applyBalanceDamage(state, "Player", 1)
+				pushEvent(state, { kind = "Sacrifice", side = "Enemy", lane = l, text = `Gula devorou {ec.name} (-1 balança)!` })
+				if state.bossPhase >= 2 then
+					for al = 1, LANE_COUNT do
+						if state.enemyLanes[al] then
+							state.enemyLanes[al].attack += 1
+						end
+					end
+				end
+				break
+			end
+		end
+	elseif sin == "Envy" then
+		local strongest: CardInstance? = nil
+		for l = 1, LANE_COUNT do
+			local pc = state.playerLanes[l]
+			if pc and (not strongest or pc.attack > strongest.attack) then
+				strongest = pc
+			end
+		end
+		if strongest then
+			for l = 1, LANE_COUNT do
+				if state.enemyQueue[l] == nil then
+					local mirror = cloneCard(strongest)
+					mirror.name = `Reflexo de {strongest.name}`
+					state.enemyQueue[l] = mirror
+					pushEvent(state, { kind = "Play", side = "Enemy", lane = l, text = `Inveja espelhou {strongest.name}!` })
+					break
+				end
+			end
+		end
+	elseif sin == "Lust" then
+		-- Swap two adjacent player cards
+		for l = 1, LANE_COUNT - 1 do
+			if state.playerLanes[l] ~= nil or state.playerLanes[l + 1] ~= nil then
+				if state.playerLanes[l] ~= nil and state.playerLanes[l + 1] ~= nil then
+					state.playerLanes[l], state.playerLanes[l + 1] = state.playerLanes[l + 1], state.playerLanes[l]
+					pushEvent(state, { kind = "Sigil", side = "Enemy", lane = l, text = "Luxúria trocou posições das suas cartas!" })
+					break
+				end
+			end
+		end
+	end
+end
+
+local function runEnemyAITurn(state: CombatState, player: Player?)
 	applyTurnStartRegen(state, "Enemy")
+	applyBossTurnMechanics(state)
 
 	-- 1. Advance queued cards into active enemyLanes if the lane is free
 	for lane = 1, LANE_COUNT do
@@ -419,7 +538,7 @@ local function runEnemyAITurn(state: CombatState)
 
 	if #emptyQueueLanes > 0 then
 		local chosenLane = priorityBlockLane or emptyQueueLanes[math.random(1, #emptyQueueLanes)]
-		local enemyCard = createEnemyCard(state)
+		local enemyCard = createEnemyCard(state, player)
 		state.enemyQueue[chosenLane] = enemyCard
 		pushEvent(state, {
 			kind = "Turn",
@@ -430,7 +549,7 @@ local function runEnemyAITurn(state: CombatState)
 	end
 end
 
-function CombatService.StartCombat(player: Player): (boolean, CombatSnapshot | string)
+function CombatService.StartCombat(player: Player, isBoss: boolean?, bossSinId: string?): (boolean, CombatSnapshot | string)
 	local deck = DeckService.GetDeckState(player)
 	if not deck or not deck.starterConfirmed then
 		return false, "Baralho inicial não confirmado."
@@ -465,6 +584,10 @@ function CombatService.StartCombat(player: Player): (boolean, CombatSnapshot | s
 		enemyQueue = {},
 		enemyHealthMult = hpMult,
 		enemyAttackMult = atkMult,
+		isBoss = if isBoss then true else false,
+		bossSinId = bossSinId,
+		bossPhase = 1,
+		sleepingPlayerUids = {},
 		rewardGranted = false,
 		goldAwarded = 0,
 		events = {},
@@ -619,8 +742,43 @@ function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (bo
 		state.bones -= card.cost
 	end
 
+	-- Greed boss tax: cost >= 2 cards demand 1 Bone tax, else spawn a 0/4 Stone blocking another player lane
+	local greedPenaltyLane: number? = nil
+	if state.isBoss and state.bossSinId == "Greed" and card.cost >= 2 then
+		if state.bones >= 1 then
+			state.bones -= 1
+		else
+			for l = 1, LANE_COUNT do
+				if l ~= lane and state.playerLanes[l] == nil then
+					greedPenaltyLane = l
+					break
+				end
+			end
+		end
+	end
+
 	table.remove(state.hand, handIndex)
 	state.playerLanes[lane] = card
+	if greedPenaltyLane then
+		state.playerLanes[greedPenaltyLane] = {
+			uid = HttpService:GenerateGUID(false),
+			definitionId = "GreedStone",
+			name = "Pedra de Tributo",
+			species = "Pedra",
+			category = "Defender",
+			illustrationId = "Turtle",
+			attack = 0,
+			maxHealth = 4,
+			currentHealth = 4,
+			cost = 0,
+			resourceType = "Free",
+			sigils = {},
+			rarity = "Common",
+			description = "Bloqueio imposto pela Avareza.",
+			permanentModifiers = {},
+			temporaryModifiers = {},
+		}
+	end
 	state.events = {}
 
 	pushEvent(state, {
@@ -658,8 +816,15 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 			if checkVictoryOrDefeat(state) then
 				if state.phase == "Victory" and not state.rewardGranted then
 					state.rewardGranted = true
-					state.goldAwarded = math.random(5, 15)
+					state.goldAwarded = if state.isBoss then math.random(12, 20) else math.random(5, 15)
 					DeckService.AddGold(player, state.goldAwarded)
+					if state.isBoss then
+						local rareList = { "Griffin", "Chimera", "SpectralOwl", "Golem" }
+						local rDef = CardCatalog.Get(rareList[math.random(1, #rareList)])
+						if rDef then
+							DeckService.AddCardFromDef(player, rDef)
+						end
+					end
 					pushEvent(state, {
 						kind = "Turn",
 						side = "Player",
@@ -673,7 +838,7 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 	end
 
 	-- Enemy turn + AI
-	runEnemyAITurn(state)
+	runEnemyAITurn(state, player)
 	if checkVictoryOrDefeat(state) then
 		return true, buildSnapshot(state)
 	end

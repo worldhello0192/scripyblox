@@ -251,4 +251,89 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	}
 end
 
+function CardView.AnimateBurnDeath(cardRoot: Frame)
+	if not cardRoot or not cardRoot.Parent then
+		return
+	end
+
+	local burnOverlay = Instance.new("Frame")
+	burnOverlay.Size = UDim2.fromScale(1, 1)
+	burnOverlay.BackgroundColor3 = ThemeConfig.Colors.BloodCrimson
+	burnOverlay.BackgroundTransparency = 0.85
+	burnOverlay.BorderSizePixel = 0
+	burnOverlay.ZIndex = 20
+	burnOverlay.Parent = cardRoot
+	Instance.new("UICorner", burnOverlay).CornerRadius = UDim.new(0, 6)
+
+	-- Ember sparks rising off the burning card
+	for i = 1, 6 do
+		local spark = Instance.new("Frame")
+		spark.Size = UDim2.fromOffset(6, 6)
+		spark.Position = UDim2.fromScale(0.15 + i * 0.12, 0.85)
+		spark.BackgroundColor3 = if i % 2 == 0 then ThemeConfig.Colors.CandleAmber else ThemeConfig.Colors.BloodCrimson
+		spark.BorderSizePixel = 0
+		spark.ZIndex = 22
+		spark.Parent = cardRoot
+		Instance.new("UICorner", spark).CornerRadius = UDim.new(1, 0)
+
+		TweenService:Create(
+			spark,
+			TweenInfo.new(0.35 + i * 0.04, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{
+				Position = UDim2.fromScale(0.1 + i * 0.13, -0.2),
+				BackgroundTransparency = 1,
+				Size = UDim2.fromOffset(2, 2),
+			}
+		):Play()
+	end
+
+	local darken = TweenService:Create(burnOverlay, TweenInfo.new(0.22, Enum.EasingStyle.Quad), {
+		BackgroundColor3 = ThemeConfig.Colors.AbyssBlack,
+		BackgroundTransparency = 0.05,
+	})
+	darken:Play()
+	darken.Completed:Wait()
+
+	local consume = TweenService:Create(cardRoot, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Size = UDim2.new(0, 8, 0, 8),
+		Rotation = 16,
+		BackgroundTransparency = 1,
+	})
+	TweenService:Create(burnOverlay, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
+	consume:Play()
+	consume.Completed:Wait()
+	if cardRoot.Parent then
+		cardRoot:Destroy()
+	end
+end
+
+function CardView.AnimateGoldUpgrade(cardRoot: Frame)
+	if not cardRoot or not cardRoot.Parent then
+		return
+	end
+	local glow = Instance.new("Frame")
+	glow.Size = UDim2.fromScale(1, 1)
+	glow.BackgroundColor3 = ThemeConfig.Colors.CandleAmber
+	glow.BackgroundTransparency = 0.35
+	glow.BorderSizePixel = 0
+	glow.ZIndex = 20
+	glow.Parent = cardRoot
+	Instance.new("UICorner", glow).CornerRadius = UDim.new(0, 6)
+
+	local origRot = cardRoot.Rotation
+	local shake1 = TweenService:Create(cardRoot, TweenInfo.new(0.08), { Rotation = origRot + 6 })
+	shake1:Play()
+	shake1.Completed:Wait()
+	local shake2 = TweenService:Create(cardRoot, TweenInfo.new(0.08), { Rotation = origRot - 6 })
+	shake2:Play()
+	shake2.Completed:Wait()
+	TweenService:Create(cardRoot, TweenInfo.new(0.1), { Rotation = origRot }):Play()
+
+	local fade = TweenService:Create(glow, TweenInfo.new(0.35), { BackgroundTransparency = 1 })
+	fade:Play()
+	fade.Completed:Connect(function()
+		glow:Destroy()
+	end)
+end
+
 return CardView
