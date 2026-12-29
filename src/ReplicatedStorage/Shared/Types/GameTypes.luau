@@ -53,6 +53,32 @@ export type ClientScreenState =
 	| "Difficulty"
 	| "DeckBuilder"
 	| "DeckReady"
+	| "Combat"
+
+export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"
+
+export type CombatEvent = {
+	kind: "Play" | "Sacrifice" | "Attack" | "Damage" | "Death" | "Scale" | "Sigil" | "Turn",
+	side: "Player" | "Enemy",
+	lane: number?,
+	amount: number?,
+	sigil: string?,
+	text: string?,
+}
+
+export type CombatSnapshot = {
+	turn: number,
+	phase: CombatPhase,
+	balance: number, -- +5 Player wins, -5 Enemy wins
+	blood: number,
+	bones: number,
+	hasDrawnThisTurn: boolean,
+	drawPileCount: number,
+	hand: { CardInstance },
+	playerLanes: { [number]: CardInstance? },
+	enemyLanes: { [number]: CardInstance? },
+	events: { CombatEvent },
+}
 
 export type ResourceType = "Free" | "Blood" | "Bones"
 export type CardCategory = "Predator" | "Defender" | "Specialist" | "Sacrifice" | "Mystic"

@@ -14,6 +14,11 @@ local REMOTE_SPECS = {
 	GetStarterIllustrations = "RemoteFunction",
 	ConfirmStarterDeck = "RemoteFunction",
 	GetDeckState = "RemoteFunction",
+	StartCombat = "RemoteFunction",
+	DrawCard = "RemoteFunction",
+	SacrificeLane = "RemoteFunction",
+	PlayCard = "RemoteFunction",
+	EndTurn = "RemoteFunction",
 }
 
 local function getOrCreateFolder(): Folder

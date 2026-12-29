@@ -9,6 +9,7 @@ local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
+local CombatController = require(script.Parent.CombatController)
 local DeckBuilderController = require(script.Parent.DeckBuilderController)
 local DifficultyController = require(script.Parent.DifficultyController)
 local HandDeckController = require(script.Parent.HandDeckController)
@@ -40,6 +41,7 @@ function MainController.Start()
 	local selectDifficultyFn = RemoteRegistry.GetFunction("SelectDifficulty")
 	local getStarterIllFn = RemoteRegistry.GetFunction("GetStarterIllustrations")
 	local confirmStarterDeckFn = RemoteRegistry.GetFunction("ConfirmStarterDeck")
+	local startCombatFn = RemoteRegistry.GetFunction("StartCombat")
 
 	local profile = getProfileFn:InvokeServer()
 	local settings: PlayerSettings = if profile and profile.settings
@@ -87,9 +89,24 @@ function MainController.Start()
 		end,
 	})
 
+	CombatController.Init({
+		onExit = function()
+			MenuController.Show()
+		end,
+	})
+
 	HandDeckController.Init({
 		onBackToMenu = function()
 			MenuController.Show()
+		end,
+		onStartCombat = function()
+			local res = startCombatFn:InvokeServer()
+			if res and res.ok and res.snapshot then
+				CombatController.Show(res.snapshot)
+			else
+				warn("[MainController] Failed to start combat:", res and res.reason)
+				MenuController.Show()
+			end
 		end,
 	})
 

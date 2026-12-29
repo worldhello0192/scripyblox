@@ -1,0 +1,650 @@
+--!strict
+
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CardCatalog = require(ReplicatedStorage.Shared.Configs.CardCatalog)
+local DifficultyConfig = require(ReplicatedStorage.Shared.Configs.DifficultyConfig)
+local EnemyCatalog = require(ReplicatedStorage.Shared.Configs.EnemyCatalog)
+local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+
+local DeckService = require(script.Parent.DeckService)
+local DifficultyService = require(script.Parent.DifficultyService)
+local SigilSystem = require(script.Parent.SigilSystem)
+
+type CardInstance = GameTypes.CardInstance
+type CombatEvent = GameTypes.CombatEvent
+type CombatPhase = GameTypes.CombatPhase
+type CombatSnapshot = GameTypes.CombatSnapshot
+
+export type CombatState = {
+	turn: number,
+	phase: CombatPhase,
+	balance: number,
+	blood: number,
+	bones: number,
+	hasDrawnThisTurn: boolean,
+	hand: { CardInstance },
+	drawPile: { CardInstance },
+	playerLanes: { [number]: CardInstance? },
+	enemyLanes: { [number]: CardInstance? },
+	enemyHealthMult: number,
+	enemyAttackMult: number,
+	events: { CombatEvent },
+}
+
+local CombatService = {}
+
+local LANE_COUNT = 4
+local WIN_BALANCE = 5
+local MAX_TRIGGER_DEPTH = 3
+
+local _combats: { [number]: CombatState } = {}
+
+local function pushEvent(state: CombatState, event: CombatEvent)
+	table.insert(state.events, event)
+end
+
+local function cloneCard(card: CardInstance): CardInstance
+	return {
+		uid = HttpService:GenerateGUID(false),
+		definitionId = card.definitionId,
+		name = card.name,
+		species = card.species,
+		category = card.category,
+		illustrationId = card.illustrationId,
+		attack = card.attack,
+		maxHealth = card.maxHealth,
+		currentHealth = card.currentHealth,
+		cost = card.cost,
+		resourceType = card.resourceType,
+		sigils = table.clone(card.sigils),
+		rarity = card.rarity,
+		description = card.description,
+		permanentModifiers = table.clone(card.permanentModifiers),
+		temporaryModifiers = {},
+	}
+end
+
+local function createEnemyCard(state: CombatState): CardInstance
+	local pool = EnemyCatalog.Pool
+	local def = pool[math.random(1, #pool)]
+	local hp = math.max(1, math.round(def.maxHealth * state.enemyHealthMult))
+	local atk = math.max(0, math.round(def.attack * state.enemyAttackMult))
+
+	return {
+		uid = HttpService:GenerateGUID(false),
+		definitionId = def.id,
+		name = def.name,
+		species = def.species,
+		category = def.category,
+		illustrationId = def.illustrationId,
+		attack = atk,
+		maxHealth = hp,
+		currentHealth = hp,
+		cost = def.cost,
+		resourceType = def.resourceType,
+		sigils = table.clone(def.sigils),
+		rarity = def.rarity,
+		description = def.description,
+		permanentModifiers = {},
+		temporaryModifiers = {},
+	}
+end
+
+local function buildSnapshot(state: CombatState): CombatSnapshot
+	local pLanes: { [number]: CardInstance? } = {}
+	local eLanes: { [number]: CardInstance? } = {}
+	for i = 1, LANE_COUNT do
+		pLanes[i] = state.playerLanes[i]
+		eLanes[i] = state.enemyLanes[i]
+	end
+	return {
+		turn = state.turn,
+		phase = state.phase,
+		balance = state.balance,
+		blood = state.blood,
+		bones = state.bones,
+		hasDrawnThisTurn = state.hasDrawnThisTurn,
+		drawPileCount = #state.drawPile,
+		hand = state.hand,
+		playerLanes = pLanes,
+		enemyLanes = eLanes,
+		events = state.events,
+	}
+end
+
+local function checkVictoryOrDefeat(state: CombatState): boolean
+	if state.balance >= WIN_BALANCE then
+		state.phase = "Victory"
+		return true
+	elseif state.balance <= -WIN_BALANCE then
+		state.phase = "Defeat"
+		return true
+	end
+	return false
+end
+
+local function applyBalanceDamage(state: CombatState, targetSide: "Player" | "Enemy", amount: number)
+	if amount <= 0 then
+		return
+	end
+	if targetSide == "Enemy" then
+		state.balance += amount
+	else
+		state.balance -= amount
+	end
+	pushEvent(state, {
+		kind = "Scale",
+		side = targetSide,
+		amount = amount,
+		text = `Balança: {state.balance}`,
+	})
+end
+
+local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: number, depth: number)
+	local lanes = if side == "Player" then state.playerLanes else state.enemyLanes
+	local card = lanes[lane]
+	if not card then
+		return
+	end
+
+	lanes[lane] = nil
+	pushEvent(state, {
+		kind = "Death",
+		side = side,
+		lane = lane,
+		text = `{card.name} morreu.`,
+	})
+
+	if side == "Player" then
+		state.bones += 1
+	end
+
+	-- Maldita: deals 1 damage to own scale on death
+	local cursedStacks = SigilSystem.CountSigil(card, "Maldita")
+	if cursedStacks > 0 then
+		applyBalanceDamage(state, side, cursedStacks)
+		pushEvent(state, {
+			kind = "Sigil",
+			side = side,
+			lane = lane,
+			sigil = "Maldita",
+			text = `{card.name} ativou Maldita (-{cursedStacks} balança).`,
+		})
+	end
+
+	-- Multiplicação: spawns a copy without Multiplicação in an empty lane (bounded by depth)
+	if depth < MAX_TRIGGER_DEPTH and SigilSystem.HasSigil(card, "Multiplicação") then
+		local copy = SigilSystem.CloneAsSpawnedCopy(card)
+		lanes[lane] = copy
+		pushEvent(state, {
+			kind = "Sigil",
+			side = side,
+			lane = lane,
+			sigil = "Multiplicação",
+			text = `{card.name} gerou uma cópia!`,
+		})
+	end
+end
+
+local function findAdjacentTargetLane(opposingLanes: { [number]: CardInstance? }, lane: number): number?
+	for _, offset in { -1, 1 } do
+		local adj = lane + offset
+		if adj >= 1 and adj <= LANE_COUNT and opposingLanes[adj] ~= nil then
+			return adj
+		end
+	end
+	return nil
+end
+
+local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | "Enemy", lane: number, depth: number)
+	if depth > MAX_TRIGGER_DEPTH or state.phase == "Victory" or state.phase == "Defeat" then
+		return
+	end
+
+	local atkLanes = if attackerSide == "Player" then state.playerLanes else state.enemyLanes
+	local defSide: "Player" | "Enemy" = if attackerSide == "Player" then "Enemy" else "Player"
+	local defLanes = if defSide == "Player" then state.playerLanes else state.enemyLanes
+
+	local attacker = atkLanes[lane]
+	if not attacker or attacker.attack <= 0 then
+		return
+	end
+
+	local targetLane: number? = lane
+	local defender = defLanes[lane]
+	local isFlying = SigilSystem.HasSigil(attacker, "Voo")
+
+	if isFlying then
+		-- Voo ignores ground blockers unless the blocker also has Voo
+		if not defender or not SigilSystem.HasSigil(defender, "Voo") then
+			defender = nil
+			targetLane = nil
+		end
+	elseif not defender and SigilSystem.HasSigil(attacker, "Caçador") then
+		local adj = findAdjacentTargetLane(defLanes, lane)
+		if adj then
+			targetLane = adj
+			defender = defLanes[adj]
+			pushEvent(state, {
+				kind = "Sigil",
+				side = attackerSide,
+				lane = lane,
+				sigil = "Caçador",
+				text = `{attacker.name} atacou a coluna {adj}!`,
+			})
+		end
+	end
+
+	pushEvent(state, {
+		kind = "Attack",
+		side = attackerSide,
+		lane = lane,
+		amount = attacker.attack,
+		text = `{attacker.name} ataca ({attacker.attack})`,
+	})
+
+	if defender and targetLane then
+		defender.currentHealth -= attacker.attack
+		pushEvent(state, {
+			kind = "Damage",
+			side = defSide,
+			lane = targetLane,
+			amount = attacker.attack,
+		})
+
+		-- Espinhos: reflects 1 damage per stack to the attacker
+		local thorns = SigilSystem.CountSigil(defender, "Espinhos")
+		if thorns > 0 then
+			attacker.currentHealth -= thorns
+			pushEvent(state, {
+				kind = "Sigil",
+				side = defSide,
+				lane = targetLane,
+				sigil = "Espinhos",
+				amount = thorns,
+				text = `Espinhos devolveu {thorns} de dano!`,
+			})
+		end
+
+		if defender.currentHealth <= 0 then
+			handleDeath(state, defSide, targetLane, depth + 1)
+			-- Devorador: +1/+1 on kill
+			if attacker.currentHealth > 0 and SigilSystem.HasSigil(attacker, "Devorador") then
+				attacker.attack += 1
+				attacker.maxHealth += 1
+				attacker.currentHealth += 1
+				pushEvent(state, {
+					kind = "Sigil",
+					side = attackerSide,
+					lane = lane,
+					sigil = "Devorador",
+					text = `{attacker.name} devorou a presa (+1/+1)!`,
+				})
+			end
+		end
+
+		if attacker.currentHealth <= 0 and atkLanes[lane] == attacker then
+			handleDeath(state, attackerSide, lane, depth + 1)
+		end
+	else
+		applyBalanceDamage(state, defSide, attacker.attack)
+	end
+
+	if checkVictoryOrDefeat(state) then
+		return
+	end
+
+	-- Frágil: dies after performing an attack
+	if atkLanes[lane] == attacker and SigilSystem.HasSigil(attacker, "Frágil") then
+		pushEvent(state, {
+			kind = "Sigil",
+			side = attackerSide,
+			lane = lane,
+			sigil = "Frágil",
+			text = `{attacker.name} se despedaçou (Frágil).`,
+		})
+		handleDeath(state, attackerSide, lane, depth + 1)
+	end
+
+	-- Escavação: moves to an adjacent empty lane after attacking
+	if atkLanes[lane] == attacker and SigilSystem.HasSigil(attacker, "Escavação") then
+		for _, offset in { 1, -1 } do
+			local nextLane = lane + offset
+			if nextLane >= 1 and nextLane <= LANE_COUNT and atkLanes[nextLane] == nil then
+				atkLanes[lane] = nil
+				atkLanes[nextLane] = attacker
+				pushEvent(state, {
+					kind = "Sigil",
+					side = attackerSide,
+					lane = nextLane,
+					sigil = "Escavação",
+					text = `{attacker.name} escavou para coluna {nextLane}.`,
+				})
+				break
+			end
+		end
+	end
+end
+
+local function applyTurnStartRegen(state: CombatState, side: "Player" | "Enemy")
+	local lanes = if side == "Player" then state.playerLanes else state.enemyLanes
+	for lane = 1, LANE_COUNT do
+		local card = lanes[lane]
+		if card then
+			local regen = SigilSystem.CountSigil(card, "Regeneração")
+			if regen > 0 and card.currentHealth < card.maxHealth then
+				card.currentHealth = math.min(card.maxHealth, card.currentHealth + regen)
+				pushEvent(state, {
+					kind = "Sigil",
+					side = side,
+					lane = lane,
+					sigil = "Regeneração",
+					amount = regen,
+				})
+			end
+		end
+	end
+end
+
+local function runEnemyAITurn(state: CombatState)
+	applyTurnStartRegen(state, "Enemy")
+
+	-- Coherent AI: 1) block strongest unblocked player attacker, or 2) pressure open lane
+	local emptyEnemyLanes: { number } = {}
+	local priorityBlockLane: number? = nil
+	local highestThreat = 0
+
+	for lane = 1, LANE_COUNT do
+		if state.enemyLanes[lane] == nil then
+			table.insert(emptyEnemyLanes, lane)
+			local pCard = state.playerLanes[lane]
+			if pCard and pCard.attack > highestThreat then
+				highestThreat = pCard.attack
+				priorityBlockLane = lane
+			end
+		end
+	end
+
+	if #emptyEnemyLanes > 0 then
+		local chosenLane = priorityBlockLane or emptyEnemyLanes[math.random(1, #emptyEnemyLanes)]
+		local enemyCard = createEnemyCard(state)
+		state.enemyLanes[chosenLane] = enemyCard
+		pushEvent(state, {
+			kind = "Play",
+			side = "Enemy",
+			lane = chosenLane,
+			text = `Oponente invocou {enemyCard.name} na coluna {chosenLane}.`,
+		})
+
+		if SigilSystem.HasSigil(enemyCard, "Investida") then
+			resolveSingleAttack(state, "Enemy", chosenLane, 1)
+		end
+	end
+
+	if checkVictoryOrDefeat(state) then
+		return
+	end
+
+	for lane = 1, LANE_COUNT do
+		if state.enemyLanes[lane] ~= nil then
+			resolveSingleAttack(state, "Enemy", lane, 1)
+			if checkVictoryOrDefeat(state) then
+				return
+			end
+		end
+	end
+end
+
+function CombatService.StartCombat(player: Player): (boolean, CombatSnapshot | string)
+	local deck = DeckService.GetDeckState(player)
+	if not deck or not deck.starterConfirmed then
+		return false, "Baralho inicial não confirmado."
+	end
+
+	local diffSession = DifficultyService.GetSession(player)
+	local diffId = if diffSession then diffSession.difficultyId else "Medium"
+	local diffDef = DifficultyConfig.Get(diffId)
+	local hpMult = if diffDef then diffDef.modifiers.enemyHealthMultiplier else 1.0
+	local atkMult = if diffDef then diffDef.modifiers.enemyAttackMultiplier else 1.0
+
+	local handCopy: { CardInstance } = {}
+	for _, c in deck.hand do
+		table.insert(handCopy, cloneCard(c))
+	end
+	local drawCopy: { CardInstance } = {}
+	for _, c in deck.drawPile do
+		table.insert(drawCopy, cloneCard(c))
+	end
+
+	local state: CombatState = {
+		turn = 1,
+		phase = "Action", -- Turn 1 starts with initial 4 cards already in hand
+		balance = 0,
+		blood = 0,
+		bones = 0,
+		hasDrawnThisTurn = true,
+		hand = handCopy,
+		drawPile = drawCopy,
+		playerLanes = {},
+		enemyLanes = {},
+		enemyHealthMult = hpMult,
+		enemyAttackMult = atkMult,
+		events = {},
+	}
+
+	-- Spawn 1 initial enemy creature on an outer/middle lane
+	local startLane = math.random(1, LANE_COUNT)
+	state.enemyLanes[startLane] = createEnemyCard(state)
+	pushEvent(state, {
+		kind = "Turn",
+		side = "Enemy",
+		lane = startLane,
+		text = "O combate começou!",
+	})
+
+	_combats[player.UserId] = state
+	return true, buildSnapshot(state)
+end
+
+function CombatService.DrawCard(player: Player, source: any): (boolean, CombatSnapshot | string)
+	local state = _combats[player.UserId]
+	if not state then
+		return false, "Nenhum combate ativo."
+	end
+	if state.phase ~= "Draw" or state.hasDrawnThisTurn then
+		return false, "Compra indisponível neste momento."
+	end
+
+	state.events = {}
+
+	if source == "Squirrel" then
+		local sq = CardCatalog.Get("Squirrel")
+		if not sq then
+			return false, "Carta Esquilo indisponível."
+		end
+		table.insert(state.hand, cloneCard({
+			uid = "",
+			definitionId = sq.id,
+			name = sq.name,
+			species = sq.species,
+			category = sq.category,
+			illustrationId = sq.illustrationId,
+			attack = sq.attack,
+			maxHealth = sq.maxHealth,
+			currentHealth = sq.maxHealth,
+			cost = sq.cost,
+			resourceType = sq.resourceType,
+			sigils = sq.sigils,
+			rarity = sq.rarity,
+			description = sq.description,
+			permanentModifiers = {},
+			temporaryModifiers = {},
+		}))
+	elseif source == "Deck" then
+		if #state.drawPile == 0 then
+			return false, "Monte de compras vazio."
+		end
+		local drawn = table.remove(state.drawPile, 1) :: CardInstance
+		table.insert(state.hand, drawn)
+	else
+		return false, "Fonte de compra inválida."
+	end
+
+	state.hasDrawnThisTurn = true
+	state.phase = "Action"
+	pushEvent(state, {
+		kind = "Turn",
+		side = "Player",
+		text = "Carta adicionada à mão.",
+	})
+	return true, buildSnapshot(state)
+end
+
+function CombatService.SacrificeLane(player: Player, laneRaw: any): (boolean, CombatSnapshot | string)
+	local state = _combats[player.UserId]
+	if not state then
+		return false, "Nenhum combate ativo."
+	end
+	if state.phase ~= "Action" then
+		return false, "Só é possível sacrificar na fase de ação."
+	end
+	if type(laneRaw) ~= "number" or laneRaw ~= math.floor(laneRaw) or laneRaw < 1 or laneRaw > LANE_COUNT then
+		return false, "Coluna inválida."
+	end
+
+	local lane = laneRaw :: number
+	local card = state.playerLanes[lane]
+	if not card then
+		return false, "Nenhuma criatura nessa coluna para sacrificar."
+	end
+
+	state.events = {}
+	state.blood += 1
+	pushEvent(state, {
+		kind = "Sacrifice",
+		side = "Player",
+		lane = lane,
+		amount = 1,
+		text = `{card.name} sacrificado (+1 Sangue, +1 Osso).`,
+	})
+	handleDeath(state, "Player", lane, 1)
+	checkVictoryOrDefeat(state)
+
+	return true, buildSnapshot(state)
+end
+
+function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (boolean, CombatSnapshot | string)
+	local state = _combats[player.UserId]
+	if not state then
+		return false, "Nenhum combate ativo."
+	end
+	if state.phase ~= "Action" then
+		return false, "Finalize a compra antes de jogar."
+	end
+	if type(cardUid) ~= "string" then
+		return false, "Carta inválida."
+	end
+	if type(laneRaw) ~= "number" or laneRaw ~= math.floor(laneRaw) or laneRaw < 1 or laneRaw > LANE_COUNT then
+		return false, "Coluna inválida."
+	end
+
+	local lane = laneRaw :: number
+	if state.playerLanes[lane] ~= nil then
+		return false, "Coluna ocupada."
+	end
+
+	local handIndex: number? = nil
+	local card: CardInstance? = nil
+	for i, c in state.hand do
+		if c.uid == cardUid then
+			handIndex = i
+			card = c
+			break
+		end
+	end
+	if not handIndex or not card then
+		return false, "Carta não encontrada na mão."
+	end
+
+	-- Strict server-side resource validation
+	if card.resourceType == "Blood" then
+		if state.blood < card.cost then
+			return false, `Sangue insuficiente (precisa {card.cost}, tem {state.blood}).`
+		end
+		state.blood -= card.cost
+	elseif card.resourceType == "Bones" then
+		if state.bones < card.cost then
+			return false, `Ossos insuficientes (precisa {card.cost}, tem {state.bones}).`
+		end
+		state.bones -= card.cost
+	end
+
+	table.remove(state.hand, handIndex)
+	state.playerLanes[lane] = card
+	state.events = {}
+
+	pushEvent(state, {
+		kind = "Play",
+		side = "Player",
+		lane = lane,
+		text = `{card.name} entrou na coluna {lane}.`,
+	})
+
+	if SigilSystem.HasSigil(card, "Investida") then
+		resolveSingleAttack(state, "Player", lane, 1)
+	end
+	checkVictoryOrDefeat(state)
+
+	return true, buildSnapshot(state)
+end
+
+function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | string)
+	local state = _combats[player.UserId]
+	if not state then
+		return false, "Nenhum combate ativo."
+	end
+	if state.phase ~= "Action" then
+		return false, "Não é possível encerrar o turno agora."
+	end
+
+	state.events = {}
+	state.phase = "Resolving"
+	state.blood = 0 -- Unused blood dissipates at end of turn
+
+	-- Player lanes attack 1 -> 4
+	for lane = 1, LANE_COUNT do
+		if state.playerLanes[lane] ~= nil then
+			resolveSingleAttack(state, "Player", lane, 1)
+			if checkVictoryOrDefeat(state) then
+				return true, buildSnapshot(state)
+			end
+		end
+	end
+
+	-- Enemy turn + AI
+	runEnemyAITurn(state)
+	if checkVictoryOrDefeat(state) then
+		return true, buildSnapshot(state)
+	end
+
+	-- Next player turn
+	state.turn += 1
+	state.hasDrawnThisTurn = false
+	state.phase = "Draw"
+	applyTurnStartRegen(state, "Player")
+	pushEvent(state, {
+		kind = "Turn",
+		side = "Player",
+		text = `Turno {state.turn} — Escolha comprar do baralho ou pegar 1 Esquilo.`,
+	})
+
+	return true, buildSnapshot(state)
+end
+
+function CombatService.ClearPlayer(player: Player)
+	_combats[player.UserId] = nil
+end
+
+return CombatService

@@ -62,7 +62,7 @@ StarterPlayer/StarterPlayerScripts/
   - Menu Principal (`Jogar`, `Configurações`, `Créditos`), `SettingsController` e `DifficultyController` (4 cartas de Tarô com animações exclusivas, incluindo `O Olho`).
 - [x] **Etapa 2 — Cartas & Construção Inicial** *(concluída e testada em Playtest)*
   - Catálogo de cartas, espécies, hand-drawn card frame, distribuição dos 10 pontos (Ataque = 2, Vida = 1), seleção de ilustrações e baralho.
-- [ ] **Etapa 3 — Combate**
+- [x] **Etapa 3 — Combate** *(concluída e testada em Playtest)*
   - Tabuleiro 4x2, balança central (±5), Sangue e Ossos, sacrifícios, 10 sigilos iniciais e IA tática.
 - [ ] **Etapa 4 — Mapas & Geração Procedural**
   - Mapa físico na mesa, geração ramificada (8–11 nós) garantida até o chefe, navegação e transições físicas de mapa.

@@ -18,9 +18,11 @@ local _gui: ScreenGui? = nil
 local _handRow: Frame? = nil
 local _deckCounter: TextLabel? = nil
 local _onBackToMenu: () -> ()
+local _onStartCombat: () -> ()
 
-function HandDeckController.Init(callbacks: { onBackToMenu: () -> () })
+function HandDeckController.Init(callbacks: { onBackToMenu: () -> (), onStartCombat: () -> () })
 	_onBackToMenu = callbacks.onBackToMenu
+	_onStartCombat = callbacks.onStartCombat
 
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local gui = UIStyleUtil.CreateScreenGui("DarkOmensHandGui", 11, false)
@@ -70,13 +72,28 @@ function HandDeckController.Init(callbacks: { onBackToMenu: () -> () })
 		gui,
 		"MENU PRINCIPAL",
 		UDim2.new(0, 190, 0, 40),
-		UDim2.new(0.12, 0, 0.9, 0),
+		UDim2.new(0.14, 0, 0.9, 0),
 		{
 			onHover = function() AudioController.PlaySFX("Hover", 1.0, 0.25) end,
 			onClick = function()
 				AudioController.PlaySFX("Cancel", 1.0, 0.4)
 				HandDeckController.Hide()
 				_onBackToMenu()
+			end,
+		}
+	)
+
+	UIStyleUtil.CreateActionButton(
+		gui,
+		"INICIAR COMBATE",
+		UDim2.new(0, 220, 0, 44),
+		UDim2.new(0.5, 0, 0.22, 0),
+		{
+			onHover = function() AudioController.PlaySFX("Hover", 1.05, 0.25) end,
+			onClick = function()
+				AudioController.PlaySFX("Confirm", 1.0, 0.45)
+				HandDeckController.Hide()
+				_onStartCombat()
 			end,
 		}
 	)

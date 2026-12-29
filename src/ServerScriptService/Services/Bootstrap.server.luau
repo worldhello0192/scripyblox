@@ -8,6 +8,7 @@ local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local SaveService = require(script.Parent.SaveService)
 local DifficultyService = require(script.Parent.DifficultyService)
 local DeckService = require(script.Parent.DeckService)
+local CombatService = require(script.Parent.CombatService)
 
 -- Enforce landscape on mobile devices from join
 StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
@@ -21,6 +22,11 @@ local selectDifficultyFn = RemoteRegistry.GetFunction("SelectDifficulty")
 local getStarterIllFn = RemoteRegistry.GetFunction("GetStarterIllustrations")
 local confirmStarterDeckFn = RemoteRegistry.GetFunction("ConfirmStarterDeck")
 local getDeckStateFn = RemoteRegistry.GetFunction("GetDeckState")
+local startCombatFn = RemoteRegistry.GetFunction("StartCombat")
+local drawCardFn = RemoteRegistry.GetFunction("DrawCard")
+local sacrificeLaneFn = RemoteRegistry.GetFunction("SacrificeLane")
+local playCardFn = RemoteRegistry.GetFunction("PlayCard")
+local endTurnFn = RemoteRegistry.GetFunction("EndTurn")
 
 -- Simple per-player rate limiting for remote calls
 local _lastCallTime: { [number]: { [string]: number } } = {}
@@ -96,6 +102,61 @@ getDeckStateFn.OnServerInvoke = function(player: Player)
 	return DeckService.GetDeckState(player)
 end
 
+startCombatFn.OnServerInvoke = function(player: Player)
+	if not allowRate(player, "StartCombat", 0.25) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, res = CombatService.StartCombat(player)
+	if ok then
+		return { ok = true, snapshot = res }
+	end
+	return { ok = false, reason = res }
+end
+
+drawCardFn.OnServerInvoke = function(player: Player, source: any)
+	if not allowRate(player, "DrawCard", 0.15) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, res = CombatService.DrawCard(player, source)
+	if ok then
+		return { ok = true, snapshot = res }
+	end
+	return { ok = false, reason = res }
+end
+
+sacrificeLaneFn.OnServerInvoke = function(player: Player, lane: any)
+	if not allowRate(player, "SacrificeLane", 0.15) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, res = CombatService.SacrificeLane(player, lane)
+	if ok then
+		return { ok = true, snapshot = res }
+	end
+	return { ok = false, reason = res }
+end
+
+playCardFn.OnServerInvoke = function(player: Player, cardUid: any, lane: any)
+	if not allowRate(player, "PlayCard", 0.15) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, res = CombatService.PlayCard(player, cardUid, lane)
+	if ok then
+		return { ok = true, snapshot = res }
+	end
+	return { ok = false, reason = res }
+end
+
+endTurnFn.OnServerInvoke = function(player: Player)
+	if not allowRate(player, "EndTurn", 0.25) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, res = CombatService.EndTurn(player)
+	if ok then
+		return { ok = true, snapshot = res }
+	end
+	return { ok = false, reason = res }
+end
+
 Players.PlayerAdded:Connect(function(player: Player)
 	SaveService.LoadPlayer(player)
 end)
@@ -104,6 +165,7 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	SaveService.UnloadPlayer(player)
 	DifficultyService.ClearPlayer(player)
 	DeckService.ClearPlayer(player)
+	CombatService.ClearPlayer(player)
 	_lastCallTime[player.UserId] = nil
 end)
 
