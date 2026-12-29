@@ -1,9 +1,11 @@
 --!strict
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local BossConfig = require(ReplicatedStorage.Shared.Configs.BossConfig)
@@ -34,6 +36,7 @@ type BoardCard3D = {
 	part: Part,
 	cardRoot: Frame,
 	baseCFrame: CFrame,
+	lane: number,
 }
 
 local CombatController = {}
@@ -44,10 +47,14 @@ local _selectedCardUid: string? = nil
 local _sacrificeMode = false
 local _animating = false
 local _boardBound = false
+local _hoveredLane: number? = nil
+local _hoveredBell = false
+local _lastDisplayedBalance = 0
 
 local _queueSlotParts: { BasePart } = {}
 local _enemySlotParts: { BasePart } = {}
 local _playerSlotParts: { BasePart } = {}
+local _bellParts: { BasePart } = {}
 
 local _queueCards3D: { [number]: BoardCard3D? } = {}
 local _enemyCards3D: { [number]: BoardCard3D? } = {}
@@ -55,7 +62,9 @@ local _playerCards3D: { [number]: BoardCard3D? } = {}
 
 local _handVisuals: { HandCardVisual } = {}
 local _floatConn: RBXScriptConnection? = nil
+local _inputConn: RBXScriptConnection? = nil
 local _elapsed = 0
+local _blinkTimer = 3.2
 
 local _handRow: Frame? = nil
 local _scaleLabel: TextLabel? = nil
@@ -70,6 +79,8 @@ local _endTurnBtn: TextButton? = nil
 local _resultModal: Frame? = nil
 local _resultLabel: TextLabel? = nil
 local _onExitCombat: (boolean) -> ()
+local _triggerBellAction: (() -> ())? = nil
+local _triggerLaneClickAction: ((lane: number) -> ())? = nil
 
 local function getLaneCard(map: { [any]: CardInstance? }?, lane: number): CardInstance?
 	if not map then
@@ -121,7 +132,7 @@ local function sync3DLifeCandles(activeCandles: number, maxCandles: number)
 	end
 end
 
--- Physically tilts the 3D Brass Balance Scale & updates hanging pans + golden tooth weights on the table!
+-- Interactive 3D Brass Balance Scale: tilts dramatically toward whichever side is losing and drops gleaming teeth weights!
 local function update3DBalanceScale(balance: number)
 	local room = getRoom()
 	local scaleModel = if room then room:FindFirstChild("BalanceScale3D") else nil
@@ -135,47 +146,48 @@ local function update3DBalanceScale(balance: number)
 	end
 
 	local clamped = math.clamp(balance, -5, 5)
-	-- Positive balance = Player winning -> EnemyPan (left, -X) drops down with gold teeth!
-	local tiltRad = math.rad(clamped * 3.8)
+	local prevClamped = math.clamp(_lastDisplayedBalance, -5, 5)
+	_lastDisplayedBalance = balance
+
+	-- Positive balance = Player advantage -> EnemyPan (left, -X) weighs down; Negative = PlayerPan (right, +X) weighs down
+	local tiltRad = math.rad(clamped * 5.2)
 	local sx, sy, sz = -2.55, 3.50, -0.55
 	local pivotCF = CFrame.new(sx, sy + 2.02, sz) * CFrame.Angles(0, math.rad(14), 0) * CFrame.Angles(0, 0, tiltRad)
+	local tweenInfo = TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
-	TweenService:Create(beam, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-		CFrame = pivotCF,
-	}):Play()
+	TweenService:Create(beam, tweenInfo, { CFrame = pivotCF }):Play()
 
 	local eyeBoss = scaleModel:FindFirstChild("BeamEyeBoss") :: BasePart?
 	if eyeBoss then
-		TweenService:Create(eyeBoss, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			CFrame = pivotCF * CFrame.new(0, 0, 0.04),
-		}):Play()
+		TweenService:Create(eyeBoss, tweenInfo, { CFrame = pivotCF * CFrame.new(0, 0, 0.04) }):Play()
 	end
 	local eyePupil = scaleModel:FindFirstChild("BeamEyePupil") :: BasePart?
 	if eyePupil then
-		TweenService:Create(eyePupil, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			CFrame = pivotCF * CFrame.new(0, 0, 0.08),
-		}):Play()
+		TweenService:Create(eyePupil, tweenInfo, { CFrame = pivotCF * CFrame.new(0, 0, 0.08) }):Play()
 	end
 
 	for _, sgn in { -1, 1 } do
 		for k = 1, 3 do
 			local wing = scaleModel:FindFirstChild(`WingScroll_{sgn}_{k}`) :: BasePart?
 			if wing then
-				TweenService:Create(wing, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				TweenService:Create(wing, tweenInfo, {
 					CFrame = pivotCF * CFrame.new(sgn * (0.24 + k * 0.20), 0.07 - k * 0.015, 0) * CFrame.Angles(0, 0, math.rad(sgn * (22 - k * 5))),
 				}):Play()
 			end
 		end
 	end
 
-	for _, sideInfo in { { name = "EnemyPan", xOff = -0.94, teethCount = math.max(0, clamped) }, { name = "PlayerPan", xOff = 0.94, teethCount = math.max(0, -clamped) } } do
+	for _, sideInfo in {
+		{ name = "EnemyPan", xOff = -0.94, teethCount = math.max(0, clamped), prevCount = math.max(0, prevClamped) },
+		{ name = "PlayerPan", xOff = 0.94, teethCount = math.max(0, -clamped), prevCount = math.max(0, -prevClamped) },
+	} do
 		local panFolder = scaleModel:FindFirstChild(sideInfo.name)
 		if panFolder then
 			local hookWorld = (pivotCF * CFrame.new(sideInfo.xOff, 0, 0)).Position
 			local dishPos = hookWorld + Vector3.new(0, -0.92, 0)
 			local dish = panFolder:FindFirstChild("Dish") :: BasePart?
 			if dish then
-				TweenService:Create(dish, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				TweenService:Create(dish, tweenInfo, {
 					CFrame = CFrame.new(dishPos) * CFrame.Angles(0, 0, math.rad(90)),
 				}):Play()
 			end
@@ -185,32 +197,59 @@ local function update3DBalanceScale(balance: number)
 					local cAng = math.rad(c * 120 + 30)
 					local rimPt = dishPos + Vector3.new(math.cos(cAng) * 0.28, 0.02, math.sin(cAng) * 0.28)
 					local mid = (hookWorld + rimPt) * 0.5
-					TweenService:Create(ch, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+					TweenService:Create(ch, tweenInfo, {
 						CFrame = CFrame.lookAt(mid, hookWorld),
 					}):Play()
 				end
 			end
 
-			-- Physical golden teeth weights sitting on the pan!
+			-- Rebuild/tween teeth inside the pan cleanly, dropping newly added teeth from above!
 			for _, oldT in panFolder:GetChildren() do
 				if string.sub(oldT.Name, 1, 6) == "Tooth_" then
 					oldT:Destroy()
 				end
 			end
 			for t = 1, sideInfo.teethCount do
-				local tAng = math.rad(t * 72)
+				local tAng = math.rad(t * 72 + 15)
+				local radius = if t <= 5 then 0.13 else 0.06
+				local finalCF = CFrame.new(dishPos + Vector3.new(math.cos(tAng) * radius, 0.10, math.sin(tAng) * radius))
+					* CFrame.Angles(math.rad(12 * (t % 2)), tAng, 0)
 				local tooth = Instance.new("Part")
 				tooth.Name = `Tooth_{t}`
 				tooth.Anchored = true
 				tooth.CanCollide = false
 				tooth.CanQuery = false
-				tooth.Material = Enum.Material.Metal
-				tooth.Color = Color3.fromRGB(242, 198, 78)
-				tooth.Size = Vector3.new(0.09, 0.11, 0.09)
-				tooth.CFrame = CFrame.new(dishPos + Vector3.new(math.cos(tAng) * 0.12, 0.08, math.sin(tAng) * 0.12))
-				tooth.Parent = panFolder
+				tooth.Material = Enum.Material.SmoothPlastic
+				tooth.Color = Color3.fromRGB(244, 224, 174)
+				tooth.Size = Vector3.new(0.13, 0.15, 0.13)
+				if t > sideInfo.prevCount then
+					tooth.CFrame = finalCF + Vector3.new(0, 0.55, 0)
+					tooth.Parent = panFolder
+					TweenService:Create(tooth, TweenInfo.new(0.24, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), {
+						CFrame = finalCF,
+					}):Play()
+				else
+					tooth.CFrame = finalCF
+					tooth.Parent = panFolder
+				end
 			end
 		end
+	end
+end
+
+local function set3DBellHighlight(hovered: boolean)
+	local room = getRoom()
+	local bell = if room then room:FindFirstChild("CombatBell3D") else nil
+	if not bell then
+		return
+	end
+	local dome = bell:FindFirstChild("BellDome") :: BasePart?
+	local plunger = bell:FindFirstChild("BellPlunger") :: BasePart?
+	if dome then
+		dome.Color = if hovered then Color3.fromRGB(245, 198, 92) else Color3.fromRGB(198, 146, 64)
+	end
+	if plunger then
+		plunger.Color = if hovered then Color3.fromRGB(255, 240, 185) else Color3.fromRGB(214, 198, 166)
 	end
 end
 
@@ -223,17 +262,17 @@ local function animate3DBellPress()
 	end
 	local orig = CFrame.new(-2.18, 3.50 + 0.64, 1.18)
 	local down = TweenService:Create(plunger, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		CFrame = orig * CFrame.new(0, -0.07, 0),
+		CFrame = orig * CFrame.new(0, -0.09, 0),
 	})
 	down:Play()
 	down.Completed:Connect(function()
-		TweenService:Create(plunger, TweenInfo.new(0.18, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), {
+		TweenService:Create(plunger, TweenInfo.new(0.2, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), {
 			CFrame = orig,
 		}):Play()
 	end)
 end
 
-local function set3DSlotHighlight(slotPart: BasePart?, mode: "Normal" | "PlaceHover" | "SacrificeHover")
+local function set3DSlotHighlight(slotPart: BasePart?, mode: "Normal" | "Ready" | "PlaceHover" | "SacrificeHover")
 	if not slotPart then
 		return
 	end
@@ -244,16 +283,54 @@ local function set3DSlotHighlight(slotPart: BasePart?, mode: "Normal" | "PlaceHo
 	end
 
 	local col = if mode == "PlaceHover"
-		then Color3.fromRGB(255, 214, 92)
+		then Color3.fromRGB(255, 224, 68) -- Bright unmistakable yellow hover indicator
+		elseif mode == "Ready"
+		then Color3.fromRGB(242, 178, 56)
 		elseif mode == "SacrificeHover"
-		then Color3.fromRGB(245, 48, 48)
+		then Color3.fromRGB(248, 48, 48)
 		else Color3.fromRGB(224, 102, 26)
 
 	border.BackgroundColor3 = col
-	border.BackgroundTransparency = if mode == "Normal" then 1 else 0.78
+	border.BackgroundTransparency = if mode == "PlaceHover"
+		then 0.48
+		elseif mode == "SacrificeHover"
+		then 0.48
+		elseif mode == "Ready"
+		then 0.84
+		else 1
+
 	for _, ch in border:GetChildren() do
 		if ch:IsA("Frame") then
 			ch.BackgroundColor3 = col
+		end
+	end
+end
+
+local function refreshPlayerLaneHighlights()
+	local isAction = (_snapshot ~= nil and _snapshot.phase == "Action" and not _animating)
+	for lane = 1, 4 do
+		local pPart = _playerSlotParts[lane]
+		if pPart then
+			if not isAction or not _snapshot then
+				set3DSlotHighlight(pPart, "Normal")
+			else
+				local laneCard = getLaneCard(_snapshot.playerLanes, lane)
+				if _hoveredLane == lane then
+					if _sacrificeMode and laneCard ~= nil then
+						set3DSlotHighlight(pPart, "SacrificeHover")
+					elseif _selectedCardUid and not _sacrificeMode and laneCard == nil then
+						set3DSlotHighlight(pPart, "PlaceHover")
+					else
+						set3DSlotHighlight(pPart, "Normal")
+					end
+				elseif _selectedCardUid and not _sacrificeMode and laneCard == nil then
+					set3DSlotHighlight(pPart, "Ready")
+				elseif _sacrificeMode and laneCard ~= nil then
+					set3DSlotHighlight(pPart, "Ready")
+				else
+					set3DSlotHighlight(pPart, "Normal")
+				end
+			end
 		end
 	end
 end
@@ -268,6 +345,51 @@ local function clearAll3DBoardCards()
 	table.clear(_queueCards3D)
 	table.clear(_enemyCards3D)
 	table.clear(_playerCards3D)
+end
+
+local function spawn3DFloatingPopup(worldPos: Vector3, text: string, color: Color3)
+	local room = getRoom()
+	local board = if room then room:FindFirstChild("CombatBoard3D") else nil
+	local cardsFolder = if board then board:FindFirstChild("Cards3D") else nil
+	if not cardsFolder then
+		return
+	end
+	local anchor = Instance.new("Part")
+	anchor.Name = "PopupAnchor"
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	anchor.CFrame = CFrame.new(worldPos)
+	anchor.Parent = cardsFolder
+
+	local bbg = Instance.new("BillboardGui")
+	bbg.Size = UDim2.fromOffset(160, 42)
+	bbg.AlwaysOnTop = true
+	bbg.Parent = anchor
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = ThemeConfig.Fonts.Title
+	lbl.Text = text
+	lbl.TextColor3 = color
+	lbl.TextStrokeTransparency = 0.15
+	lbl.TextScaled = true
+	lbl.Parent = bbg
+
+	TweenService:Create(anchor, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		CFrame = CFrame.new(worldPos + Vector3.new(0, 0.85, 0)),
+	}):Play()
+	local tw = TweenService:Create(lbl, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	})
+	tw:Play()
+	tw.Completed:Connect(function()
+		if anchor.Parent then anchor:Destroy() end
+	end)
 end
 
 local function render3DCardAtSlot(
@@ -298,13 +420,18 @@ local function render3DCardAtSlot(
 	part.Name = `Card3D_{card.name}_{lane}`
 	part.Anchored = true
 	part.CanCollide = false
-	part.CanQuery = false
+	part.CanQuery = not isQueue and (store == _playerCards3D)
 	part.CastShadow = true
 	part.Material = Enum.Material.SmoothPlastic
 	part.Color = if isQueue then Color3.fromRGB(145, 118, 86) else Color3.fromRGB(196, 162, 116)
-	part.Transparency = if isQueue then 0.25 else 0
+	part.Transparency = if isQueue then 0.12 else 0
 	part.Size = Vector3.new(1.24, 0.036, 0.96)
-	local baseCF = slotPart.CFrame + Vector3.new(0, 0.032, 0)
+	part:SetAttribute("PlayerLane", if store == _playerCards3D then lane else nil)
+
+	-- Queue cards tilt slightly upright toward the player so upcoming enemy threats are unmistakably legible!
+	local baseCF = if isQueue
+		then (slotPart.CFrame + Vector3.new(0, 0.20, 0)) * CFrame.Angles(0, 0, math.rad(16))
+		else slotPart.CFrame + Vector3.new(0, 0.032, 0)
 	part.CFrame = baseCF
 	part.Parent = cardsFolder
 
@@ -329,13 +456,24 @@ local function render3DCardAtSlot(
 		sigils = card.sigils,
 	})
 	if isQueue then
-		v.root.BackgroundTransparency = 0.22
+		v.root.BackgroundTransparency = 0.15
+		local previewTag = Instance.new("TextLabel")
+		previewTag.Size = UDim2.new(1, 0, 0, 22)
+		previewTag.Position = UDim2.new(0.5, 0, 0, -2)
+		previewTag.AnchorPoint = Vector2.new(0.5, 1)
+		previewTag.BackgroundColor3 = Color3.fromRGB(28, 16, 10)
+		previewTag.Font = ThemeConfig.Fonts.Mono
+		previewTag.Text = "PRÓXIMO TURNO ↓"
+		previewTag.TextColor3 = ThemeConfig.Colors.CandleAmber
+		previewTag.TextScaled = true
+		previewTag.Parent = v.root
 	end
 
 	store[lane] = {
 		part = part,
 		cardRoot = v.root,
 		baseCFrame = baseCF,
+		lane = lane,
 	}
 end
 
@@ -347,7 +485,8 @@ local function animate3DCardFlyIn(card: CardInstance, slotPart: BasePart)
 		return
 	end
 
-	local startCF = CFrame.new(0.25, 4.65, 3.05) * CFrame.Angles(math.rad(-24), math.rad(-90), 0)
+	local startCF = CFrame.new(0.25, 4.75, 3.15) * CFrame.Angles(0, math.rad(-90), math.rad(28))
+	local apexCF = slotPart.CFrame + Vector3.new(0, 0.42, 0.15)
 	local destCF = slotPart.CFrame + Vector3.new(0, 0.032, 0)
 
 	local ghost = Instance.new("Part")
@@ -380,48 +519,87 @@ local function animate3DCardFlyIn(card: CardInstance, slotPart: BasePart)
 		sigils = card.sigils,
 	})
 
-	local tw = TweenService:Create(ghost, TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+	local tw1 = TweenService:Create(ghost, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		CFrame = apexCF,
+	})
+	tw1:Play()
+	tw1.Completed:Wait()
+
+	local tw2 = TweenService:Create(ghost, TweenInfo.new(0.11, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), {
 		CFrame = destCF,
 	})
-	tw:Play()
-	tw.Completed:Wait()
+	tw2:Play()
+	tw2.Completed:Wait()
+
 	ghost:Destroy()
-	CameraController.Shake(0.04, 0.1)
+	CameraController.Shake(0.05, 0.12)
 end
 
-local function animate3DSlotAttack(card3D: BoardCard3D?, worldDeltaZ: number, isDirect: boolean?)
+local function animate3DSlotAttack(card3D: BoardCard3D?, dirZ: number, isDirect: boolean?)
 	if not card3D or not card3D.part.Parent then
 		return
 	end
 	local orig = card3D.baseCFrame
-	local dz = if isDirect then worldDeltaZ * 1.45 else worldDeltaZ
-	local lungeCF = orig + Vector3.new(0, 0.14, dz)
+	local dz = if isDirect then dirZ * 1.48 else dirZ
+	-- Clear windup lift + aggressive forward pitch + strike lunge!
+	local pitchSign = if dirZ < 0 then 1 else -1
+	local windupCF = (orig + Vector3.new(0, 0.28, -dirZ * 0.22)) * CFrame.Angles(0, 0, math.rad(pitchSign * -12))
+	local strikeCF = (orig + Vector3.new(0, 0.18, dz)) * CFrame.Angles(0, 0, math.rad(pitchSign * 14))
 
-	local lunge = TweenService:Create(card3D.part, TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		CFrame = lungeCF,
+	local wind = TweenService:Create(card3D.part, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		CFrame = windupCF,
+	})
+	wind:Play()
+	wind.Completed:Wait()
+
+	local lunge = TweenService:Create(card3D.part, TweenInfo.new(0.10, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), {
+		CFrame = strikeCF,
 	})
 	lunge:Play()
 	lunge.Completed:Wait()
 
-	local ret = TweenService:Create(card3D.part, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+	task.wait(0.05)
+	local ret = TweenService:Create(card3D.part, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		CFrame = orig,
 	})
 	ret:Play()
 	ret.Completed:Wait()
 end
 
-local function animate3DCardBurn(card3D: BoardCard3D?)
+local function animate3DCardBurn(card3D: BoardCard3D?, isSacrifice: boolean?)
 	if not card3D or not card3D.part.Parent then
 		return
 	end
-	TweenService:Create(card3D.part, TweenInfo.new(0.32, Enum.EasingStyle.Quad), {
-		Color = Color3.fromRGB(10, 8, 8),
-		Size = Vector3.new(0.2, 0.02, 0.15),
+	local part = card3D.part
+	part.CanQuery = false
+	if isSacrifice then
+		spawn3DFloatingPopup(part.Position + Vector3.new(0, 0.25, 0), "+1 🩸 Sangue", Color3.fromRGB(228, 52, 52))
+		local lift = TweenService:Create(part, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = card3D.baseCFrame + Vector3.new(0, 0.34, 0),
+			Color = Color3.fromRGB(168, 28, 28),
+		})
+		lift:Play()
+		lift.Completed:Wait()
+	end
+
+	-- Rising 3D glowing ember cubes + charcoal shrink
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 162, 48), Color3.fromRGB(185, 32, 20))
+	sparks.Size = NumberSequence.new(0.12, 0.02)
+	sparks.Lifetime = NumberRange.new(0.35, 0.6)
+	sparks.Speed = NumberRange.new(1.2, 2.5)
+	sparks.Rate = 40
+	sparks.Parent = part
+
+	TweenService:Create(part, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Color = Color3.fromRGB(12, 9, 9),
+		Size = Vector3.new(0.18, 0.02, 0.14),
 		Transparency = 1,
 	}):Play()
+
 	CardView.AnimateBurnDeath(card3D.cardRoot)
-	if card3D.part.Parent then
-		card3D.part:Destroy()
+	if part.Parent then
+		part:Destroy()
 	end
 end
 
@@ -468,8 +646,8 @@ end
 local function updateBalanceVisual(balance: number)
 	update3DBalanceScale(balance)
 	if _scaleLabel then
-		local prefix = if balance > 0 then "+" else ""
-		_scaleLabel.Text = `⚖ {prefix}{balance} / 5`
+		local adv = if balance > 0 then `Você +{balance}` elseif balance < 0 then `Oponente +{math.abs(balance)}` else "Equilibrada (0)"
+		_scaleLabel.Text = `⚖ {adv} / 5`
 		_scaleLabel.TextColor3 = if balance > 0
 			then ThemeConfig.Colors.CandleAmber
 			elseif balance < 0
@@ -502,9 +680,9 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		elseif _sacrificeMode then
 			_statusLabel.Text = "Sacrifício: Clique em uma criatura sua na mesa."
 		elseif _selectedCardUid then
-			_statusLabel.Text = "Clique em um espaço de pata iluminado na mesa para invocar."
+			_statusLabel.Text = "Passe o mouse nos espaços frontais e clique para invocar."
 		else
-			_statusLabel.Text = "Escolha uma carta da mão ou toque o Sino na mesa."
+			_statusLabel.Text = "Escolha uma carta da mão ou clique no Sino na mesa."
 		end
 	end
 
@@ -512,8 +690,8 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true)
 		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], getLaneCard(snap.enemyLanes, lane), false)
 		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], getLaneCard(snap.playerLanes, lane), false)
-		set3DSlotHighlight(_playerSlotParts[lane], "Normal")
 	end
+	refreshPlayerLaneHighlights()
 
 	table.clear(_handVisuals)
 	if _handRow then
@@ -660,6 +838,7 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 	local shownBalance = if _snapshot then _snapshot.balance else 0
 	local shownEnemyPhaseBanner = false
 	_animating = true
+	refreshPlayerLaneHighlights()
 
 	for _, ev in nextSnap.events do
 		if ev.kind == "Attack" and ev.lane then
@@ -673,13 +852,13 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 						else `Sua criatura ataca ({dmg} de dano)!`
 				end
 				AudioController.PlaySFX("CardSelect", 1.08, 0.4)
-				animate3DSlotAttack(_playerCards3D[ev.lane], -0.52, isDirect)
+				animate3DSlotAttack(_playerCards3D[ev.lane], -0.95, isDirect)
 				if isDirect and dmg > 0 then
 					shownBalance += dmg
 					updateBalanceVisual(shownBalance)
 					spawnScalePopup(`+{dmg} Balança!`, ThemeConfig.Colors.CandleAmber)
 					CameraController.Shake(0.05, 0.14)
-					task.wait(0.18)
+					task.wait(0.22)
 				end
 			else
 				if not shownEnemyPhaseBanner then
@@ -690,31 +869,31 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 					task.wait(0.24)
 				end
 				AudioController.PlaySFX("CardSelect", 0.8, 0.45)
-				animate3DSlotAttack(_enemyCards3D[ev.lane], 0.52, isDirect)
+				animate3DSlotAttack(_enemyCards3D[ev.lane], 0.95, isDirect)
 				if isDirect and dmg > 0 then
 					shownBalance -= dmg
 					updateBalanceVisual(shownBalance)
 					spawnScalePopup(`-{dmg} Balança!`, ThemeConfig.Colors.BloodCrimson)
 					CameraController.Shake(0.09, 0.2)
 					flashScreenDamage()
-					task.wait(0.18)
+					task.wait(0.22)
 				end
 			end
 		elseif ev.kind == "Damage" and ev.lane then
 			local c3d = if ev.side == "Enemy" then _enemyCards3D[ev.lane] else _playerCards3D[ev.lane]
 			if c3d and c3d.part.Parent then
-				-- Physical 3D shudder on the wood table + red flash & HP fade on the card face!
 				local orig = c3d.baseCFrame
+				spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.3, 0), `-{ev.amount or 0} ♥`, Color3.fromRGB(255, 85, 85))
 				task.spawn(function()
-					for _, dx in { -0.07, 0.07, -0.04, 0 } do
+					for _, step in { { dx = -0.10, r = -7 }, { dx = 0.10, r = 7 }, { dx = -0.05, r = -4 }, { dx = 0, r = 0 } } do
 						if c3d.part.Parent then
-							c3d.part.CFrame = orig + Vector3.new(dx, 0, 0)
+							c3d.part.CFrame = (orig + Vector3.new(step.dx, 0.04, 0)) * CFrame.Angles(math.rad(step.r), 0, 0)
 						end
 						task.wait(0.05)
 					end
 				end)
 				CardView.AnimateTakeDamage(c3d.cardRoot, ev.amount or 0, ev.remainingHealth or 0)
-				task.wait(0.1)
+				task.wait(0.12)
 			end
 		elseif (ev.kind == "Death" or ev.kind == "Sacrifice") and ev.lane then
 			AudioController.PlaySFX("Cancel", 0.85, 0.35)
@@ -722,16 +901,28 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 			local c3d = store[ev.lane]
 			store[ev.lane] = nil
 			if c3d then
-				animate3DCardBurn(c3d)
+				animate3DCardBurn(c3d, ev.kind == "Sacrifice")
 			end
 		elseif ev.kind == "Play" then
 			AudioController.PlaySFX("Confirm", 1.0, 0.3)
 			if ev.side == "Enemy" and ev.lane then
 				local advancedCard = getLaneCard(nextSnap.enemyLanes, ev.lane)
+				local q3d = _queueCards3D[ev.lane]
+				local targetPart = _enemySlotParts[ev.lane]
+				if q3d and q3d.part.Parent and targetPart then
+					_queueCards3D[ev.lane] = nil
+					local slideTw = TweenService:Create(
+						q3d.part,
+						TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out),
+						{ CFrame = targetPart.CFrame + Vector3.new(0, 0.032, 0), Transparency = 0 }
+					)
+					slideTw:Play()
+					slideTw.Completed:Wait()
+					q3d.part:Destroy()
+				end
 				if advancedCard then
-					render3DCardAtSlot(_queueCards3D, ev.lane, _queueSlotParts[ev.lane], nil, true)
-					render3DCardAtSlot(_enemyCards3D, ev.lane, _enemySlotParts[ev.lane], advancedCard, false)
-					task.wait(0.12)
+					render3DCardAtSlot(_enemyCards3D, ev.lane, targetPart, advancedCard, false)
+					task.wait(0.08)
 				end
 			end
 		end
@@ -747,6 +938,83 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 	end
 
 	_animating = false
+	refreshPlayerLaneHighlights()
+end
+
+local function isPointerOverCombatButton(pos: Vector2): boolean
+	if not _gui or not _gui.Enabled then
+		return false
+	end
+	if _resultModal and _resultModal.Visible then
+		return true
+	end
+	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if not playerGui then
+		return false
+	end
+	local inset = GuiService:GetGuiInset()
+	local objs = playerGui:GetGuiObjectsAtPosition(pos.X - inset.X, pos.Y - inset.Y)
+	for _, obj in objs do
+		if obj:IsDescendantOf(_gui) and obj:IsA("GuiButton") and obj.Visible then
+			return true
+		end
+	end
+	return false
+end
+
+local function raycastBoardTarget(screenPos: Vector2): ("Bell" | "Lane", number?)
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return "Bell", nil
+	end
+
+	local filterList: { Instance } = {}
+	for i = 1, 4 do
+		if _playerSlotParts[i] then
+			table.insert(filterList, _playerSlotParts[i])
+		end
+		local pCard = _playerCards3D[i]
+		if pCard and pCard.part.Parent then
+			table.insert(filterList, pCard.part)
+		end
+	end
+	for _, bp in _bellParts do
+		table.insert(filterList, bp)
+	end
+
+	if #filterList == 0 then
+		return "Bell", nil
+	end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = filterList
+	params.IgnoreWater = true
+
+	local ray = camera:ViewportPointToRay(screenPos.X, screenPos.Y)
+	local res = Workspace:Raycast(ray.Origin, ray.Direction * 45, params)
+	if not res or not res.Instance then
+		return "Lane", nil
+	end
+
+	local hit = res.Instance
+	for _, bp in _bellParts do
+		if hit == bp then
+			return "Bell", nil
+		end
+	end
+
+	local attrLane = hit:GetAttribute("PlayerLane")
+	if type(attrLane) == "number" then
+		return "Lane", attrLane
+	end
+
+	for i = 1, 4 do
+		if hit == _playerSlotParts[i] then
+			return "Lane", i
+		end
+	end
+	return "Lane", nil
 end
 
 local function bind3DBoardInteractions(
@@ -754,128 +1022,137 @@ local function bind3DBoardInteractions(
 	playFn: RemoteFunction,
 	endTurnFn: RemoteFunction
 )
-	if _boardBound then
-		return
-	end
 	local room = getRoom()
 	local board = if room then room:FindFirstChild("CombatBoard3D") else nil
-	if not board then
+	local bell = if room then room:FindFirstChild("CombatBell3D") else nil
+
+	-- Always refresh slot/bell part references and ensure CanQuery = true so raycast always hits cleanly
+	table.clear(_queueSlotParts)
+	table.clear(_enemySlotParts)
+	table.clear(_playerSlotParts)
+	table.clear(_bellParts)
+
+	if board then
+		for lane = 1, 4 do
+			local qPart = board:FindFirstChild(`EnemyQueue_{lane}`) :: BasePart?
+			local ePart = board:FindFirstChild(`EnemyLane_{lane}`) :: BasePart?
+			local pPart = board:FindFirstChild(`PlayerLane_{lane}`) :: BasePart?
+			if qPart then _queueSlotParts[lane] = qPart end
+			if ePart then _enemySlotParts[lane] = ePart end
+			if pPart then
+				pPart.CanQuery = true
+				_playerSlotParts[lane] = pPart
+			end
+		end
+	end
+	if bell then
+		for _, d in bell:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.CanQuery = true
+				table.insert(_bellParts, d)
+			end
+		end
+	end
+
+	_triggerBellAction = function()
+		if not _gui or not _gui.Enabled or _animating or not _snapshot or _snapshot.phase ~= "Action" then
+			return
+		end
+		_selectedCardUid = nil
+		_sacrificeMode = false
+		animate3DBellPress()
+		AudioController.PlaySFX("Confirm", 0.85, 0.45)
+		local res = endTurnFn:InvokeServer()
+		if res and res.ok and res.snapshot then
+			task.spawn(function()
+				playTurnResolutionSequence(res.snapshot)
+			end)
+		end
+	end
+
+	_triggerLaneClickAction = function(lane: number)
+		if not _gui or not _gui.Enabled or _animating or not _snapshot or _snapshot.phase ~= "Action" then
+			return
+		end
+		local pPart = _playerSlotParts[lane]
+		if not pPart then
+			return
+		end
+
+		if _sacrificeMode then
+			local victim3D = _playerCards3D[lane]
+			local res = sacrificeFn:InvokeServer(lane)
+			_sacrificeMode = false
+			if res and res.ok and res.snapshot then
+				_animating = true
+				AudioController.PlaySFX("Cancel", 0.9, 0.4)
+				_playerCards3D[lane] = nil
+				if victim3D then
+					animate3DCardBurn(victim3D, true)
+				end
+				applySnapshotToUI(res.snapshot)
+				_animating = false
+			else
+				AudioController.PlaySFX("Cancel", 0.85, 0.3)
+				if _snapshot then applySnapshotToUI(_snapshot) end
+			end
+		elseif _selectedCardUid then
+			local uid = _selectedCardUid
+			local chosenCard: CardInstance? = nil
+			for _, c in _snapshot.hand do
+				if c.uid == uid then
+					chosenCard = c
+					break
+				end
+			end
+			_selectedCardUid = nil
+			local res = playFn:InvokeServer(uid, lane)
+			if res and res.ok and res.snapshot then
+				_animating = true
+				if chosenCard then
+					animate3DCardFlyIn(chosenCard, pPart)
+				end
+				AudioController.PlaySFX("Confirm", 1.0, 0.4)
+				if #res.snapshot.events > 1 then
+					render3DCardAtSlot(_playerCards3D, lane, pPart, chosenCard, false)
+					playTurnResolutionSequence(res.snapshot)
+				else
+					applySnapshotToUI(res.snapshot)
+				end
+				_animating = false
+			else
+				AudioController.PlaySFX("Cancel", 0.85, 0.35)
+				if _statusLabel and res and res.reason then
+					_statusLabel.Text = tostring(res.reason)
+				end
+				if _snapshot then applySnapshotToUI(_snapshot) end
+			end
+		end
+	end
+
+	if _boardBound then
 		return
 	end
 	_boardBound = true
 
-	table.clear(_queueSlotParts)
-	table.clear(_enemySlotParts)
-	table.clear(_playerSlotParts)
-
-	for lane = 1, 4 do
-		local qPart = board:FindFirstChild(`EnemyQueue_{lane}`) :: BasePart?
-		local ePart = board:FindFirstChild(`EnemyLane_{lane}`) :: BasePart?
-		local pPart = board:FindFirstChild(`PlayerLane_{lane}`) :: BasePart?
-		if qPart then _queueSlotParts[lane] = qPart end
-		if ePart then _enemySlotParts[lane] = ePart end
-		if pPart then
-			_playerSlotParts[lane] = pPart
-			local cd = pPart:FindFirstChild("SlotClick") :: ClickDetector?
-			if cd then
-				cd.MouseHoverEnter:Connect(function()
-					if not _gui or not _gui.Enabled or not _snapshot or _snapshot.phase ~= "Action" then
-						return
-					end
-					local laneCard = getLaneCard(_snapshot.playerLanes, lane)
-					if _selectedCardUid and not _sacrificeMode and laneCard == nil then
-						set3DSlotHighlight(pPart, "PlaceHover")
-					elseif _sacrificeMode and laneCard ~= nil then
-						set3DSlotHighlight(pPart, "SacrificeHover")
-					end
-				end)
-
-				cd.MouseHoverLeave:Connect(function()
-					set3DSlotHighlight(pPart, "Normal")
-				end)
-
-				cd.MouseClick:Connect(function()
-					if not _gui or not _gui.Enabled or _animating or not _snapshot or _snapshot.phase ~= "Action" then
-						return
-					end
-					if _sacrificeMode then
-						local victim3D = _playerCards3D[lane]
-						local res = sacrificeFn:InvokeServer(lane)
-						_sacrificeMode = false
-						if res and res.ok and res.snapshot then
-							_animating = true
-							AudioController.PlaySFX("Cancel", 0.9, 0.4)
-							_playerCards3D[lane] = nil
-							if victim3D then
-								animate3DCardBurn(victim3D)
-							end
-							applySnapshotToUI(res.snapshot)
-							_animating = false
-						else
-							AudioController.PlaySFX("Cancel", 0.85, 0.3)
-							if _snapshot then applySnapshotToUI(_snapshot) end
-						end
-					elseif _selectedCardUid then
-						local uid = _selectedCardUid
-						local chosenCard: CardInstance? = nil
-						for _, c in _snapshot.hand do
-							if c.uid == uid then
-								chosenCard = c
-								break
-							end
-						end
-						_selectedCardUid = nil
-						local res = playFn:InvokeServer(uid, lane)
-						if res and res.ok and res.snapshot then
-							_animating = true
-							if chosenCard then
-								animate3DCardFlyIn(chosenCard, pPart)
-							end
-							AudioController.PlaySFX("Confirm", 1.0, 0.4)
-							if #res.snapshot.events > 1 then
-								render3DCardAtSlot(_playerCards3D, lane, pPart, chosenCard, false)
-								playTurnResolutionSequence(res.snapshot)
-							else
-								applySnapshotToUI(res.snapshot)
-							end
-							_animating = false
-						else
-							AudioController.PlaySFX("Cancel", 0.85, 0.35)
-							if _statusLabel and res and res.reason then
-								_statusLabel.Text = tostring(res.reason)
-							end
-						end
-					end
-				end)
-			end
+	_inputConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if not _gui or not _gui.Enabled or _animating or not _snapshot or _snapshot.phase ~= "Action" then
+			return
 		end
-	end
-
-	-- Bind Physical 3D Combat Bell on the left of the table!
-	local bell = if room then room:FindFirstChild("CombatBell3D") else nil
-	if bell then
-		local function triggerBellEndTurn()
-			if not _gui or not _gui.Enabled or _animating or not _snapshot or _snapshot.phase ~= "Action" then
-				return
-			end
-			_selectedCardUid = nil
-			_sacrificeMode = false
-			animate3DBellPress()
-			AudioController.PlaySFX("Confirm", 0.85, 0.45)
-			local res = endTurnFn:InvokeServer()
-			if res and res.ok and res.snapshot then
-				task.spawn(function()
-					playTurnResolutionSequence(res.snapshot)
-				end)
-			end
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
 		end
-
-		for _, d in bell:GetDescendants() do
-			if d:IsA("ClickDetector") and d.Name == "BellClick" then
-				d.MouseClick:Connect(triggerBellEndTurn)
-			end
+		local pos = UserInputService:GetMouseLocation()
+		if gameProcessed or isPointerOverCombatButton(pos) then
+			return
 		end
-	end
+		local targetKind, hitLane = raycastBoardTarget(pos)
+		if targetKind == "Bell" and _triggerBellAction then
+			_triggerBellAction()
+		elseif targetKind == "Lane" and hitLane and _triggerLaneClickAction then
+			_triggerLaneClickAction(hitLane)
+		end
+	end)
 end
 
 function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
@@ -902,7 +1179,6 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 
 	bind3DBoardInteractions(sacrificeFn, playFn, endTurnFn)
 
-	-- Minimal, non-intrusive top-left/right whispers so the center 3D table stays 100% unobstructed like Image 1!
 	local hudStrip = Instance.new("Frame")
 	hudStrip.Size = UDim2.new(0.96, 0, 0, 32)
 	hudStrip.Position = UDim2.new(0.5, 0, 0.015, 0)
@@ -936,8 +1212,8 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	_candlesLabel = candlesLabel
 
 	local scaleHolder = Instance.new("Frame")
-	scaleHolder.Size = UDim2.new(0.26, 0, 1, 0)
-	scaleHolder.Position = UDim2.new(0.86, 0, 0.5, 0)
+	scaleHolder.Size = UDim2.new(0.28, 0, 1, 0)
+	scaleHolder.Position = UDim2.new(0.85, 0, 0.5, 0)
 	scaleHolder.AnchorPoint = Vector2.new(0.5, 0.5)
 	scaleHolder.BackgroundTransparency = 1
 	scaleHolder.Parent = hudStrip
@@ -965,7 +1241,6 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	status.Parent = gui
 	_statusLabel = status
 
-	-- Compact edge action buttons on far bottom-right so mobile/mouse always have deck/squirrel/sacrifice/bell access
 	local controls = Instance.new("Frame")
 	controls.Size = UDim2.new(0.14, 0, 0.34, 0)
 	controls.Position = UDim2.new(0.92, 0, 0.78, 0)
@@ -1010,20 +1285,10 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	_endTurnBtn = UIStyleUtil.CreateActionButton(controls, "🔔 SINO", UDim2.new(1, 0, 0, 40), UDim2.new(0.5, 0, 0.72, 0), {
 		onHover = function() AudioController.PlaySFX("Hover", 1.05, 0.25) end,
 		onClick = function()
-			if _animating then return end
-			_selectedCardUid = nil
-			_sacrificeMode = false
-			animate3DBellPress()
-			local res = endTurnFn:InvokeServer()
-			if res and res.ok and res.snapshot then
-				task.spawn(function()
-					playTurnResolutionSequence(res.snapshot)
-				end)
-			end
+			if _triggerBellAction then _triggerBellAction() end
 		end,
 	})
 
-	-- Foreground Held Hand of Cards (fanned at bottom center like Image 1!)
 	local handRow = Instance.new("Frame")
 	handRow.Size = UDim2.new(0.72, 0, 0.25, 0)
 	handRow.Position = UDim2.new(0.48, 0, 0.89, 0)
@@ -1036,7 +1301,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	list.FillDirection = Enum.FillDirection.Horizontal
 	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	list.VerticalAlignment = Enum.VerticalAlignment.Center
-	list.Padding = UDim.new(0, -14) -- Slight card overlap like held cards in Image 1!
+	list.Padding = UDim.new(0, -14)
 	list.Parent = handRow
 
 	local modal = Instance.new("Frame")
@@ -1089,6 +1354,9 @@ function CombatController.Show(snapshot: CombatSnapshot)
 	_selectedCardUid = nil
 	_sacrificeMode = false
 	_animating = false
+	_hoveredLane = nil
+	_hoveredBell = false
+	_lastDisplayedBalance = snapshot.balance
 	CameraController.SetMode("TableCombat")
 	applySnapshotToUI(snapshot)
 	_gui.Enabled = true
@@ -1110,6 +1378,17 @@ function CombatController.Show(snapshot: CombatSnapshot)
 	if not _floatConn then
 		_floatConn = RunService.RenderStepped:Connect(function(dt: number)
 			_elapsed += dt
+			_blinkTimer -= dt
+			local blinkScaleY = 1
+			if _blinkTimer <= 0 then
+				if _blinkTimer > -0.14 then
+					blinkScaleY = 0.14
+				else
+					_blinkTimer = 3.2 + math.random() * 2.5
+				end
+			end
+
+			-- Selected hand card hover float
 			for _, hv in _handVisuals do
 				if _selectedCardUid == hv.uid and hv.cardRoot.Parent then
 					local bobY = -28 + math.sin(_elapsed * 4.2 + hv.phase) * 5
@@ -1119,20 +1398,48 @@ function CombatController.Show(snapshot: CombatSnapshot)
 				end
 			end
 
-			-- Subtle eerie idle sway on the opponent's eyes peering from the darkness (Image 1!)
+			-- Real-time 3D Board & Bell hover detection via camera raycast
+			local mousePos = UserInputService:GetMouseLocation()
+			if _gui and _gui.Enabled and not _animating and _snapshot and _snapshot.phase == "Action" and not isPointerOverCombatButton(mousePos) then
+				local targetKind, hitLane = raycastBoardTarget(mousePos)
+				local newBell = (targetKind == "Bell")
+				local newLane = if targetKind == "Lane" then hitLane else nil
+				if newBell ~= _hoveredBell then
+					_hoveredBell = newBell
+					set3DBellHighlight(newBell)
+					if newBell then AudioController.PlaySFX("Hover", 1.15, 0.18) end
+				end
+				if newLane ~= _hoveredLane then
+					_hoveredLane = newLane
+					refreshPlayerLaneHighlights()
+					if newLane then AudioController.PlaySFX("Hover", 1.05, 0.15) end
+				end
+			else
+				if _hoveredBell then _hoveredBell = false; set3DBellHighlight(false) end
+				if _hoveredLane ~= nil then _hoveredLane = nil; refreshPlayerLaneHighlights() end
+			end
+
+			-- Living Opponent Eyes: float organically, blink, and actively track player's cursor!
 			local room = getRoom()
 			local oppEyes = if room then room:FindFirstChild("OpponentEyes3D") else nil
 			if oppEyes then
-				local swayX = math.sin(_elapsed * 1.1) * 0.04
-				local swayY = math.cos(_elapsed * 1.7) * 0.025
-				for idx, xOff in { -0.21, 0.21 } do
+				local cam = Workspace.CurrentCamera
+				local vp = if cam and cam.ViewportSize.X > 0 then cam.ViewportSize else Vector2.new(1280, 720)
+				local nx = math.clamp((mousePos.X / vp.X) * 2 - 1, -1, 1)
+				local ny = math.clamp((mousePos.Y / vp.Y) * 2 - 1, -1, 1)
+
+				local floatX = math.sin(_elapsed * 1.35) * 0.16 + nx * 0.08
+				local floatY = math.cos(_elapsed * 1.95) * 0.10 - ny * 0.05
+				for idx, xOff in { -0.22, 0.22 } do
 					local sc = oppEyes:FindFirstChild(`EyeSclera_{idx}`) :: BasePart?
 					local pu = oppEyes:FindFirstChild(`EyePupil_{idx}`) :: BasePart?
 					if sc then
-						sc.CFrame = CFrame.new(0.45 + xOff + swayX, 5.38 + swayY, -3.55)
+						sc.Size = Vector3.new(0.24, 0.16 * blinkScaleY, 0.12)
+						sc.CFrame = CFrame.new(0.45 + xOff + floatX, 5.38 + floatY, -3.55)
 					end
 					if pu then
-						pu.CFrame = CFrame.new(0.45 + xOff + swayX * 1.35, 5.37 + swayY * 1.2, -3.48)
+						pu.Size = Vector3.new(0.09, 0.09 * blinkScaleY, 0.08)
+						pu.CFrame = CFrame.new(0.45 + xOff + floatX + nx * 0.065, 5.37 + floatY - ny * 0.042, -3.47)
 					end
 				end
 			end
@@ -1144,6 +1451,9 @@ function CombatController.Hide()
 	BossVisualController.Hide()
 	setOpponentEyesVisible(false)
 	clearAll3DBoardCards()
+	_hoveredLane = nil
+	_hoveredBell = false
+	set3DBellHighlight(false)
 	if _gui then
 		_gui.Enabled = false
 	end
