@@ -429,10 +429,8 @@ local function render3DCardAtSlot(
 	part.Size = Vector3.new(1.24, 0.045, 0.96)
 	part:SetAttribute("PlayerLane", if store == _playerCards3D then lane else nil)
 
-	-- Queue cards tilt slightly upright toward the player; active lane cards sit cleanly above SlotArtGui
-	local baseCF = if isQueue
-		then (slotPart.CFrame + Vector3.new(0, 0.22, 0)) * CFrame.Angles(0, 0, math.rad(16))
-		else slotPart.CFrame + Vector3.new(0, 0.055, 0)
+	-- All cards lie flat on the wooden board (no floating/tilted queue cards!)
+	local baseCF = slotPart.CFrame + Vector3.new(0, 0.055, 0)
 	part.CFrame = baseCF
 	part.Parent = cardsFolder
 
@@ -914,19 +912,33 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 					local targetPart = _enemySlotParts[ev.lane]
 					if q3d and q3d.part.Parent and targetPart then
 						_queueCards3D[ev.lane] = nil
+						local destCF = targetPart.CFrame + Vector3.new(0, 0.055, 0)
 						local slideTw = TweenService:Create(
 							q3d.part,
 							TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out),
-							{ CFrame = targetPart.CFrame + Vector3.new(0, 0.055, 0) }
+							{ CFrame = destCF }
 						)
 						slideTw:Play()
 						slideTw.Completed:Wait()
-						q3d.part:Destroy()
-					end
-					if advancedCard then
+						if advancedCard then
+							q3d.part:Destroy()
+							render3DCardAtSlot(_enemyCards3D, ev.lane, targetPart, advancedCard, false)
+						else
+							-- Card died later in the same turn (e.g. Frágil / Espinhos): keep it in _enemyCards3D until its Attack/Death events play!
+							q3d.baseCFrame = destCF
+							_enemyCards3D[ev.lane] = q3d
+						end
+						task.wait(0.08)
+					elseif advancedCard and targetPart then
 						render3DCardAtSlot(_enemyCards3D, ev.lane, targetPart, advancedCard, false)
 						task.wait(0.08)
 					end
+				end
+			elseif ev.kind == "Sigil" and ev.lane and ev.sigil then
+				local store = if ev.side == "Player" then _playerCards3D else _enemyCards3D
+				local c3d = store[ev.lane]
+				if c3d and c3d.part.Parent then
+					spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.28, 0), ev.sigil .. "!", ThemeConfig.Colors.CandleAmber)
 				end
 			elseif ev.kind == "Turn" and ev.side == "Enemy" and ev.lane then
 				local queuedCard = getLaneCard(nextSnap.enemyQueue, ev.lane)

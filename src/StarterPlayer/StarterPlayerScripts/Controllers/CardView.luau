@@ -78,6 +78,82 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 	end
 end
 
+local function drawSigilIcon(badge: Frame, sigilId: string)
+	local ink = ThemeConfig.Colors.InkBlack
+	local accent = if sigilId == "Frágil" or sigilId == "Maldita"
+		then ThemeConfig.Colors.BloodCrimson
+		elseif sigilId == "Voo"
+		then Color3.fromRGB(24, 22, 20)
+		else ink
+
+	local function part(sz: UDim2, pos: UDim2, rot: number, col: Color3, round: boolean?)
+		local f = Instance.new("Frame")
+		f.Size = sz
+		f.Position = pos
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Rotation = rot
+		f.BackgroundColor3 = col
+		f.BorderSizePixel = 0
+		f.Parent = badge
+		if round then
+			Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+		end
+		return f
+	end
+
+	if sigilId == "Voo" then
+		-- Bold sweeping wing silhouette (matching Kingfisher / Turkey Vulture)
+		part(UDim2.fromScale(0.76, 0.20), UDim2.fromScale(0.48, 0.34), -22, accent, true)
+		part(UDim2.fromScale(0.60, 0.16), UDim2.fromScale(0.46, 0.52), -14, accent, true)
+		part(UDim2.fromScale(0.42, 0.14), UDim2.fromScale(0.44, 0.68), -6, accent, true)
+	elseif sigilId == "Investida" then
+		-- Lightning bolt strike
+		part(UDim2.fromScale(0.22, 0.52), UDim2.fromScale(0.44, 0.34), 24, accent)
+		part(UDim2.fromScale(0.22, 0.52), UDim2.fromScale(0.56, 0.64), 24, accent)
+	elseif sigilId == "Espinhos" then
+		-- Radiating spikes
+		part(UDim2.fromScale(0.32, 0.32), UDim2.fromScale(0.5, 0.5), 45, accent)
+		part(UDim2.fromScale(0.82, 0.12), UDim2.fromScale(0.5, 0.5), 0, accent)
+		part(UDim2.fromScale(0.12, 0.82), UDim2.fromScale(0.5, 0.5), 0, accent)
+	elseif sigilId == "Regeneração" then
+		-- Cross / vitality emblem
+		part(UDim2.fromScale(0.62, 0.20), UDim2.fromScale(0.5, 0.5), 0, Color3.fromRGB(34, 96, 46))
+		part(UDim2.fromScale(0.20, 0.62), UDim2.fromScale(0.5, 0.5), 0, Color3.fromRGB(34, 96, 46))
+	elseif sigilId == "Escavação" then
+		-- Downward tunnel arrow
+		part(UDim2.fromScale(0.18, 0.54), UDim2.fromScale(0.5, 0.42), 0, accent)
+		part(UDim2.fromScale(0.46, 0.16), UDim2.fromScale(0.36, 0.64), 38, accent)
+		part(UDim2.fromScale(0.46, 0.16), UDim2.fromScale(0.64, 0.64), -38, accent)
+	elseif sigilId == "Caçador" then
+		-- Bifurcated / diagonal strike prongs
+		part(UDim2.fromScale(0.16, 0.62), UDim2.fromScale(0.32, 0.48), -32, accent)
+		part(UDim2.fromScale(0.16, 0.62), UDim2.fromScale(0.68, 0.48), 32, accent)
+		part(UDim2.fromScale(0.32, 0.16), UDim2.fromScale(0.5, 0.74), 0, accent)
+	elseif sigilId == "Devorador" then
+		-- Serrated jaws
+		part(UDim2.fromScale(0.68, 0.14), UDim2.fromScale(0.5, 0.28), 0, accent)
+		part(UDim2.fromScale(0.68, 0.14), UDim2.fromScale(0.5, 0.72), 0, accent)
+		part(UDim2.fromScale(0.14, 0.24), UDim2.fromScale(0.30, 0.42), 18, accent)
+		part(UDim2.fromScale(0.14, 0.24), UDim2.fromScale(0.50, 0.42), 0, accent)
+		part(UDim2.fromScale(0.14, 0.24), UDim2.fromScale(0.70, 0.42), -18, accent)
+	elseif sigilId == "Multiplicação" then
+		-- Twin overlapping infinity/cards
+		part(UDim2.fromScale(0.38, 0.48), UDim2.fromScale(0.36, 0.52), -8, accent)
+		part(UDim2.fromScale(0.38, 0.48), UDim2.fromScale(0.64, 0.48), 8, accent)
+	elseif sigilId == "Frágil" then
+		-- Cracked bone / brittle X
+		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), 42, accent)
+		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), -42, accent)
+		part(UDim2.fromScale(0.24, 0.24), UDim2.fromScale(0.5, 0.5), 45, ThemeConfig.Colors.AgedPaper)
+	elseif sigilId == "Maldita" then
+		-- Cursed drop + inverted bar
+		part(UDim2.fromScale(0.24, 0.54), UDim2.fromScale(0.5, 0.52), 0, accent, true)
+		part(UDim2.fromScale(0.56, 0.14), UDim2.fromScale(0.5, 0.24), 0, accent)
+	else
+		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.5, 0.5), 45, accent)
+	end
+end
+
 function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClickable: boolean?): CardViewHandle
 	local root = Instance.new("Frame")
 	root.Name = "CardFrame"
@@ -167,24 +243,25 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	blankHint.TextScaled = true
 	blankHint.Parent = artButton
 
-	local sigilBox = Instance.new("TextLabel")
-	sigilBox.Name = "SigilSlot"
-	sigilBox.Size = UDim2.new(0.86, 0, 0, 22)
-	sigilBox.Position = UDim2.new(0.5, 0, 0.69, 0)
-	sigilBox.AnchorPoint = Vector2.new(0.5, 0.5)
-	sigilBox.BackgroundColor3 = ThemeConfig.Colors.AgedPaperDark
-	sigilBox.BackgroundTransparency = 0.4
-	sigilBox.Font = ThemeConfig.Fonts.Mono
-	sigilBox.TextColor3 = ThemeConfig.Colors.InkBlack
-	sigilBox.TextScaled = true
-	sigilBox.Text = "[ Sem Sigilo ]"
-	sigilBox.Parent = root
-	Instance.new("UICorner", sigilBox).CornerRadius = UDim.new(0, 3)
+	local sigilsRow = Instance.new("Frame")
+	sigilsRow.Name = "SigilsRow"
+	sigilsRow.Size = UDim2.new(0.42, 0, 0, 38)
+	sigilsRow.Position = UDim2.new(0.5, 0, 0.94, 0)
+	sigilsRow.AnchorPoint = Vector2.new(0.5, 1)
+	sigilsRow.BackgroundTransparency = 1
+	sigilsRow.Parent = root
+
+	local sigilList = Instance.new("UIListLayout")
+	sigilList.FillDirection = Enum.FillDirection.Horizontal
+	sigilList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	sigilList.VerticalAlignment = Enum.VerticalAlignment.Center
+	sigilList.Padding = UDim.new(0, 3)
+	sigilList.Parent = sigilsRow
 
 	local atkLabel = Instance.new("TextLabel")
 	atkLabel.Name = "AttackLabel"
-	atkLabel.Size = UDim2.new(0.32, 0, 0, 34)
-	atkLabel.Position = UDim2.new(0.08, 0, 0.94, 0)
+	atkLabel.Size = UDim2.new(0.26, 0, 0, 34)
+	atkLabel.Position = UDim2.new(0.06, 0, 0.94, 0)
 	atkLabel.AnchorPoint = Vector2.new(0, 1)
 	atkLabel.BackgroundColor3 = ThemeConfig.Colors.InkBlack
 	atkLabel.Font = ThemeConfig.Fonts.Title
@@ -196,8 +273,8 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	local hpLabel = Instance.new("TextLabel")
 	hpLabel.Name = "HealthLabel"
-	hpLabel.Size = UDim2.new(0.32, 0, 0, 34)
-	hpLabel.Position = UDim2.new(0.92, 0, 0.94, 0)
+	hpLabel.Size = UDim2.new(0.26, 0, 0, 34)
+	hpLabel.Position = UDim2.new(0.94, 0, 0.94, 0)
 	hpLabel.AnchorPoint = Vector2.new(1, 1)
 	hpLabel.BackgroundColor3 = ThemeConfig.Colors.BloodCrimson
 	hpLabel.Font = ThemeConfig.Fonts.Title
@@ -218,10 +295,41 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 		atkLabel.Text = `⚔ {data.attack}`
 		hpLabel.Text = `♥ {data.health}`
 
+		for _, ch in sigilsRow:GetChildren() do
+			if not ch:IsA("UIListLayout") then
+				ch:Destroy()
+			end
+		end
 		if data.sigils and #data.sigils > 0 then
-			sigilBox.Text = table.concat(data.sigils, " • ")
-		else
-			sigilBox.Text = "[ Sem Sigilo ]"
+			local count = #data.sigils
+			local badgePx = if count <= 1 then 34 elseif count == 2 then 28 else 22
+			for _, sigilId in data.sigils do
+				local badge = Instance.new("Frame")
+				badge.Name = "SigilBadge_" .. sigilId
+				badge.Size = UDim2.fromOffset(badgePx, badgePx)
+				badge.BackgroundColor3 = ThemeConfig.Colors.AgedPaperDark
+				badge.BackgroundTransparency = 0.25
+				badge.BorderSizePixel = 0
+				badge.Parent = sigilsRow
+				Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 4)
+				local bStroke = Instance.new("UIStroke")
+				bStroke.Color = ThemeConfig.Colors.InkBlack
+				bStroke.Thickness = 1.2
+				bStroke.Parent = badge
+
+				drawSigilIcon(badge, sigilId)
+
+				local tag = Instance.new("TextLabel")
+				tag.Size = UDim2.new(1, 0, 0.30, 0)
+				tag.Position = UDim2.new(0.5, 0, 1, 0)
+				tag.AnchorPoint = Vector2.new(0.5, 1)
+				tag.BackgroundTransparency = 1
+				tag.Font = ThemeConfig.Fonts.Mono
+				tag.Text = string.upper(string.sub(sigilId, 1, 4))
+				tag.TextColor3 = ThemeConfig.Colors.InkBlack
+				tag.TextScaled = true
+				tag.Parent = badge
+			end
 		end
 
 		if data.cost and data.resourceType and data.resourceType ~= "Free" then
