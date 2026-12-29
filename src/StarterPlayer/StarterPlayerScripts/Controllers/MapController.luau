@@ -16,115 +16,414 @@ local UIStyleUtil = require(script.Parent.UIStyleUtil)
 type MapNode = GameTypes.MapNode
 type RunMapState = GameTypes.RunMapState
 
-type TrailLineRecord = {
+type DashRecord = {
 	frame: Frame,
 	p1: Vector2,
 	p2: Vector2,
+	tMid: number,
+	dashFrac: number,
 	thickness: number,
 }
 
 local MapController = {}
 
 local _gui: ScreenGui? = nil
+local _outerFrame: Frame? = nil
 local _parchment: Frame? = nil
 local _titleLabel: TextLabel? = nil
-local _subtitleLabel: TextLabel? = nil
 local _candlesBadge: TextLabel? = nil
 local _canvas: Frame? = nil
+local _artLayer: Frame? = nil
 local _playerToken: ImageLabel? = nil
 local _transitionBanner: Frame? = nil
 local _transitionText: TextLabel? = nil
 local _lastNodeId: string? = nil
-local _trailLines: { TrailLineRecord } = {}
+local _dashes: { DashRecord } = {}
 local _onSelectNode: (node: MapNode) -> ()
 
-local NODE_ICONS: { [string]: string } = {
-	Start = "⚑",
-	Combat = "⚔",
-	ModifiedCombat = "☠",
-	Campfire = "🔥",
-	Shop = "🪙",
-	Event = "?",
-	Boss = "👁",
-}
+local INK_COLOR = Color3.fromRGB(16, 12, 9)
+local PARCHMENT_BG = Color3.fromRGB(198, 160, 108)
+local PARCHMENT_BORDER_OUTER = Color3.fromRGB(48, 22, 12)
+local CREASE_COLOR = Color3.fromRGB(142, 108, 66)
 
+-- Vertical bottom-to-top progression matching Image 2!
+-- Row 1 (Start) at bottom Y=0.88, advancing UPWARD to Row N (Boss) at top Y=0.11
 local function getNodeScreenPos(node: MapNode, totalRows: number): UDim2
-	local x = 0.12 + ((node.row - 1) / math.max(1, totalRows - 1)) * 0.76
-	local y = 0.22 + ((node.col - 1) / 2) * 0.56
+	local x = 0.30 + ((node.col - 1) / 2) * 0.40
+	local y = 0.88 - ((node.row - 1) / math.max(1, totalRows - 1)) * 0.76
 	return UDim2.fromScale(x, y)
 end
 
+local function set3DTableScrollOpen(open: boolean, _animate: boolean)
+	local room = Workspace:FindFirstChild("DarkOmensRoom")
+	if not room then
+		return
+	end
+	local oppEyes = room:FindFirstChild("OpponentEyes3D")
+	if oppEyes then
+		for _, p in oppEyes:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.Transparency = if open then 1 else 0
+			end
+		end
+	end
+	local map3D = room:FindFirstChild("TableMap3D")
+	if map3D then
+		for _, p in map3D:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.Transparency = 1
+			end
+		end
+	end
+end
+
 local function resolveCanvasPixelSize(): Vector2
-	if _canvas and _canvas.AbsoluteSize.X > 4 and _canvas.AbsoluteSize.Y > 4 then
+	if _canvas and _canvas.AbsoluteSize.X > 8 and _canvas.AbsoluteSize.Y > 8 then
 		return _canvas.AbsoluteSize
 	end
 	local cam = Workspace.CurrentCamera
 	local vp = if cam and cam.ViewportSize.X > 0 then cam.ViewportSize else Vector2.new(1280, 720)
-	return Vector2.new(vp.X * 0.84 * 0.92, vp.Y * 0.76 * 0.76)
+	local side = math.min(vp.X * 0.86, vp.Y * 0.92)
+	return Vector2.new(side, side)
 end
 
-local function updateTrailLineGeometry()
+local function updateTrailGeometry()
 	local size = resolveCanvasPixelSize()
-	for _, rec in _trailLines do
+	for _, rec in _dashes do
 		if rec.frame.Parent then
 			local dx = (rec.p2.X - rec.p1.X) * size.X
 			local dy = (rec.p2.Y - rec.p1.Y) * size.Y
-			local dist = math.sqrt(dx * dx + dy * dy)
-			rec.frame.Size = UDim2.fromOffset(dist, rec.thickness)
+			local totalDist = math.sqrt(dx * dx + dy * dy)
+			local dashLen = math.max(8, totalDist * rec.dashFrac)
+			rec.frame.Size = UDim2.fromOffset(dashLen, rec.thickness)
 			rec.frame.Rotation = math.deg(math.atan2(dy, dx))
 		end
 	end
 end
 
-local function drawTrail(parent: Frame, p1UDim: UDim2, p2UDim: UDim2, active: boolean)
+-- Draws thick hand-drawn dashed black-ink trail (▪ ▪ ▪) strictly aligned center-to-center via Scale!
+local function drawDashedInkTrail(parent: Frame, p1UDim: UDim2, p2UDim: UDim2, active: boolean)
 	local p1Scale = Vector2.new(p1UDim.X.Scale, p1UDim.Y.Scale)
 	local p2Scale = Vector2.new(p2UDim.X.Scale, p2UDim.Y.Scale)
-	if (p2Scale - p1Scale).Magnitude < 0.001 then
+	local scaleDist = (p2Scale - p1Scale).Magnitude
+	if scaleDist < 0.001 then
 		return
 	end
 
-	local midScale = (p1Scale + p2Scale) * 0.5
-	local thickness = if active then 4 else 2
+	local dashCount = math.clamp(math.floor(scaleDist / 0.042), 3, 8)
+	-- Leave clear margin near node circles so dashes stop cleanly right at the encounter icons like Image 2
+	local startT = 0.16
+	local endT = 0.84
+	local span = endT - startT
+	local stepT = span / dashCount
+	local dashFrac = stepT * 0.62
+	local thickness = if active then 11 else 8
 
-	-- Base ink path line positioned in Scale at exact midpoint; pixel length & angle synced reactively
-	local line = Instance.new("Frame")
-	line.Name = "TrailLine"
-	line.Position = UDim2.fromScale(midScale.X, midScale.Y)
-	line.AnchorPoint = Vector2.new(0.5, 0.5)
-	line.BackgroundColor3 = if active then ThemeConfig.Colors.BloodCrimson else ThemeConfig.Colors.InkBlack
-	line.BackgroundTransparency = if active then 0.2 else 0.45
-	line.BorderSizePixel = 0
-	line.ZIndex = 1
-	line.Parent = parent
+	for i = 0, dashCount - 1 do
+		local tMid = startT + (i + 0.5) * stepT
+		local midScale = p1Scale:Lerp(p2Scale, tMid)
 
-	table.insert(_trailLines, {
-		frame = line,
-		p1 = p1Scale,
-		p2 = p2Scale,
-		thickness = thickness,
-	})
+		local dash = Instance.new("Frame")
+		dash.Name = "TrailLine"
+		dash.Position = UDim2.fromScale(midScale.X, midScale.Y)
+		dash.AnchorPoint = Vector2.new(0.5, 0.5)
+		dash.BackgroundColor3 = if active then Color3.fromRGB(36, 14, 10) else INK_COLOR
+		dash.BackgroundTransparency = if active then 0.0 else 0.12
+		dash.BorderSizePixel = 0
+		dash.ZIndex = 3
+		dash.Parent = parent
+		Instance.new("UICorner", dash).CornerRadius = UDim.new(0, 2)
 
-	-- Stepping trail dots placed strictly in Scale so they stay collinear at any resolution or tween state
-	local cam = Workspace.CurrentCamera
-	local vp = if cam and cam.ViewportSize.X > 0 then cam.ViewportSize else Vector2.new(1280, 720)
-	local fullOpenSize = Vector2.new(vp.X * 0.84 * 0.92, vp.Y * 0.76 * 0.76)
-	local estDist = ((p2Scale - p1Scale) * fullOpenSize).Magnitude
-	local steps = math.clamp(math.floor(estDist / 24), 4, 14)
+		table.insert(_dashes, {
+			frame = dash,
+			p1 = p1Scale,
+			p2 = p2Scale,
+			tMid = tMid,
+			dashFrac = dashFrac,
+			thickness = thickness,
+		})
+	end
+end
 
-	for s = 1, steps - 1 do
-		local t = s / steps
-		local ptScale = p1Scale:Lerp(p2Scale, t)
-		local dot = Instance.new("Frame")
-		dot.Name = "TrailDot"
-		dot.Size = UDim2.fromOffset(if active then 7 else 5, if active then 7 else 5)
-		dot.Position = UDim2.fromScale(ptScale.X, ptScale.Y)
-		dot.AnchorPoint = Vector2.new(0.5, 0.5)
-		dot.BackgroundColor3 = if active then ThemeConfig.Colors.CandleAmber else ThemeConfig.Colors.InkBlack
-		dot.BackgroundTransparency = if active then 0.15 else 0.55
-		dot.BorderSizePixel = 0
-		dot.ZIndex = 2
-		dot.Parent = parent
-		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+-- Procedural hand-drawn black-ink pine tree (matching Image 2's dense ink forest!)
+local function drawInkPineTree(parent: Frame, x: number, y: number, scale: number)
+	local holder = Instance.new("Frame")
+	holder.Name = "InkPine"
+	holder.Size = UDim2.fromScale(0.042 * scale, 0.072 * scale)
+	holder.Position = UDim2.fromScale(x, y)
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.BackgroundTransparency = 1
+	holder.ZIndex = 2
+	holder.Parent = parent
+
+	-- Trunk
+	local trunk = Instance.new("Frame")
+	trunk.Size = UDim2.fromScale(0.11, 0.90)
+	trunk.Position = UDim2.fromScale(0.5, 0.54)
+	trunk.AnchorPoint = Vector2.new(0.5, 0.5)
+	trunk.BackgroundColor3 = INK_COLOR
+	trunk.BorderSizePixel = 0
+	trunk.ZIndex = 2
+	trunk.Parent = holder
+
+	-- 5 tiered drooping ink bough pairs + crown tip
+	for tier = 1, 5 do
+		local ty = 0.16 + (tier - 1) * 0.165
+		local w = 0.24 + tier * 0.145
+		for _, sgn in { -1, 1 } do
+			local bough = Instance.new("Frame")
+			bough.Size = UDim2.fromScale(w * 0.56, 0.075)
+			bough.Position = UDim2.fromScale(0.5 + sgn * (w * 0.22), ty)
+			bough.AnchorPoint = Vector2.new(0.5, 0.5)
+			bough.Rotation = sgn * 24
+			bough.BackgroundColor3 = INK_COLOR
+			bough.BorderSizePixel = 0
+			bough.ZIndex = 2
+			bough.Parent = holder
+		end
+	end
+end
+
+-- Procedural hand-drawn jagged mountain range with ink ridge & hatch strokes (matching Image 2!)
+local function drawInkMountain(parent: Frame, cx: number, cy: number, widthScale: number, heightScale: number)
+	local mFrame = Instance.new("Frame")
+	mFrame.Name = "InkMountain"
+	mFrame.Size = UDim2.fromScale(widthScale, heightScale)
+	mFrame.Position = UDim2.fromScale(cx, cy)
+	mFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	mFrame.BackgroundTransparency = 1
+	mFrame.ZIndex = 2
+	mFrame.Parent = parent
+
+	local peaks = {
+		{ x = 0.30, y = 0.34, span = 0.44 },
+		{ x = 0.54, y = 0.14, span = 0.56 },
+		{ x = 0.76, y = 0.38, span = 0.40 },
+	}
+	for _, pk in peaks do
+		-- Left sunlit slope
+		local leftSlope = Instance.new("Frame")
+		leftSlope.Size = UDim2.fromScale(pk.span * 0.62, 0.032)
+		leftSlope.Position = UDim2.fromScale(pk.x - pk.span * 0.22, pk.y + 0.26)
+		leftSlope.AnchorPoint = Vector2.new(0.5, 0.5)
+		leftSlope.Rotation = -42
+		leftSlope.BackgroundColor3 = INK_COLOR
+		leftSlope.BorderSizePixel = 0
+		leftSlope.ZIndex = 2
+		leftSlope.Parent = mFrame
+
+		-- Right shadowed slope
+		local rightSlope = Instance.new("Frame")
+		rightSlope.Size = UDim2.fromScale(pk.span * 0.64, 0.036)
+		rightSlope.Position = UDim2.fromScale(pk.x + pk.span * 0.22, pk.y + 0.27)
+		rightSlope.AnchorPoint = Vector2.new(0.5, 0.5)
+		rightSlope.Rotation = 42
+		rightSlope.BackgroundColor3 = INK_COLOR
+		rightSlope.BorderSizePixel = 0
+		rightSlope.ZIndex = 2
+		rightSlope.Parent = mFrame
+
+		-- Central ridge & ink hatch lines on right shadow face
+		for h = 1, 5 do
+			local hatch = Instance.new("Frame")
+			hatch.Size = UDim2.fromScale(0.14 - h * 0.015, 0.022)
+			hatch.Position = UDim2.fromScale(pk.x + 0.03 + h * 0.032, pk.y + 0.10 + h * 0.085)
+			hatch.AnchorPoint = Vector2.new(0.5, 0.5)
+			hatch.Rotation = 54
+			hatch.BackgroundColor3 = INK_COLOR
+			hatch.BackgroundTransparency = 0.1
+			hatch.BorderSizePixel = 0
+			hatch.ZIndex = 2
+			hatch.Parent = mFrame
+		end
+	end
+end
+
+local function isTooCloseToPath(pt: Vector2, nodePositions: { Vector2 }, segments: { { a: Vector2, b: Vector2 } }): boolean
+	for _, np in nodePositions do
+		if (pt - np).Magnitude < 0.095 then
+			return true
+		end
+	end
+	for _, seg in segments do
+		local ab = seg.b - seg.a
+		local lenSq = ab:Dot(ab)
+		if lenSq > 0.0001 then
+			local t = math.clamp((pt - seg.a):Dot(ab) / lenSq, 0, 1)
+			local proj = seg.a + ab * t
+			if (pt - proj).Magnitude < 0.075 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Bold black-ink encounter emblem matching Image 2's skull / ?-cards / pack / boss icons
+local function buildInkNodeArtwork(btn: TextButton, kind: string, highlightColor: Color3, isCurrent: boolean, isReachable: boolean)
+	local fill = if isCurrent then highlightColor else INK_COLOR
+
+	if kind == "Combat" or kind == "ModifiedCombat" or kind == "Start" then
+		-- Ink Skull silhouette (cranium + jaw + 2 parchment eye sockets!)
+		local cranium = Instance.new("Frame")
+		cranium.Size = UDim2.fromScale(0.68, 0.56)
+		cranium.Position = UDim2.fromScale(0.5, 0.42)
+		cranium.AnchorPoint = Vector2.new(0.5, 0.5)
+		cranium.BackgroundColor3 = fill
+		cranium.BorderSizePixel = 0
+		cranium.ZIndex = 5
+		cranium.Parent = btn
+		Instance.new("UICorner", cranium).CornerRadius = UDim.new(1, 0)
+
+		local jaw = Instance.new("Frame")
+		jaw.Size = UDim2.fromScale(0.42, 0.28)
+		jaw.Position = UDim2.fromScale(0.5, 0.68)
+		jaw.AnchorPoint = Vector2.new(0.5, 0.5)
+		jaw.BackgroundColor3 = fill
+		jaw.BorderSizePixel = 0
+		jaw.ZIndex = 5
+		jaw.Parent = btn
+		Instance.new("UICorner", jaw).CornerRadius = UDim.new(0.25, 0)
+
+		for _, ex in { 0.38, 0.62 } do
+			local eye = Instance.new("Frame")
+			eye.Size = UDim2.fromScale(0.15, 0.16)
+			eye.Position = UDim2.fromScale(ex, 0.45)
+			eye.AnchorPoint = Vector2.new(0.5, 0.5)
+			eye.BackgroundColor3 = PARCHMENT_BG
+			eye.BorderSizePixel = 0
+			eye.ZIndex = 6
+			eye.Parent = btn
+			Instance.new("UICorner", eye).CornerRadius = UDim.new(1, 0)
+		end
+	elseif kind == "Event" then
+		-- Mystery [?] Card Stack silhouette (exact Image 2 card icon!)
+		local backCard = Instance.new("Frame")
+		backCard.Size = UDim2.fromScale(0.48, 0.66)
+		backCard.Position = UDim2.fromScale(0.58, 0.52)
+		backCard.AnchorPoint = Vector2.new(0.5, 0.5)
+		backCard.Rotation = 16
+		backCard.BackgroundColor3 = fill
+		backCard.BorderSizePixel = 0
+		backCard.ZIndex = 5
+		backCard.Parent = btn
+		Instance.new("UICorner", backCard).CornerRadius = UDim.new(0, 4)
+
+		local frontCard = Instance.new("TextLabel")
+		frontCard.Size = UDim2.fromScale(0.50, 0.68)
+		frontCard.Position = UDim2.fromScale(0.45, 0.48)
+		frontCard.AnchorPoint = Vector2.new(0.5, 0.5)
+		frontCard.Rotation = -5
+		frontCard.BackgroundColor3 = fill
+		frontCard.BorderSizePixel = 0
+		frontCard.Font = ThemeConfig.Fonts.Title
+		frontCard.Text = "?"
+		frontCard.TextColor3 = PARCHMENT_BG
+		frontCard.TextScaled = true
+		frontCard.ZIndex = 6
+		frontCard.Parent = btn
+		Instance.new("UICorner", frontCard).CornerRadius = UDim.new(0, 4)
+		local fStroke = Instance.new("UIStroke")
+		fStroke.Color = PARCHMENT_BG
+		fStroke.Thickness = 2
+		fStroke.Parent = frontCard
+	elseif kind == "Shop" then
+		-- Merchant Pack / Satchel silhouette (exact Image 2 backpack icon!)
+		local pack = Instance.new("Frame")
+		pack.Size = UDim2.fromScale(0.64, 0.60)
+		pack.Position = UDim2.fromScale(0.5, 0.56)
+		pack.AnchorPoint = Vector2.new(0.5, 0.5)
+		pack.BackgroundColor3 = fill
+		pack.BorderSizePixel = 0
+		pack.ZIndex = 5
+		pack.Parent = btn
+		Instance.new("UICorner", pack).CornerRadius = UDim.new(0.3, 0)
+
+		local flap = Instance.new("Frame")
+		flap.Size = UDim2.fromScale(0.56, 0.24)
+		flap.Position = UDim2.fromScale(0.5, 0.34)
+		flap.AnchorPoint = Vector2.new(0.5, 0.5)
+		flap.BackgroundColor3 = fill
+		flap.BorderSizePixel = 0
+		flap.ZIndex = 6
+		flap.Parent = btn
+		Instance.new("UICorner", flap).CornerRadius = UDim.new(0.5, 0)
+		local fStroke = Instance.new("UIStroke")
+		fStroke.Color = PARCHMENT_BG
+		fStroke.Thickness = 1.8
+		fStroke.Parent = flap
+
+		local buckle = Instance.new("Frame")
+		buckle.Size = UDim2.fromScale(0.11, 0.20)
+		buckle.Position = UDim2.fromScale(0.5, 0.52)
+		buckle.AnchorPoint = Vector2.new(0.5, 0.5)
+		buckle.BackgroundColor3 = PARCHMENT_BG
+		buckle.BorderSizePixel = 0
+		buckle.ZIndex = 7
+		buckle.Parent = btn
+		Instance.new("UICorner", buckle).CornerRadius = UDim.new(1, 0)
+	elseif kind == "Campfire" then
+		-- Ink Campfire logs + flame silhouette
+		for _, rot in { -22, 22 } do
+			local log = Instance.new("Frame")
+			log.Size = UDim2.fromScale(0.62, 0.13)
+			log.Position = UDim2.fromScale(0.5, 0.72)
+			log.AnchorPoint = Vector2.new(0.5, 0.5)
+			log.Rotation = rot
+			log.BackgroundColor3 = fill
+			log.BorderSizePixel = 0
+			log.ZIndex = 5
+			log.Parent = btn
+		end
+		local flame = Instance.new("Frame")
+		flame.Size = UDim2.fromScale(0.36, 0.48)
+		flame.Position = UDim2.fromScale(0.5, 0.42)
+		flame.AnchorPoint = Vector2.new(0.5, 0.5)
+		flame.Rotation = 45
+		flame.BackgroundColor3 = if isReachable then ThemeConfig.Colors.BloodCrimson else fill
+		flame.BorderSizePixel = 0
+		flame.ZIndex = 6
+		flame.Parent = btn
+		Instance.new("UICorner", flame).CornerRadius = UDim.new(0.25, 0)
+	else
+		-- Boss Sin Emblem (horned/hooded dark skull crest at top of map!)
+		local hood = Instance.new("Frame")
+		hood.Size = UDim2.fromScale(0.76, 0.76)
+		hood.Position = UDim2.fromScale(0.5, 0.5)
+		hood.AnchorPoint = Vector2.new(0.5, 0.5)
+		hood.BackgroundColor3 = fill
+		hood.BorderSizePixel = 0
+		hood.ZIndex = 5
+		hood.Parent = btn
+		Instance.new("UICorner", hood).CornerRadius = UDim.new(0.45, 0)
+
+		local sigil = Instance.new("TextLabel")
+		sigil.Size = UDim2.fromScale(0.7, 0.7)
+		sigil.Position = UDim2.fromScale(0.5, 0.5)
+		sigil.AnchorPoint = Vector2.new(0.5, 0.5)
+		sigil.BackgroundTransparency = 1
+		sigil.Font = ThemeConfig.Fonts.Title
+		sigil.Text = "👁"
+		sigil.TextColor3 = PARCHMENT_BG
+		sigil.TextScaled = true
+		sigil.ZIndex = 6
+		sigil.Parent = hood
+	end
+
+	if isReachable then
+		local ring = Instance.new("Frame")
+		ring.Size = UDim2.fromScale(1.08, 1.08)
+		ring.Position = UDim2.fromScale(0.5, 0.5)
+		ring.AnchorPoint = Vector2.new(0.5, 0.5)
+		ring.BackgroundTransparency = 1
+		ring.ZIndex = 4
+		ring.Parent = btn
+		Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
+		local rStroke = Instance.new("UIStroke")
+		rStroke.Color = Color3.fromRGB(145, 32, 18)
+		rStroke.Thickness = 2.5
+		rStroke.Transparency = 0.2
+		rStroke.Parent = ring
 	end
 end
 
@@ -135,11 +434,11 @@ local function ensurePlayerToken(parent: Frame): ImageLabel
 
 	local token = Instance.new("ImageLabel")
 	token.Name = "PlayerAvatarToken"
-	token.Size = UDim2.fromOffset(44, 44)
+	token.Size = UDim2.fromOffset(40, 40)
 	token.AnchorPoint = Vector2.new(0.5, 0.5)
-	token.BackgroundColor3 = ThemeConfig.Colors.Obsidian
+	token.BackgroundColor3 = INK_COLOR
 	token.BorderSizePixel = 0
-	token.ZIndex = 8
+	token.ZIndex = 10
 	token.ImageTransparency = 0
 	token.Parent = parent
 	Instance.new("UICorner", token).CornerRadius = UDim.new(1, 0)
@@ -168,58 +467,23 @@ end
 
 local function renderMap(state: RunMapState)
 	local map = state.currentMap
-	if not _canvas or not _titleLabel or not _subtitleLabel then
+	if not _canvas or not _artLayer or not _titleLabel then
 		return
 	end
 
 	_titleLabel.Text = map.title
-	_titleLabel.TextColor3 = map.accentColor
-	_subtitleLabel.Text = map.subtitle
 	if _candlesBadge then
 		local c = state.candles or 2
 		local mc = state.maxCandles or c
 		_candlesBadge.Text = `Velas: {string.rep("🕯", c)}{string.rep("✕", math.max(0, mc - c))}`
 	end
 
-	table.clear(_trailLines)
+	table.clear(_dashes)
+	_artLayer:ClearAllChildren()
 	for _, ch in _canvas:GetChildren() do
-		if ch.Name ~= "PlayerAvatarToken" then
+		if ch.Name ~= "PlayerAvatarToken" and ch.Name ~= "ArtLayer" then
 			ch:Destroy()
 		end
-	end
-
-	-- Hand-drawn themed scenery props around the map parchment
-	local props = {
-		{ x = 0.06, y = 0.14, r = -10 },
-		{ x = 0.92, y = 0.16, r = 12 },
-		{ x = 0.08, y = 0.86, r = 8 },
-		{ x = 0.9, y = 0.84, r = -14 },
-		{ x = 0.5, y = 0.08, r = 0 },
-		{ x = 0.5, y = 0.92, r = 4 },
-	}
-	local PROP_GLYPHS: { [string]: string } = {
-		Sloth = "🌲",
-		Gluttony = "🦴",
-		Envy = "〰",
-		Greed = "◆",
-		Lust = "🥀",
-		Pride = "🕯",
-		Wrath = "🔥",
-	}
-	local glyph = PROP_GLYPHS[map.sinId] or "✦"
-	for _, prop in props do
-		local deco = Instance.new("TextLabel")
-		deco.Size = UDim2.fromOffset(32, 32)
-		deco.Position = UDim2.fromScale(prop.x, prop.y)
-		deco.AnchorPoint = Vector2.new(0.5, 0.5)
-		deco.Rotation = prop.r
-		deco.BackgroundTransparency = 1
-		deco.Text = glyph
-		deco.TextColor3 = map.accentColor
-		deco.TextTransparency = 0.45
-		deco.TextScaled = true
-		deco.ZIndex = 1
-		deco.Parent = _canvas
 	end
 
 	local currentNode = map.nodes[map.currentNodeId]
@@ -230,20 +494,69 @@ local function renderMap(state: RunMapState)
 		end
 	end
 
+	local nodePositions: { Vector2 } = {}
+	local segments: { { a: Vector2, b: Vector2 } } = {}
+
 	for _, id in map.nodeOrder do
 		local node = map.nodes[id]
 		local p1UDim = getNodeScreenPos(node, map.totalRows)
+		local p1Vec = Vector2.new(p1UDim.X.Scale, p1UDim.Y.Scale)
+		table.insert(nodePositions, p1Vec)
+
 		for _, nextId in node.nextIds do
 			local nextNode = map.nodes[nextId]
 			if nextNode then
 				local p2UDim = getNodeScreenPos(nextNode, map.totalRows)
+				local p2Vec = Vector2.new(p2UDim.X.Scale, p2UDim.Y.Scale)
+				table.insert(segments, { a = p1Vec, b = p2Vec })
 				local isActivePath = (node.id == map.currentNodeId and reachableSet[nextId] == true)
-				drawTrail(_canvas, p1UDim, p2UDim, isActivePath)
+				drawDashedInkTrail(_canvas, p1UDim, p2UDim, isActivePath)
 			end
 		end
 	end
-	updateTrailLineGeometry()
+	updateTrailGeometry()
 
+	-- Hand-drawn Mountain Ranges in margins (exact Image 2 composition!)
+	local mountainSpots = {
+		{ x = 0.21, y = 0.36, w = 0.32, h = 0.17 },
+		{ x = 0.18, y = 0.56, w = 0.24, h = 0.13 },
+		{ x = 0.80, y = 0.78, w = 0.26, h = 0.14 },
+	}
+	for _, ms in mountainSpots do
+		if not isTooCloseToPath(Vector2.new(ms.x, ms.y), nodePositions, segments) then
+			drawInkMountain(_artLayer, ms.x, ms.y, ms.w, ms.h)
+		end
+	end
+
+	-- Dense Hand-Drawn Ink Pine Forest filling left & right flanks around the trail (72 candidate trees!)
+	local rng = Random.new(map.mapIndex * 7919)
+	for gx = 1, 11 do
+		for gy = 1, 10 do
+			local tx = 0.055 + ((gx - 1) / 10) * 0.89 + (rng:NextNumber() - 0.5) * 0.035
+			local ty = 0.075 + ((gy - 1) / 9) * 0.85 + (rng:NextNumber() - 0.5) * 0.035
+			tx = math.clamp(tx, 0.05, 0.95)
+			ty = math.clamp(ty, 0.07, 0.93)
+			local pt = Vector2.new(tx, ty)
+
+			-- Skip mountain cores so trees frame the mountains cleanly like Image 2
+			local onMountain = false
+			for _, ms in mountainSpots do
+				if math.abs(tx - ms.x) < ms.w * 0.36 and math.abs(ty - ms.y) < ms.h * 0.38 then
+					onMountain = true
+					break
+				end
+			end
+
+			if not onMountain and not isTooCloseToPath(pt, nodePositions, segments) then
+				if rng:NextNumber() < 0.78 then
+					local sc = 0.78 + rng:NextNumber() * 0.44
+					drawInkPineTree(_artLayer, tx, ty, sc)
+				end
+			end
+		end
+	end
+
+	-- Encounter Nodes
 	for _, id in map.nodeOrder do
 		local node = map.nodes[id]
 		local isCurrent = (id == map.currentNodeId)
@@ -251,59 +564,33 @@ local function renderMap(state: RunMapState)
 
 		local btn = Instance.new("TextButton")
 		btn.Name = "Node_" .. id
-		btn.Size = UDim2.new(0, 62, 0, 62)
+		btn.Size = UDim2.new(0, 56, 0, 56)
 		btn.Position = getNodeScreenPos(node, map.totalRows)
 		btn.AnchorPoint = Vector2.new(0.5, 0.5)
-		btn.BackgroundColor3 = if isCurrent
-			then map.accentColor
-			elseif node.visited
-			then ThemeConfig.Colors.AgedPaperDark
-			elseif isReachable
-			then ThemeConfig.Colors.DarkWood
-			else ThemeConfig.Colors.Obsidian
+		btn.BackgroundTransparency = 1
 		btn.BorderSizePixel = 0
-		btn.Text = NODE_ICONS[node.kind] or "?"
-		btn.Font = ThemeConfig.Fonts.Title
-		btn.TextColor3 = if isCurrent then ThemeConfig.Colors.AbyssBlack else ThemeConfig.Colors.BoneWhite
-		btn.TextScaled = true
+		btn.Text = ""
 		btn.AutoButtonColor = false
-		btn.ZIndex = 4
+		btn.ZIndex = 5
 		btn.Parent = _canvas
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(1, 0)
 
-		local stroke = Instance.new("UIStroke")
-		stroke.Color = if isReachable then map.accentColor else ThemeConfig.Colors.InkBlack
-		stroke.Thickness = if isReachable then 3 else 1.5
-		stroke.Parent = btn
-
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(0, 114, 0, 20)
-		lbl.Position = UDim2.new(0.5, 0, 1, 4)
-		lbl.AnchorPoint = Vector2.new(0.5, 0)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = ThemeConfig.Fonts.Body
-		lbl.Text = node.label
-		lbl.TextColor3 = ThemeConfig.Colors.InkBlack
-		lbl.TextScaled = true
-		lbl.ZIndex = 4
-		lbl.Parent = btn
+		buildInkNodeArtwork(btn, node.kind, Color3.fromRGB(132, 32, 18), isCurrent, isReachable)
 
 		if isReachable then
 			btn.MouseEnter:Connect(function()
 				AudioController.PlaySFX("Hover", 1.05, 0.25)
+				TweenService:Create(btn, TweenInfo.new(0.14), { Size = UDim2.new(0, 66, 0, 66) }):Play()
+			end)
+			btn.MouseLeave:Connect(function()
+				TweenService:Create(btn, TweenInfo.new(0.14), { Size = UDim2.new(0, 56, 0, 56) }):Play()
 			end)
 			btn.Activated:Connect(function()
 				AudioController.PlaySFX("Confirm", 1.0, 0.4)
 				local token = ensurePlayerToken(_canvas :: Frame)
 				local destPos = getNodeScreenPos(node, map.totalRows)
-				token.ImageTransparency = 0.85
-				TweenService:Create(token, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
-					ImageTransparency = 0,
-				}):Play()
-				-- Smooth ease-in-out curve: accelerates smoothly, peaks mid-trail, decelerates slowly at arrival
 				local moveTween = TweenService:Create(
 					token,
-					TweenInfo.new(0.75, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+					TweenInfo.new(0.62, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
 					{ Position = destPos }
 				)
 				moveTween:Play()
@@ -314,21 +601,11 @@ local function renderMap(state: RunMapState)
 		end
 	end
 
-	-- Place player token at current node (with subtle fade-in)
 	if currentNode then
 		local token = ensurePlayerToken(_canvas)
 		local targetPos = getNodeScreenPos(currentNode, map.totalRows)
-		if _lastNodeId == nil or _lastNodeId == currentNode.id then
-			token.Position = targetPos
-			token.ImageTransparency = 1
-			TweenService:Create(token, TweenInfo.new(0.35, Enum.EasingStyle.Sine), { ImageTransparency = 0 }):Play()
-		else
-			TweenService:Create(
-				token,
-				TweenInfo.new(0.65, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
-				{ Position = targetPos }
-			):Play()
-		end
+		token.Position = targetPos
+		token.ImageTransparency = 0
 		_lastNodeId = currentNode.id
 	end
 end
@@ -340,65 +617,117 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 	local gui = UIStyleUtil.CreateScreenGui("DarkOmensMapGui", 11, false)
 	gui.Enabled = false
 
+	-- Square/tall physical parchment frame matching Image 2's double-bordered map sheet!
+	local outer = Instance.new("Frame")
+	outer.Name = "MapOuterWoodBorder"
+	outer.Size = UDim2.fromScale(0.92, 0.94)
+	outer.Position = UDim2.fromScale(0.5, 0.5)
+	outer.AnchorPoint = Vector2.new(0.5, 0.5)
+	outer.BackgroundColor3 = PARCHMENT_BORDER_OUTER
+	outer.BorderSizePixel = 0
+	outer.ClipsDescendants = true
+	outer.Parent = gui
+	_outerFrame = outer
+
+	local aspect = Instance.new("UIAspectRatioConstraint")
+	aspect.AspectRatio = 1.02
+	aspect.Parent = outer
+
 	local parchment = Instance.new("Frame")
 	parchment.Name = "MapParchment"
-	parchment.Size = UDim2.new(0.84, 0, 0.76, 0)
+	parchment.Size = UDim2.new(1, -18, 1, -18)
 	parchment.Position = UDim2.fromScale(0.5, 0.5)
 	parchment.AnchorPoint = Vector2.new(0.5, 0.5)
-	parchment.BackgroundColor3 = ThemeConfig.Colors.AgedPaper
+	parchment.BackgroundColor3 = PARCHMENT_BG
 	parchment.BorderSizePixel = 0
-	parchment.Parent = gui
-	Instance.new("UICorner", parchment).CornerRadius = UDim.new(0, 6)
-
-	local pStroke = Instance.new("UIStroke")
-	pStroke.Color = ThemeConfig.Colors.InkBlack
-	pStroke.Thickness = 3
-	pStroke.Parent = parchment
+	parchment.Parent = outer
 	_parchment = parchment
 
+	-- Inner fine black ink rule (double border like Image 2)
+	local innerRule = Instance.new("Frame")
+	innerRule.Name = "InnerInkBorder"
+	innerRule.Size = UDim2.new(1, -22, 1, -22)
+	innerRule.Position = UDim2.fromScale(0.5, 0.5)
+	innerRule.AnchorPoint = Vector2.new(0.5, 0.5)
+	innerRule.BackgroundTransparency = 1
+	innerRule.ZIndex = 2
+	innerRule.Parent = parchment
+	local ruleStroke = Instance.new("UIStroke")
+	ruleStroke.Color = INK_COLOR
+	ruleStroke.Thickness = 2.2
+	ruleStroke.Parent = innerRule
+
+	-- Subtle paper fold crease lines (4x4 folded parchment grid like Image 2!)
+	for g = 1, 3 do
+		local frac = g * 0.25
+		local vLine = Instance.new("Frame")
+		vLine.Size = UDim2.new(0, 2, 1, 0)
+		vLine.Position = UDim2.fromScale(frac, 0.5)
+		vLine.AnchorPoint = Vector2.new(0.5, 0.5)
+		vLine.BackgroundColor3 = CREASE_COLOR
+		vLine.BackgroundTransparency = 0.62
+		vLine.BorderSizePixel = 0
+		vLine.ZIndex = 1
+		vLine.Parent = innerRule
+
+		local hLine = Instance.new("Frame")
+		hLine.Size = UDim2.new(1, 0, 0, 2)
+		hLine.Position = UDim2.fromScale(0.5, frac)
+		hLine.AnchorPoint = Vector2.new(0.5, 0.5)
+		hLine.BackgroundColor3 = CREASE_COLOR
+		hLine.BackgroundTransparency = 0.62
+		hLine.BorderSizePixel = 0
+		hLine.ZIndex = 1
+		hLine.Parent = innerRule
+	end
+
+	-- Subtle ink stamp header & candle badge tucked into top corners so center forest/trail stays pure like Image 2
 	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(0.9, 0, 0, 38)
-	title.Position = UDim2.new(0.5, 0, 0.04, 0)
-	title.AnchorPoint = Vector2.new(0.5, 0)
+	title.Size = UDim2.new(0.42, 0, 0, 22)
+	title.Position = UDim2.new(0.03, 0, 0.02, 0)
 	title.BackgroundTransparency = 1
 	title.Font = ThemeConfig.Fonts.Title
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextColor3 = INK_COLOR
+	title.TextTransparency = 0.15
 	title.TextScaled = true
-	title.Parent = parchment
+	title.ZIndex = 8
+	title.Parent = innerRule
 	_titleLabel = title
-
-	local sub = Instance.new("TextLabel")
-	sub.Size = UDim2.new(0.9, 0, 0, 24)
-	sub.Position = UDim2.new(0.5, 0, 0.12, 0)
-	sub.AnchorPoint = Vector2.new(0.5, 0)
-	sub.BackgroundTransparency = 1
-	sub.Font = ThemeConfig.Fonts.Body
-	sub.TextColor3 = ThemeConfig.Colors.InkBlack
-	sub.TextScaled = true
-	sub.Parent = parchment
-	_subtitleLabel = sub
 
 	local candles = Instance.new("TextLabel")
 	candles.Name = "MapCandlesBadge"
-	candles.Size = UDim2.new(0.24, 0, 0, 28)
-	candles.Position = UDim2.new(0.96, 0, 0.04, 0)
+	candles.Size = UDim2.new(0.26, 0, 0, 22)
+	candles.Position = UDim2.new(0.97, 0, 0.02, 0)
 	candles.AnchorPoint = Vector2.new(1, 0)
-	candles.BackgroundColor3 = ThemeConfig.Colors.Obsidian
+	candles.BackgroundTransparency = 1
 	candles.Font = ThemeConfig.Fonts.Title
-	candles.TextColor3 = ThemeConfig.Colors.CandleAmber
+	candles.TextXAlignment = Enum.TextXAlignment.Right
+	candles.TextColor3 = INK_COLOR
 	candles.TextScaled = true
 	candles.Text = "Velas: 🕯🕯"
-	candles.Parent = parchment
-	Instance.new("UICorner", candles).CornerRadius = UDim.new(0, 4)
+	candles.ZIndex = 8
+	candles.Parent = innerRule
 	_candlesBadge = candles
 
 	local canvas = Instance.new("Frame")
-	canvas.Size = UDim2.new(0.92, 0, 0.76, 0)
-	canvas.Position = UDim2.new(0.5, 0, 0.56, 0)
+	canvas.Name = "MapCanvas"
+	canvas.Size = UDim2.fromScale(1, 1)
+	canvas.Position = UDim2.fromScale(0.5, 0.5)
 	canvas.AnchorPoint = Vector2.new(0.5, 0.5)
 	canvas.BackgroundTransparency = 1
-	canvas.Parent = parchment
+	canvas.ZIndex = 3
+	canvas.Parent = innerRule
 	_canvas = canvas
-	canvas:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateTrailLineGeometry)
+	canvas:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateTrailGeometry)
+
+	local artLayer = Instance.new("Frame")
+	artLayer.Name = "ArtLayer"
+	artLayer.Size = UDim2.fromScale(1, 1)
+	artLayer.BackgroundTransparency = 1
+	artLayer.ZIndex = 2
+	artLayer.Parent = canvas
+	_artLayer = artLayer
 
 	local banner = Instance.new("Frame")
 	banner.Size = UDim2.new(0.62, 0, 0.24, 0)
@@ -428,66 +757,91 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 end
 
 function MapController.PlayMapTransition(nextState: RunMapState)
-	if not _gui or not _parchment or not _transitionBanner or not _transitionText then
+	if not _gui or not _outerFrame or not _transitionBanner or not _transitionText then
 		MapController.Show(nextState)
 		return
 	end
 
 	_lastNodeId = nil
-	CameraController.SetMode("TableCombat")
-	CameraController.WaitUntilSettled(1.2)
+	task.spawn(function()
+		set3DTableScrollOpen(true, true)
+	end)
+	CameraController.SetMode("TableMap")
+	CameraController.WaitUntilSettled(1.1)
 
-	-- Roll up cleanly before showing banner & revealing the next region map
-	_parchment.Size = UDim2.new(0.04, 0, 0.76, 0)
+	_outerFrame.Size = UDim2.fromScale(0.92, 0.03)
 	renderMap(nextState)
 	_gui.Enabled = true
 	AudioController.PlaySFX("CardSelect", 0.75, 0.5)
 
 	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
 	if cc then
-		TweenService:Create(cc, TweenInfo.new(0.4), { TintColor = nextState.currentMap.accentColor }):Play()
+		TweenService:Create(cc, TweenInfo.new(0.35), { TintColor = nextState.currentMap.accentColor }):Play()
 	end
 
 	_transitionText.Text = `{nextState.currentMap.title}\n{nextState.currentMap.subtitle}`
 	_transitionBanner.Visible = true
 
-	task.delay(1.0, function()
-		if not _transitionBanner or not _parchment then
+	task.delay(0.95, function()
+		if not _transitionBanner or not _outerFrame then
 			return
 		end
 		_transitionBanner.Visible = false
 		AudioController.PlaySFX("CardSelect", 0.9, 0.45)
 		TweenService:Create(
-			_parchment,
-			TweenInfo.new(0.44, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-			{ Size = UDim2.new(0.84, 0, 0.76, 0) }
+			_outerFrame,
+			TweenInfo.new(0.42, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out),
+			{ Size = UDim2.fromScale(0.92, 0.94) }
 		):Play()
 		if cc then
-			TweenService:Create(cc, TweenInfo.new(0.6), { TintColor = Color3.fromRGB(240, 232, 222) }):Play()
+			TweenService:Create(cc, TweenInfo.new(0.6), { TintColor = Color3.fromRGB(255, 232, 208) }):Play()
 		end
 	end)
 end
 
 function MapController.Show(state: RunMapState)
-	if not _gui or not _parchment then
+	if not _gui or not _outerFrame then
 		return
 	end
-	CameraController.SetMode("TableCombat")
-	CameraController.WaitUntilSettled(1.2)
+	task.spawn(function()
+		set3DTableScrollOpen(true, true)
+	end)
+	CameraController.SetMode("TableMap")
+	CameraController.WaitUntilSettled(1.0)
 
-	-- Fully render map contents while parchment is rolled closed, then play unroll animation
-	_parchment.Size = UDim2.new(0.04, 0, 0.76, 0)
+	_outerFrame.Size = UDim2.fromScale(0.92, 0.03)
 	renderMap(state)
 	_gui.Enabled = true
 	AudioController.PlaySFX("CardSelect", 0.9, 0.45)
 	TweenService:Create(
-		_parchment,
-		TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-		{ Size = UDim2.new(0.84, 0, 0.76, 0) }
+		_outerFrame,
+		TweenInfo.new(0.38, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out),
+		{ Size = UDim2.fromScale(0.92, 0.94) }
 	):Play()
 end
 
+-- Rolls up and removes the physical parchment map completely before Combat (Image 1) begins!
+function MapController.RollUpAndHide()
+	if _gui and _gui.Enabled and _outerFrame then
+		AudioController.PlaySFX("CardSelect", 1.1, 0.4)
+		local rollTw = TweenService:Create(
+			_outerFrame,
+			TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+			{ Size = UDim2.fromScale(0.92, 0.02) }
+		)
+		rollTw:Play()
+		set3DTableScrollOpen(false, true)
+		_gui.Enabled = false
+	else
+		set3DTableScrollOpen(false, false)
+		if _gui then
+			_gui.Enabled = false
+		end
+	end
+end
+
 function MapController.Hide()
+	set3DTableScrollOpen(false, false)
 	if _gui then
 		_gui.Enabled = false
 	end

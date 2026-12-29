@@ -128,7 +128,8 @@ function MainController.Start()
 			if not (res and res.ok) then
 				return
 			end
-			MapController.Hide()
+			-- Roll up and hide the physical parchment map before revealing the 3D table encounter!
+			MapController.RollUpAndHide()
 			if node.kind == "Combat" or node.kind == "ModifiedCombat" or node.kind == "Boss" then
 				local cRes = startCombatFn:InvokeServer()
 				if cRes and cRes.ok and cRes.snapshot then

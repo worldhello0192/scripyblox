@@ -10,17 +10,22 @@ local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 type PlayerSettings = GameTypes.PlayerSettings
 
+export type CameraMode = "Seated" | "TableCombat" | "TableMap"
+
 local CameraController = {}
 
 local RENDER_KEY = "DarkOmensFirstPersonCamera"
--- Bind at Last priority so Roblox's default CameraModule never overwrites our CFrame
 local CAMERA_PRIORITY = Enum.RenderPriority.Last.Value
 
 local _started = false
 local _sensitivity = 1.0
+local _mode: CameraMode = "Seated"
 local _seatedCFrame = CFrame.lookAt(Vector3.new(0, 6.2, 5.6), Vector3.new(0, 3.8, -1.2))
--- Frontal first-person table view looking straight across the board, candles, and boss
-local _tableCombatCFrame = CFrame.lookAt(Vector3.new(0, 5.75, 4.35), Vector3.new(0, 3.65, -0.65))
+-- Image 1 exact first-person combat angle: 3D scale & bell on left, 4x3 wood board right-center, eyes in black void
+local _tableCombatCFrame = CFrame.lookAt(Vector3.new(0.08, 5.88, 3.98), Vector3.new(-0.18, 3.92, -0.55))
+-- Image 2 top-down parchment map angle looking straight down onto the unrolled table map
+local _tableMapCFrame = CFrame.lookAt(Vector3.new(0, 8.25, 0.08), Vector3.new(0, 3.57, 0.05))
+
 local _targetBaseCFrame = _seatedCFrame
 local _baseCFrame = _seatedCFrame
 local _currentYaw = 0
@@ -55,7 +60,7 @@ local function hideLocalCharacter(character: Model)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if root and root:IsA("BasePart") then
 		root.Anchored = true
-		root.CFrame = CFrame.new(0, -25, 0) -- Keep character completely out of table camera sight
+		root.CFrame = CFrame.new(0, -25, 0)
 	end
 end
 
@@ -63,9 +68,16 @@ function CameraController.ApplySettings(settings: PlayerSettings)
 	_sensitivity = settings.cameraSensitivity
 end
 
-function CameraController.SetMode(mode: "Seated" | "TableCombat")
+function CameraController.GetMode(): CameraMode
+	return _mode
+end
+
+function CameraController.SetMode(mode: CameraMode)
+	_mode = mode
 	if mode == "TableCombat" then
 		_targetBaseCFrame = _tableCombatCFrame
+	elseif mode == "TableMap" then
+		_targetBaseCFrame = _tableMapCFrame
 	else
 		_targetBaseCFrame = _seatedCFrame
 	end
@@ -74,7 +86,7 @@ end
 function CameraController.IsSettled(): boolean
 	local posDist = (_baseCFrame.Position - _targetBaseCFrame.Position).Magnitude
 	local lookDot = _baseCFrame.LookVector:Dot(_targetBaseCFrame.LookVector)
-	return posDist < 0.08 and lookDot > 0.998
+	return posDist < 0.09 and lookDot > 0.997
 end
 
 function CameraController.WaitUntilSettled(timeoutSec: number?)
@@ -123,9 +135,9 @@ function CameraController.Start()
 			camera.CameraType = Enum.CameraType.Scriptable
 		end
 
-		local targetFov = if _targetBaseCFrame == _tableCombatCFrame then 56 else 58
+		local targetFov = if _mode == "TableCombat" then 54 elseif _mode == "TableMap" then 48 else 58
 		camera.FieldOfView = camera.FieldOfView + (targetFov - camera.FieldOfView) * math.clamp(dt * 7.5, 0, 1)
-		local camAlpha = 1 - math.exp(-dt * 7.5)
+		local camAlpha = 1 - math.exp(-dt * 7.2)
 		_baseCFrame = _baseCFrame:Lerp(_targetBaseCFrame, camAlpha)
 
 		local viewport = camera.ViewportSize
@@ -136,8 +148,9 @@ function CameraController.Start()
 			local mousePos = UserInputService:GetMouseLocation()
 			local nx = math.clamp((mousePos.X / viewport.X) * 2 - 1, -1, 1)
 			local ny = math.clamp((mousePos.Y / viewport.Y) * 2 - 1, -1, 1)
-			local maxYaw = math.rad(3.8 * _sensitivity)
-			local maxPitch = math.rad(2.4 * _sensitivity)
+			local parallaxScale = if _mode == "TableMap" then 0.18 else 0.72
+			local maxYaw = math.rad(3.8 * _sensitivity * parallaxScale)
+			local maxPitch = math.rad(2.4 * _sensitivity * parallaxScale)
 			targetYaw = -nx * maxYaw
 			targetPitch = -ny * maxPitch
 		end
