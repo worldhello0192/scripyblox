@@ -3,6 +3,7 @@
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -13,68 +14,188 @@ local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 local DialogueController = {}
 
+type FloatingChar = {
+	label: TextLabel,
+	basePos: UDim2,
+	phase: number,
+}
+
 local _gui: ScreenGui? = nil
-local _box: Frame? = nil
-local _stroke: UIStroke? = nil
 local _speakerLabel: TextLabel? = nil
-local _bodyLabel: TextLabel? = nil
+local _textContainer: Frame? = nil
 local _hintLabel: TextLabel? = nil
 
 local _waitingAdvance = false
 local _skipTypewriter = false
 local _advanceSignal: BindableEvent? = nil
+local _floatingChars: { FloatingChar } = {}
+local _floatConn: RBXScriptConnection? = nil
+local _elapsed = 0
+
+local function buildColorSequence(accentColor: Color3): ColorSequence
+	local topCol = accentColor:Lerp(Color3.new(1, 1, 1), 0.34)
+	local botCol = accentColor:Lerp(Color3.fromRGB(16, 8, 6), 0.45)
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, topCol),
+		ColorSequenceKeypoint.new(0.55, accentColor),
+		ColorSequenceKeypoint.new(1, botCol),
+	})
+end
+
+local function clearFloatingChars()
+	table.clear(_floatingChars)
+	if _textContainer then
+		_textContainer:ClearAllChildren()
+	end
+end
+
+local function buildFloatingWordContainers(line: string, accentColor: Color3): { TextLabel }
+	clearFloatingChars()
+	if not _textContainer then
+		return {}
+	end
+
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.Wraps = true
+	layout.Padding = UDim.new(0, 12)
+	layout.Parent = _textContainer
+
+	local gradSeq = buildColorSequence(accentColor)
+	local orderedLabels: { TextLabel } = {}
+	local upperLine = string.upper(line)
+	local charIndex = 0
+
+	for word in string.gmatch(upperLine, "%S+") do
+		local wordFrame = Instance.new("Frame")
+		wordFrame.Name = "Word"
+		wordFrame.BackgroundTransparency = 1
+		wordFrame.AutomaticSize = Enum.AutomaticSize.X
+		wordFrame.Size = UDim2.new(0, 0, 0, 44)
+		wordFrame.Parent = _textContainer
+
+		local wordList = Instance.new("UIListLayout")
+		wordList.FillDirection = Enum.FillDirection.Horizontal
+		wordList.HorizontalAlignment = Enum.HorizontalAlignment.Left
+		wordList.VerticalAlignment = Enum.VerticalAlignment.Center
+		wordList.Padding = UDim.new(0, 1)
+		wordList.Parent = wordFrame
+
+		for _, codepoint in utf8.codes(word) do
+			charIndex += 1
+			local ch = utf8.char(codepoint)
+
+			local slot = Instance.new("Frame")
+			slot.Name = "CharSlot"
+			slot.BackgroundTransparency = 1
+			slot.Size = UDim2.new(0, if ch == "." or ch == "," or ch == "!" or ch == "?" or ch == ":" then 12 else 22, 0, 44)
+			slot.Parent = wordFrame
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.fromScale(1, 1)
+			lbl.Position = UDim2.fromScale(0.5, 0.5)
+			lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+			lbl.BackgroundTransparency = 1
+			lbl.Font = ThemeConfig.Fonts.Title
+			lbl.Text = ch
+			lbl.TextColor3 = Color3.new(1, 1, 1)
+			lbl.TextStrokeColor3 = Color3.fromRGB(10, 6, 6)
+			lbl.TextStrokeTransparency = 1
+			lbl.TextTransparency = 1
+			lbl.TextSize = 36
+			lbl.Parent = slot
+
+			local grad = Instance.new("UIGradient")
+			grad.Rotation = 90
+			grad.Color = gradSeq
+			grad.Parent = lbl
+
+			table.insert(orderedLabels, lbl)
+			table.insert(_floatingChars, {
+				label = lbl,
+				basePos = UDim2.fromScale(0.5, 0.5),
+				phase = charIndex * 0.45,
+			})
+		end
+	end
+
+	return orderedLabels
+end
 
 function DialogueController.Init()
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local gui = UIStyleUtil.CreateScreenGui("DarkOmensDialogueGui", 25, false)
 	gui.Enabled = false
 
-	local box = Instance.new("TextButton")
-	box.Name = "DialogueBox"
-	box.Size = UDim2.new(0.72, 0, 0.22, 0)
-	box.Position = UDim2.new(0.5, 0, 0.84, 0)
-	box.AnchorPoint = Vector2.new(0.5, 0.5)
-	box.Text = ""
-	box.AutoButtonColor = false
-	box.Parent = gui
-	UIStyleUtil.StyleParchmentPanel(box :: any, ThemeConfig.Colors.CandleAmber)
-	_box = box :: any
-	_stroke = box:FindFirstChildOfClass("UIStroke")
+	-- Full-screen click catcher so clicking anywhere on screen advances dialogue
+	local clickCatcher = Instance.new("TextButton")
+	clickCatcher.Name = "DialogueScreenClickCatcher"
+	clickCatcher.Size = UDim2.fromScale(1, 1)
+	clickCatcher.BackgroundTransparency = 1
+	clickCatcher.Text = ""
+	clickCatcher.AutoButtonColor = false
+	clickCatcher.ZIndex = 1
+	clickCatcher.Parent = gui
+
+	-- Subtle dark bottom vignette without any boxy frame
+	local vignette = Instance.new("Frame")
+	vignette.Name = "DialogueVignette"
+	vignette.Size = UDim2.new(1, 0, 0.34, 0)
+	vignette.Position = UDim2.new(0.5, 0, 1, 0)
+	vignette.AnchorPoint = Vector2.new(0.5, 1)
+	vignette.BackgroundColor3 = Color3.fromRGB(4, 3, 4)
+	vignette.BackgroundTransparency = 0.25
+	vignette.BorderSizePixel = 0
+	vignette.Parent = clickCatcher
+
+	local vGrad = Instance.new("UIGradient")
+	vGrad.Rotation = 90
+	vGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.45, 0.45),
+		NumberSequenceKeypoint.new(1, 0.15),
+	})
+	vGrad.Parent = vignette
 
 	local speaker = Instance.new("TextLabel")
-	speaker.Size = UDim2.new(0.6, 0, 0, 30)
-	speaker.Position = UDim2.new(0.03, 0, 0.08, 0)
+	speaker.Name = "SpeakerLabel"
+	speaker.Size = UDim2.new(0.6, 0, 0, 26)
+	speaker.Position = UDim2.new(0.5, 0, 0.75, 0)
+	speaker.AnchorPoint = Vector2.new(0.5, 0.5)
 	speaker.BackgroundTransparency = 1
-	speaker.Font = ThemeConfig.Fonts.Title
-	speaker.TextXAlignment = Enum.TextXAlignment.Left
+	speaker.Font = ThemeConfig.Fonts.Mono
+	speaker.TextStrokeColor3 = Color3.fromRGB(8, 5, 5)
+	speaker.TextStrokeTransparency = 0.2
 	speaker.TextScaled = true
-	speaker.Parent = box
+	speaker.ZIndex = 5
+	speaker.Parent = clickCatcher
 	_speakerLabel = speaker
 
-	local body = Instance.new("TextLabel")
-	body.Size = UDim2.new(0.94, 0, 0.52, 0)
-	body.Position = UDim2.new(0.03, 0, 0.34, 0)
-	body.BackgroundTransparency = 1
-	body.Font = ThemeConfig.Fonts.Body
-	body.TextXAlignment = Enum.TextXAlignment.Left
-	body.TextYAlignment = Enum.TextYAlignment.Top
-	body.TextWrapped = true
-	body.TextColor3 = ThemeConfig.Colors.BoneWhite
-	body.TextSize = 22
-	body.Parent = box
-	_bodyLabel = body
+	local container = Instance.new("Frame")
+	container.Name = "FloatingTextContainer"
+	container.Size = UDim2.new(0.84, 0, 0.15, 0)
+	container.Position = UDim2.new(0.5, 0, 0.85, 0)
+	container.AnchorPoint = Vector2.new(0.5, 0.5)
+	container.BackgroundTransparency = 1
+	container.ZIndex = 5
+	container.Parent = clickCatcher
+	_textContainer = container
 
 	local hint = Instance.new("TextLabel")
-	hint.Size = UDim2.new(0.45, 0, 0, 20)
-	hint.Position = UDim2.new(0.97, 0, 0.92, 0)
-	hint.AnchorPoint = Vector2.new(1, 1)
+	hint.Name = "AdvanceHint"
+	hint.Size = UDim2.new(0.45, 0, 0, 18)
+	hint.Position = UDim2.new(0.5, 0, 0.96, 0)
+	hint.AnchorPoint = Vector2.new(0.5, 1)
 	hint.BackgroundTransparency = 1
 	hint.Font = ThemeConfig.Fonts.Mono
-	hint.TextXAlignment = Enum.TextXAlignment.Right
-	hint.Text = "[Clique ou Espaço para avançar]"
+	hint.Text = "[Clique na tela para continuar]"
 	hint.TextColor3 = ThemeConfig.Colors.MutedAsh
+	hint.TextStrokeTransparency = 0.35
 	hint.TextScaled = true
-	hint.Parent = box
+	hint.ZIndex = 5
+	hint.Parent = clickCatcher
 	_hintLabel = hint
 
 	local sig = Instance.new("BindableEvent")
@@ -91,7 +212,7 @@ function DialogueController.Init()
 		end
 	end
 
-	box.Activated:Connect(triggerAdvance)
+	clickCatcher.Activated:Connect(triggerAdvance)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
 			return
@@ -106,17 +227,30 @@ function DialogueController.Init()
 end
 
 function DialogueController.PlaySequence(speakerName: string, accentColor: Color3, lines: { string })
-	if not _gui or not _speakerLabel or not _bodyLabel or not _stroke or not _advanceSignal then
+	if not _gui or not _speakerLabel or not _textContainer or not _advanceSignal then
 		return
 	end
 	if #lines == 0 then
 		return
 	end
 
-	_speakerLabel.Text = speakerName
-	_speakerLabel.TextColor3 = accentColor
-	_stroke.Color = accentColor
+	_speakerLabel.Text = string.upper(speakerName)
+	_speakerLabel.TextColor3 = accentColor:Lerp(Color3.new(1, 1, 1), 0.25)
 	_gui.Enabled = true
+
+	if not _floatConn then
+		_floatConn = RunService.RenderStepped:Connect(function(dt: number)
+			_elapsed += dt
+			for _, fc in _floatingChars do
+				if fc.label.Parent then
+					local dy = math.sin(_elapsed * 3.1 + fc.phase) * 3.2
+					local rot = math.cos(_elapsed * 2.3 + fc.phase * 0.8) * 1.4
+					fc.label.Position = UDim2.new(fc.basePos.X.Scale, fc.basePos.X.Offset, fc.basePos.Y.Scale, dy)
+					fc.label.Rotation = rot
+				end
+			end
+		end)
+	end
 
 	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
 	if cc then
@@ -126,28 +260,40 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 	for _, line in lines do
 		_waitingAdvance = false
 		_skipTypewriter = false
-		_bodyLabel.Text = ""
+		if _hintLabel then
+			_hintLabel.Visible = false
+		end
 
-		local len = utf8.len(line) or #line
-		local i = 0
-		for _, codepoint in utf8.codes(line) do
+		local charLabels = buildFloatingWordContainers(line, accentColor)
+		for idx, lbl in charLabels do
 			if _skipTypewriter then
-				_bodyLabel.Text = line
+				for _, rest in charLabels do
+					rest.TextTransparency = 0
+					rest.TextStrokeTransparency = 0.15
+				end
 				break
 			end
-			i += 1
-			_bodyLabel.Text = _bodyLabel.Text .. utf8.char(codepoint)
-			if i % 3 == 1 then
+			lbl.TextTransparency = 0
+			lbl.TextStrokeTransparency = 0.15
+			if idx % 3 == 1 then
 				AudioController.PlaySFX("Hover", 0.72 + math.random() * 0.12, 0.16)
 			end
-			task.wait(0.024)
+			task.wait(0.022)
 		end
 
 		_waitingAdvance = true
+		if _hintLabel then
+			_hintLabel.Visible = true
+		end
 		_advanceSignal.Event:Wait()
 		AudioController.PlaySFX("Confirm", 0.95, 0.25)
 	end
 
+	clearFloatingChars()
+	if _floatConn then
+		_floatConn:Disconnect()
+		_floatConn = nil
+	end
 	_gui.Enabled = false
 	if cc then
 		TweenService:Create(cc, TweenInfo.new(0.4), { TintColor = Color3.fromRGB(240, 232, 222) }):Play()

@@ -424,15 +424,15 @@ local function render3DCardAtSlot(
 	part.CanQuery = not isQueue and (store == _playerCards3D)
 	part.CastShadow = true
 	part.Material = Enum.Material.SmoothPlastic
-	part.Color = if isQueue then Color3.fromRGB(145, 118, 86) else Color3.fromRGB(196, 162, 116)
-	part.Transparency = if isQueue then 0.12 else 0
-	part.Size = Vector3.new(1.24, 0.036, 0.96)
+	part.Color = if isQueue then Color3.fromRGB(132, 106, 78) else Color3.fromRGB(196, 162, 116)
+	part.Transparency = 0
+	part.Size = Vector3.new(1.24, 0.045, 0.96)
 	part:SetAttribute("PlayerLane", if store == _playerCards3D then lane else nil)
 
-	-- Queue cards tilt slightly upright toward the player so upcoming enemy threats are unmistakably legible!
+	-- Queue cards tilt slightly upright toward the player; active lane cards sit cleanly above SlotArtGui
 	local baseCF = if isQueue
-		then (slotPart.CFrame + Vector3.new(0, 0.20, 0)) * CFrame.Angles(0, 0, math.rad(16))
-		else slotPart.CFrame + Vector3.new(0, 0.032, 0)
+		then (slotPart.CFrame + Vector3.new(0, 0.22, 0)) * CFrame.Angles(0, 0, math.rad(16))
+		else slotPart.CFrame + Vector3.new(0, 0.055, 0)
 	part.CFrame = baseCF
 	part.Parent = cardsFolder
 
@@ -441,6 +441,7 @@ local function render3DCardAtSlot(
 	sgui.Face = Enum.NormalId.Top
 	sgui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	sgui.CanvasSize = Vector2.new(236, 316)
+	sgui.ZOffset = 0.08
 	sgui.LightInfluence = 0.06
 	sgui.Brightness = 1.05
 	sgui.Parent = part
@@ -487,8 +488,8 @@ local function animate3DCardFlyIn(card: CardInstance, slotPart: BasePart)
 	end
 
 	local startCF = CFrame.new(0.25, 4.75, 3.15) * CFrame.Angles(0, math.rad(-90), math.rad(28))
-	local apexCF = slotPart.CFrame + Vector3.new(0, 0.42, 0.15)
-	local destCF = slotPart.CFrame + Vector3.new(0, 0.032, 0)
+	local apexCF = slotPart.CFrame + Vector3.new(0, 0.44, 0.15)
+	local destCF = slotPart.CFrame + Vector3.new(0, 0.055, 0)
 
 	local ghost = Instance.new("Part")
 	ghost.Name = "FlyingCard3D"
@@ -841,93 +842,105 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 	_animating = true
 	refreshPlayerLaneHighlights()
 
-	for _, ev in nextSnap.events do
-		if ev.kind == "Attack" and ev.lane then
-			local isDirect = (ev.targetKind == "Direct")
-			local dmg = ev.amount or 0
+	local ok, err = pcall(function()
+		for _, ev in nextSnap.events do
+			if ev.kind == "Attack" and ev.lane then
+				local isDirect = (ev.targetKind == "Direct")
+				local dmg = ev.amount or 0
 
-			if ev.side == "Player" then
-				if _statusLabel then
-					_statusLabel.Text = if isDirect
-						then `Ataque direto (+{dmg} na balança)!`
-						else `Sua criatura ataca ({dmg} de dano)!`
-				end
-				AudioController.PlaySFX("CardSelect", 1.08, 0.4)
-				animate3DSlotAttack(_playerCards3D[ev.lane], -0.95, isDirect)
-				if isDirect and dmg > 0 then
-					shownBalance += dmg
-					updateBalanceVisual(shownBalance)
-					spawnScalePopup(`+{dmg} Balança!`, ThemeConfig.Colors.CandleAmber)
-					CameraController.Shake(0.05, 0.14)
-					task.wait(0.22)
-				end
-			else
-				if not shownEnemyPhaseBanner then
-					shownEnemyPhaseBanner = true
+				if ev.side == "Player" then
 					if _statusLabel then
-						_statusLabel.Text = "Turno do Oponente..."
+						_statusLabel.Text = if isDirect
+							then `Ataque direto (+{dmg} na balança)!`
+							else `Sua criatura ataca ({dmg} de dano)!`
 					end
-					task.wait(0.24)
-				end
-				AudioController.PlaySFX("CardSelect", 0.8, 0.45)
-				animate3DSlotAttack(_enemyCards3D[ev.lane], 0.95, isDirect)
-				if isDirect and dmg > 0 then
-					shownBalance -= dmg
-					updateBalanceVisual(shownBalance)
-					spawnScalePopup(`-{dmg} Balança!`, ThemeConfig.Colors.BloodCrimson)
-					CameraController.Shake(0.09, 0.2)
-					flashScreenDamage()
-					task.wait(0.22)
-				end
-			end
-		elseif ev.kind == "Damage" and ev.lane then
-			local c3d = if ev.side == "Enemy" then _enemyCards3D[ev.lane] else _playerCards3D[ev.lane]
-			if c3d and c3d.part.Parent then
-				local orig = c3d.baseCFrame
-				spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.3, 0), `-{ev.amount or 0} ♥`, Color3.fromRGB(255, 85, 85))
-				task.spawn(function()
-					for _, step in { { dx = -0.10, r = -7 }, { dx = 0.10, r = 7 }, { dx = -0.05, r = -4 }, { dx = 0, r = 0 } } do
-						if c3d.part.Parent then
-							c3d.part.CFrame = (orig + Vector3.new(step.dx, 0.04, 0)) * CFrame.Angles(math.rad(step.r), 0, 0)
+					AudioController.PlaySFX("CardSelect", 1.08, 0.4)
+					animate3DSlotAttack(_playerCards3D[ev.lane], -0.95, isDirect)
+					if isDirect and dmg > 0 then
+						shownBalance += dmg
+						updateBalanceVisual(shownBalance)
+						spawnScalePopup(`+{dmg} Balança!`, ThemeConfig.Colors.CandleAmber)
+						CameraController.Shake(0.05, 0.14)
+						task.wait(0.22)
+					end
+				else
+					if not shownEnemyPhaseBanner then
+						shownEnemyPhaseBanner = true
+						if _statusLabel then
+							_statusLabel.Text = "Turno do Oponente..."
 						end
-						task.wait(0.05)
+						task.wait(0.24)
 					end
-				end)
-				CardView.AnimateTakeDamage(c3d.cardRoot, ev.amount or 0, ev.remainingHealth or 0)
-				task.wait(0.12)
-			end
-		elseif (ev.kind == "Death" or ev.kind == "Sacrifice") and ev.lane then
-			AudioController.PlaySFX("Cancel", 0.85, 0.35)
-			local store = if ev.side == "Player" then _playerCards3D else _enemyCards3D
-			local c3d = store[ev.lane]
-			store[ev.lane] = nil
-			if c3d then
-				animate3DCardBurn(c3d, ev.kind == "Sacrifice")
-			end
-		elseif ev.kind == "Play" then
-			AudioController.PlaySFX("Confirm", 1.0, 0.3)
-			if ev.side == "Enemy" and ev.lane then
-				local advancedCard = getLaneCard(nextSnap.enemyLanes, ev.lane)
-				local q3d = _queueCards3D[ev.lane]
-				local targetPart = _enemySlotParts[ev.lane]
-				if q3d and q3d.part.Parent and targetPart then
-					_queueCards3D[ev.lane] = nil
-					local slideTw = TweenService:Create(
-						q3d.part,
-						TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out),
-						{ CFrame = targetPart.CFrame + Vector3.new(0, 0.032, 0), Transparency = 0 }
-					)
-					slideTw:Play()
-					slideTw.Completed:Wait()
-					q3d.part:Destroy()
+					AudioController.PlaySFX("CardSelect", 0.8, 0.45)
+					animate3DSlotAttack(_enemyCards3D[ev.lane], 0.95, isDirect)
+					if isDirect and dmg > 0 then
+						shownBalance -= dmg
+						updateBalanceVisual(shownBalance)
+						spawnScalePopup(`-{dmg} Balança!`, ThemeConfig.Colors.BloodCrimson)
+						CameraController.Shake(0.09, 0.2)
+						flashScreenDamage()
+						task.wait(0.22)
+					end
 				end
-				if advancedCard then
-					render3DCardAtSlot(_enemyCards3D, ev.lane, targetPart, advancedCard, false)
-					task.wait(0.08)
+			elseif ev.kind == "Damage" and ev.lane then
+				local c3d = if ev.side == "Enemy" then _enemyCards3D[ev.lane] else _playerCards3D[ev.lane]
+				if c3d and c3d.part.Parent then
+					local orig = c3d.baseCFrame
+					spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.3, 0), `-{ev.amount or 0} ♥`, Color3.fromRGB(255, 85, 85))
+					task.spawn(function()
+						for _, step in { { dx = -0.10, r = -7 }, { dx = 0.10, r = 7 }, { dx = -0.05, r = -4 }, { dx = 0, r = 0 } } do
+							if c3d.part.Parent then
+								c3d.part.CFrame = (orig + Vector3.new(step.dx, 0.04, 0)) * CFrame.Angles(math.rad(step.r), 0, 0)
+							end
+							task.wait(0.05)
+						end
+					end)
+					CardView.AnimateTakeDamage(c3d.cardRoot, ev.amount or 0, ev.remainingHealth or 0)
+					task.wait(0.12)
+				end
+			elseif (ev.kind == "Death" or ev.kind == "Sacrifice") and ev.lane then
+				AudioController.PlaySFX("Cancel", 0.85, 0.35)
+				local store = if ev.side == "Player" then _playerCards3D else _enemyCards3D
+				local c3d = store[ev.lane]
+				store[ev.lane] = nil
+				if c3d then
+					animate3DCardBurn(c3d, ev.kind == "Sacrifice")
+				end
+			elseif ev.kind == "Play" then
+				AudioController.PlaySFX("Confirm", 1.0, 0.3)
+				if ev.side == "Enemy" and ev.lane then
+					local advancedCard = getLaneCard(nextSnap.enemyLanes, ev.lane)
+					local q3d = _queueCards3D[ev.lane]
+					local targetPart = _enemySlotParts[ev.lane]
+					if q3d and q3d.part.Parent and targetPart then
+						_queueCards3D[ev.lane] = nil
+						local slideTw = TweenService:Create(
+							q3d.part,
+							TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out),
+							{ CFrame = targetPart.CFrame + Vector3.new(0, 0.055, 0) }
+						)
+						slideTw:Play()
+						slideTw.Completed:Wait()
+						q3d.part:Destroy()
+					end
+					if advancedCard then
+						render3DCardAtSlot(_enemyCards3D, ev.lane, targetPart, advancedCard, false)
+						task.wait(0.08)
+					end
+				end
+			elseif ev.kind == "Turn" and ev.side == "Enemy" and ev.lane then
+				local queuedCard = getLaneCard(nextSnap.enemyQueue, ev.lane)
+				if queuedCard then
+					render3DCardAtSlot(_queueCards3D, ev.lane, _queueSlotParts[ev.lane], queuedCard, true)
+					task.wait(0.06)
 				end
 			end
 		end
+	end)
+	if not ok then
+		warn("[CombatController] Turn sequence error:", err)
 	end
+
 	applySnapshotToUI(nextSnap)
 
 	if nextSnap.isBoss and nextSnap.bossSinId and (nextSnap.bossPhase or 1) > prevBossPhase then

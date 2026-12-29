@@ -213,10 +213,18 @@ local renderCampfireEvent: (snap: ActiveEventSnapshot) -> ()
 
 local function setCampfireDeckPickView(picking: boolean)
 	_campfirePickingMode = picking
+	local ctrl = if _campfireStage then _campfireStage:FindFirstChild("CampfireControls") else nil
+	local toggleBtn = if _campfireStage then _campfireStage:FindFirstChild("CampfireViewToggle") :: TextButton? else nil
 	if picking then
 		CameraController.SetMode("CampfireDeckPick")
 		if _campfireDeckSpread then
 			_campfireDeckSpread.Visible = true
+		end
+		if ctrl and ctrl:IsA("GuiObject") then
+			ctrl.Visible = false
+		end
+		if toggleBtn then
+			toggleBtn.Text = "[W] VER FOGUEIRA"
 		end
 		if _campfirePromptLabel then
 			_campfirePromptLabel.Text = "Escolha uma carta do seu baralho para aquecer na fogueira  •  [W] Voltar aos Sobreviventes"
@@ -225,6 +233,20 @@ local function setCampfireDeckPickView(picking: boolean)
 		CameraController.SetMode("CampfireFocus")
 		if _campfireDeckSpread then
 			_campfireDeckSpread.Visible = false
+		end
+		if ctrl and ctrl:IsA("GuiObject") then
+			ctrl.Visible = true
+		end
+		if toggleBtn then
+			toggleBtn.Text = "[S] ABRIR BARALHO"
+		end
+		if _campfirePromptLabel and _currentCampfireSnap then
+			local snap = _currentCampfireSnap
+			_campfirePromptLabel.Text = if snap.completed
+				then (snap.resultMessage or "Fogueira encerrada.")
+				elseif _selectedUidA
+				then `FOGUEIRA — Risco de perder a carta: {snap.campfireRiskPercent or 15}% (Tentativa #{(snap.campfireAttempt or 0) + 1})`
+				else "FOGUEIRA DOS SOBREVIVENTES — Pressione [S] para abrir a visão das cartas"
 		end
 	end
 end
@@ -314,6 +336,43 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 			end,
 		}).Name = "CampfireControls"
 		return
+	end
+
+	-- Always populate the wide tabletop deck grid so pressing [S] works even after a card is already on the hearth (before warming)
+	for idx, card in snap.deck do
+		local wrapper = Instance.new("TextButton")
+		wrapper.Name = "DeckPickCard_" .. tostring(idx)
+		wrapper.Size = UDim2.new(0, 120, 0, 166)
+		wrapper.BackgroundTransparency = 1
+		wrapper.Text = ""
+		wrapper.AutoButtonColor = false
+		wrapper.Parent = _campfireDeckGrid
+
+		local v = CardView.Create(wrapper, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+		v.setData({
+			name = card.name,
+			species = card.species,
+			illustrationId = card.illustrationId,
+			attack = card.attack,
+			health = card.currentHealth,
+			cost = card.cost,
+			resourceType = card.resourceType,
+			sigils = card.sigils,
+		})
+
+		wrapper.MouseEnter:Connect(function()
+			TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.new(0.5, 0, 0.5, -14) }):Play()
+			AudioController.PlaySFX("Hover", 1.05 + idx * 0.03, 0.2)
+		end)
+		wrapper.MouseLeave:Connect(function()
+			TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+		end)
+		wrapper.Activated:Connect(function()
+			_selectedUidA = card.uid
+			AudioController.PlaySFX("Confirm", 1.05, 0.35)
+			setCampfireDeckPickView(false)
+			renderCampfireEvent(snap)
+		end)
 	end
 
 	local activeCard: CardInstance? = nil
@@ -415,43 +474,6 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 	else
 		CameraController.SetMode("CampfireDeckPick")
 		_campfireDeckSpread.Visible = true
-	end
-
-	-- Build the wide table-spread grid of all deck cards (Image 3!) inside _campfireDeckGrid
-	for idx, card in snap.deck do
-		local wrapper = Instance.new("TextButton")
-		wrapper.Name = "DeckPickCard_" .. tostring(idx)
-		wrapper.Size = UDim2.new(0, 120, 0, 166)
-		wrapper.BackgroundTransparency = 1
-		wrapper.Text = ""
-		wrapper.AutoButtonColor = false
-		wrapper.Parent = _campfireDeckGrid
-
-		local v = CardView.Create(wrapper, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
-		v.setData({
-			name = card.name,
-			species = card.species,
-			illustrationId = card.illustrationId,
-			attack = card.attack,
-			health = card.currentHealth,
-			cost = card.cost,
-			resourceType = card.resourceType,
-			sigils = card.sigils,
-		})
-
-		wrapper.MouseEnter:Connect(function()
-			TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.new(0.5, 0, 0.5, -14) }):Play()
-			AudioController.PlaySFX("Hover", 1.05 + idx * 0.03, 0.2)
-		end)
-		wrapper.MouseLeave:Connect(function()
-			TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.fromScale(0.5, 0.5) }):Play()
-		end)
-		wrapper.Activated:Connect(function()
-			_selectedUidA = card.uid
-			AudioController.PlaySFX("Confirm", 1.05, 0.35)
-			setCampfireDeckPickView(false)
-			renderCampfireEvent(snap)
-		end)
 	end
 end
 
