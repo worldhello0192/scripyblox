@@ -20,8 +20,8 @@ type CombatSnapshot = GameTypes.CombatSnapshot
 type HandCardVisual = {
 	uid: string,
 	cardRoot: Frame,
+	wrapper: TextButton,
 	basePosition: UDim2,
-	hovered: boolean,
 	phase: number,
 }
 
@@ -30,7 +30,9 @@ local CombatController = {}
 local _gui: ScreenGui? = nil
 local _snapshot: CombatSnapshot? = nil
 local _selectedCardUid: string? = nil
+local _selectedCardStartPos: Vector2? = nil
 local _sacrificeMode = false
+local _animating = false
 
 local _queueSlots: { Frame } = {}
 local _enemySlots: { Frame } = {}
@@ -44,6 +46,7 @@ local _scaleBeam: Frame? = nil
 local _scaleLabel: TextLabel? = nil
 local _resourceLabel: TextLabel? = nil
 local _statusLabel: TextLabel? = nil
+local _damageFlash: Frame? = nil
 local _drawDeckBtn: TextButton? = nil
 local _drawSquirrelBtn: TextButton? = nil
 local _sacrificeBtn: TextButton? = nil
@@ -51,6 +54,25 @@ local _endTurnBtn: TextButton? = nil
 local _resultModal: Frame? = nil
 local _resultLabel: TextLabel? = nil
 local _onExitCombat: (boolean) -> ()
+
+local function getLaneCard(map: { [any]: CardInstance? }?, lane: number): CardInstance?
+	if not map then
+		return nil
+	end
+	return map[tostring(lane)] or map[lane]
+end
+
+local function flashScreenDamage()
+	if not _damageFlash then
+		return
+	end
+	_damageFlash.BackgroundTransparency = 0.55
+	TweenService:Create(
+		_damageFlash,
+		TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ BackgroundTransparency = 1 }
+	):Play()
+end
 
 local function renderCardInSlot(slot: Frame, card: CardInstance?, isQueue: boolean?)
 	for _, ch in slot:GetChildren() do
@@ -76,6 +98,60 @@ local function renderCardInSlot(slot: Frame, card: CardInstance?, isQueue: boole
 	if isQueue then
 		v.root.BackgroundTransparency = 0.25
 	end
+end
+
+local function animateCardTravelToSlot(card: CardInstance, fromScreenPos: Vector2, targetSlot: Frame)
+	if not _gui then
+		return
+	end
+	local destCenter = targetSlot.AbsolutePosition + targetSlot.AbsoluteSize * 0.5
+	local ghost = CardView.Create(_gui, UDim2.fromOffset(118, 162), UDim2.fromOffset(fromScreenPos.X, fromScreenPos.Y), false)
+	ghost.setData({
+		name = card.name,
+		species = card.species,
+		illustrationId = card.illustrationId,
+		attack = card.attack,
+		health = card.currentHealth,
+		cost = card.cost,
+		resourceType = card.resourceType,
+		sigils = card.sigils,
+	})
+	ghost.root.ZIndex = 25
+
+	local tw = TweenService:Create(
+		ghost.root,
+		TweenInfo.new(0.24, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out),
+		{
+			Position = UDim2.fromOffset(destCenter.X, destCenter.Y),
+			Size = UDim2.fromOffset(targetSlot.AbsoluteSize.X * 0.9, targetSlot.AbsoluteSize.Y * 0.9),
+		}
+	)
+	tw:Play()
+	tw.Completed:Wait()
+	ghost.root:Destroy()
+	CameraController.Shake(0.04, 0.1)
+end
+
+local function animateSlotAttack(slot: Frame, dirY: number)
+	local cardFrame = slot:FindFirstChild("CardFrame")
+	if not (cardFrame and cardFrame:IsA("Frame")) then
+		return
+	end
+	local orig = cardFrame.Position
+	local lunge = TweenService:Create(
+		cardFrame,
+		TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Position = UDim2.new(orig.X.Scale, orig.X.Offset, orig.Y.Scale, orig.Y.Offset + dirY) }
+	)
+	lunge:Play()
+	lunge.Completed:Wait()
+	local ret = TweenService:Create(
+		cardFrame,
+		TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ Position = orig }
+	)
+	ret:Play()
+	ret.Completed:Wait()
 end
 
 local function applySnapshotToUI(snap: CombatSnapshot)
@@ -110,17 +186,24 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		elseif _sacrificeMode then
 			_statusLabel.Text = "Modo Sacrifício: Clique em uma criatura aliada no tabuleiro."
 		elseif _selectedCardUid then
-			_statusLabel.Text = "Carta preparada! Clique em uma coluna vazia do seu lado para invocar."
+			_statusLabel.Text = "Carta preparada! Passe o mouse e clique em uma coluna vazia do seu lado."
 		else
 			_statusLabel.Text = "Passe o mouse nas cartas, clique para preparar ou toque o sino."
 		end
 	end
 
 	for lane = 1, 4 do
-		local key = tostring(lane)
-		renderCardInSlot(_queueSlots[lane], snap.enemyQueue and (snap.enemyQueue[key] or snap.enemyQueue[lane]) or nil, true)
-		renderCardInSlot(_enemySlots[lane], snap.enemyLanes[key] or snap.enemyLanes[lane], false)
-		renderCardInSlot(_playerSlots[lane], snap.playerLanes[key] or snap.playerLanes[lane], false)
+		renderCardInSlot(_queueSlots[lane], getLaneCard(snap.enemyQueue, lane), true)
+		renderCardInSlot(_enemySlots[lane], getLaneCard(snap.enemyLanes, lane), false)
+		renderCardInSlot(_playerSlots[lane], getLaneCard(snap.playerLanes, lane), false)
+
+		local pSlot = _playerSlots[lane]
+		local pStroke = pSlot:FindFirstChildOfClass("UIStroke")
+		if pStroke then
+			pStroke.Color = ThemeConfig.Colors.AgedPaperDark
+			pStroke.Thickness = 1.5
+		end
+		pSlot.BackgroundColor3 = ThemeConfig.Colors.Obsidian
 	end
 
 	table.clear(_handVisuals)
@@ -162,14 +245,13 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 			local visual: HandCardVisual = {
 				uid = card.uid,
 				cardRoot = v.root,
+				wrapper = wrapper,
 				basePosition = UDim2.fromScale(0.5, 0.5),
-				hovered = false,
 				phase = idx * 1.1,
 			}
 			table.insert(_handVisuals, visual)
 
 			wrapper.MouseEnter:Connect(function()
-				visual.hovered = true
 				if _selectedCardUid ~= card.uid then
 					TweenService:Create(
 						v.root,
@@ -181,7 +263,6 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 			end)
 
 			wrapper.MouseLeave:Connect(function()
-				visual.hovered = false
 				if _selectedCardUid ~= card.uid then
 					TweenService:Create(
 						v.root,
@@ -192,19 +273,20 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 			end)
 
 			wrapper.Activated:Connect(function()
-				if not _snapshot or _snapshot.phase ~= "Action" then
+				if _animating or not _snapshot or _snapshot.phase ~= "Action" then
 					return
 				end
 				_sacrificeMode = false
 				if _selectedCardUid == card.uid then
 					_selectedCardUid = nil
+					_selectedCardStartPos = nil
 				else
 					_selectedCardUid = card.uid
-					-- Helpful hint if Blood is needed and player has creatures to sacrifice
+					_selectedCardStartPos = wrapper.AbsolutePosition + wrapper.AbsoluteSize * 0.5
 					if card.resourceType == "Blood" and _snapshot.blood < card.cost then
 						local hasAlly = false
 						for l = 1, 4 do
-							if (_snapshot.playerLanes[tostring(l)] or _snapshot.playerLanes[l]) ~= nil then
+							if getLaneCard(_snapshot.playerLanes, l) ~= nil then
 								hasAlly = true
 								break
 							end
@@ -237,17 +319,6 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		_endTurnBtn.Visible = isAction
 	end
 
-	for _, ev in snap.events do
-		if ev.kind == "Attack" or ev.kind == "Scale" then
-			AudioController.PlaySFX("CardSelect", 0.9, 0.35)
-			CameraController.Shake(0.06, 0.16)
-		elseif ev.kind == "Death" or ev.kind == "Sacrifice" then
-			AudioController.PlaySFX("Cancel", 0.85, 0.35)
-		elseif ev.kind == "Play" then
-			AudioController.PlaySFX("Confirm", 1.0, 0.35)
-		end
-	end
-
 	if _resultModal and _resultLabel then
 		if snap.phase == "Victory" then
 			_resultLabel.Text = "VITÓRIA!\nA balança pendeu ao seu favor."
@@ -263,12 +334,47 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 	end
 end
 
+local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
+	_animating = true
+	for _, ev in nextSnap.events do
+		if ev.kind == "Attack" and ev.lane then
+			if ev.side == "Player" then
+				AudioController.PlaySFX("CardSelect", 1.05, 0.4)
+				animateSlotAttack(_playerSlots[ev.lane], -28)
+				CameraController.Shake(0.06, 0.16)
+			else
+				AudioController.PlaySFX("CardSelect", 0.8, 0.45)
+				animateSlotAttack(_enemySlots[ev.lane], 28)
+				CameraController.Shake(0.09, 0.2)
+				flashScreenDamage()
+			end
+		elseif ev.kind == "Death" or ev.kind == "Sacrifice" then
+			AudioController.PlaySFX("Cancel", 0.85, 0.35)
+		elseif ev.kind == "Play" then
+			AudioController.PlaySFX("Confirm", 1.0, 0.3)
+		end
+	end
+	applySnapshotToUI(nextSnap)
+	_animating = false
+end
+
 function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	_onExitCombat = callbacks.onExit
 
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local gui = UIStyleUtil.CreateScreenGui("DarkOmensCombatGui", 12, false)
 	gui.Enabled = false
+
+	-- Screen-edge damage vignette flash
+	local dmgFlash = Instance.new("Frame")
+	dmgFlash.Name = "DamageFlash"
+	dmgFlash.Size = UDim2.fromScale(1, 1)
+	dmgFlash.BackgroundColor3 = ThemeConfig.Colors.BloodCrimson
+	dmgFlash.BackgroundTransparency = 1
+	dmgFlash.BorderSizePixel = 0
+	dmgFlash.ZIndex = 40
+	dmgFlash.Parent = gui
+	_damageFlash = dmgFlash
 
 	local drawFn = RemoteRegistry.GetFunction("DrawCard")
 	local sacrificeFn = RemoteRegistry.GetFunction("SacrificeLane")
@@ -329,7 +435,6 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	status.Parent = gui
 	_statusLabel = status
 
-	-- 4x3 Board: Enemy Prep Queue (top), Enemy Active (mid), Player Active (bottom)
 	local board = Instance.new("Frame")
 	board.Size = UDim2.new(0.68, 0, 0.55, 0)
 	board.Position = UDim2.new(0.46, 0, 0.43, 0)
@@ -374,14 +479,42 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		pSlotBtn.Parent = board
 		table.insert(_playerSlots, pSlotBtn :: any)
 
-		pSlotBtn.Activated:Connect(function()
+		local pStroke = pSlotBtn:FindFirstChildOfClass("UIStroke")
+
+		pSlotBtn.MouseEnter:Connect(function()
 			if not _snapshot or _snapshot.phase ~= "Action" then
+				return
+			end
+			local laneCard = getLaneCard(_snapshot.playerLanes, lane)
+			if _selectedCardUid and not _sacrificeMode and laneCard == nil then
+				TweenService:Create(pSlotBtn, TweenInfo.new(0.12), { BackgroundColor3 = ThemeConfig.Colors.WarmWood }):Play()
+				if pStroke then
+					TweenService:Create(pStroke, TweenInfo.new(0.12), { Color = ThemeConfig.Colors.CandleAmber, Thickness = 3 }):Play()
+				end
+			elseif _sacrificeMode and laneCard ~= nil then
+				TweenService:Create(pSlotBtn, TweenInfo.new(0.12), { BackgroundColor3 = ThemeConfig.Colors.BloodCrimson }):Play()
+				if pStroke then
+					TweenService:Create(pStroke, TweenInfo.new(0.12), { Color = ThemeConfig.Colors.BoneWhite, Thickness = 3 }):Play()
+				end
+			end
+		end)
+
+		pSlotBtn.MouseLeave:Connect(function()
+			TweenService:Create(pSlotBtn, TweenInfo.new(0.12), { BackgroundColor3 = ThemeConfig.Colors.Obsidian }):Play()
+			if pStroke then
+				TweenService:Create(pStroke, TweenInfo.new(0.12), { Color = ThemeConfig.Colors.AgedPaperDark, Thickness = 1.5 }):Play()
+			end
+		end)
+
+		pSlotBtn.Activated:Connect(function()
+			if _animating or not _snapshot or _snapshot.phase ~= "Action" then
 				return
 			end
 			if _sacrificeMode then
 				local res = sacrificeFn:InvokeServer(lane)
 				_sacrificeMode = false
 				if res and res.ok and res.snapshot then
+					AudioController.PlaySFX("Cancel", 0.9, 0.35)
 					applySnapshotToUI(res.snapshot)
 				else
 					AudioController.PlaySFX("Cancel", 0.85, 0.3)
@@ -389,10 +522,26 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 				end
 			elseif _selectedCardUid then
 				local uid = _selectedCardUid
+				local startPos = _selectedCardStartPos
+				local chosenCard: CardInstance? = nil
+				for _, c in _snapshot.hand do
+					if c.uid == uid then
+						chosenCard = c
+						break
+					end
+				end
+
 				_selectedCardUid = nil
+				_selectedCardStartPos = nil
 				local res = playFn:InvokeServer(uid, lane)
 				if res and res.ok and res.snapshot then
+					_animating = true
+					if chosenCard and startPos then
+						animateCardTravelToSlot(chosenCard, startPos, pSlotBtn :: any)
+					end
+					AudioController.PlaySFX("Confirm", 1.0, 0.4)
 					applySnapshotToUI(res.snapshot)
+					_animating = false
 				else
 					AudioController.PlaySFX("Cancel", 0.85, 0.35)
 					if _statusLabel and res and res.reason then
@@ -413,8 +562,10 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	_drawDeckBtn = UIStyleUtil.CreateActionButton(controls, "COMPRAR", UDim2.new(1, 0, 0, 44), UDim2.new(0.5, 0, 0.2, 0), {
 		onHover = function() AudioController.PlaySFX("Hover", 1.0, 0.25) end,
 		onClick = function()
+			if _animating then return end
 			local res = drawFn:InvokeServer("Deck")
 			if res and res.ok and res.snapshot then
+				AudioController.PlaySFX("Confirm", 1.05, 0.3)
 				applySnapshotToUI(res.snapshot)
 			end
 		end,
@@ -423,8 +574,10 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	_drawSquirrelBtn = UIStyleUtil.CreateActionButton(controls, "ESQUILO", UDim2.new(1, 0, 0, 44), UDim2.new(0.5, 0, 0.5, 0), {
 		onHover = function() AudioController.PlaySFX("Hover", 1.0, 0.25) end,
 		onClick = function()
+			if _animating then return end
 			local res = drawFn:InvokeServer("Squirrel")
 			if res and res.ok and res.snapshot then
+				AudioController.PlaySFX("Confirm", 1.05, 0.3)
 				applySnapshotToUI(res.snapshot)
 			end
 		end,
@@ -433,6 +586,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	_sacrificeBtn = UIStyleUtil.CreateActionButton(controls, "SACRIFICAR", UDim2.new(1, 0, 0, 44), UDim2.new(0.5, 0, 0.32, 0), {
 		onHover = function() AudioController.PlaySFX("Hover", 0.95, 0.25) end,
 		onClick = function()
+			if _animating then return end
 			_selectedCardUid = nil
 			_sacrificeMode = not _sacrificeMode
 			if _snapshot then applySnapshotToUI(_snapshot) end
@@ -442,11 +596,14 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	_endTurnBtn = UIStyleUtil.CreateActionButton(controls, "TOCAR SINO", UDim2.new(1, 0, 0, 48), UDim2.new(0.5, 0, 0.72, 0), {
 		onHover = function() AudioController.PlaySFX("Hover", 1.05, 0.25) end,
 		onClick = function()
+			if _animating then return end
 			_selectedCardUid = nil
 			_sacrificeMode = false
 			local res = endTurnFn:InvokeServer()
 			if res and res.ok and res.snapshot then
-				applySnapshotToUI(res.snapshot)
+				task.spawn(function()
+					playTurnResolutionSequence(res.snapshot)
+				end)
 			end
 		end,
 	})
@@ -509,7 +666,9 @@ function CombatController.Show(snapshot: CombatSnapshot)
 		return
 	end
 	_selectedCardUid = nil
+	_selectedCardStartPos = nil
 	_sacrificeMode = false
+	_animating = false
 	CameraController.SetMode("TableCombat")
 	applySnapshotToUI(snapshot)
 	_gui.Enabled = true
@@ -523,6 +682,19 @@ function CombatController.Show(snapshot: CombatSnapshot)
 					local rot = math.sin(_elapsed * 2.8 + hv.phase) * 2.2
 					hv.cardRoot.Position = UDim2.new(0.5, 0, 0.5, bobY)
 					hv.cardRoot.Rotation = rot
+				end
+			end
+			-- Gentle idle breathing on board cards when not mid-lunge
+			if not _animating then
+				for lane = 1, 4 do
+					local pCard = _playerSlots[lane]:FindFirstChild("CardFrame")
+					if pCard and pCard:IsA("Frame") then
+						pCard.Position = UDim2.new(0.5, 0, 0.5, math.sin(_elapsed * 2.4 + lane) * 2)
+					end
+					local eCard = _enemySlots[lane]:FindFirstChild("CardFrame")
+					if eCard and eCard:IsA("Frame") then
+						eCard.Position = UDim2.new(0.5, 0, 0.5, math.sin(_elapsed * 2.4 + lane + 1.5) * 2)
+					end
 				end
 			end
 		end)

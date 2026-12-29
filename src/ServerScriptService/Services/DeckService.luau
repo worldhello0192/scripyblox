@@ -14,6 +14,8 @@ export type PlayerDeckState = {
 	cards: { CardInstance },
 	hand: { CardInstance },
 	drawPile: { CardInstance },
+	gold: number,
+	trophyCards: { CardInstance },
 	starterConfirmed: boolean,
 }
 
@@ -156,10 +158,71 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 		cards = fullDeck,
 		hand = hand,
 		drawPile = drawPile,
+		gold = 10, -- small starting pouch + 5-15 per combat win
+		trophyCards = {},
 		starterConfirmed = true,
 	}
 	_playerDecks[player.UserId] = state
 	return true, state
+end
+
+function DeckService.RebuildHandAndDrawPile(state: PlayerDeckState)
+	table.clear(state.hand)
+	table.clear(state.drawPile)
+	for i, card in state.cards do
+		if i <= 4 then
+			table.insert(state.hand, card)
+		else
+			table.insert(state.drawPile, card)
+		end
+	end
+end
+
+function DeckService.AddGold(player: Player, amount: number): number
+	local state = _playerDecks[player.UserId]
+	if not state then
+		return 0
+	end
+	state.gold = math.max(0, state.gold + math.floor(amount))
+	return state.gold
+end
+
+function DeckService.AddCardFromDef(player: Player, def: CardDefinition): CardInstance?
+	local state = _playerDecks[player.UserId]
+	if not state then
+		return nil
+	end
+	local inst = createCardInstanceFromDef(def)
+	table.insert(state.cards, inst)
+	DeckService.RebuildHandAndDrawPile(state)
+	return inst
+end
+
+function DeckService.FindCard(player: Player, uid: string): (CardInstance?, number?)
+	local state = _playerDecks[player.UserId]
+	if not state then
+		return nil, nil
+	end
+	for i, c in state.cards do
+		if c.uid == uid then
+			return c, i
+		end
+	end
+	return nil, nil
+end
+
+function DeckService.RemoveCard(player: Player, uid: string): CardInstance?
+	local state = _playerDecks[player.UserId]
+	if not state or #state.cards <= 1 then
+		return nil
+	end
+	local card, idx = DeckService.FindCard(player, uid)
+	if card and idx then
+		table.remove(state.cards, idx)
+		DeckService.RebuildHandAndDrawPile(state)
+		return card
+	end
+	return nil
 end
 
 function DeckService.GetDeckState(player: Player): PlayerDeckState?

@@ -1,0 +1,434 @@
+--!strict
+
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CardCatalog = require(ReplicatedStorage.Shared.Configs.CardCatalog)
+local DifficultyConfig = require(ReplicatedStorage.Shared.Configs.DifficultyConfig)
+local EventConfig = require(ReplicatedStorage.Shared.Configs.EventConfig)
+local SigilConfig = require(ReplicatedStorage.Shared.Configs.SigilConfig)
+local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+
+local DeckService = require(script.Parent.DeckService)
+local DifficultyService = require(script.Parent.DifficultyService)
+local MapService = require(script.Parent.MapService)
+
+type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
+type CardDefinition = GameTypes.CardDefinition
+type CardInstance = GameTypes.CardInstance
+type EventKind = GameTypes.EventKind
+type ShopOffer = GameTypes.ShopOffer
+
+export type ActiveEventState = {
+	kind: EventKind,
+	title: string,
+	description: string,
+	campfireAttempt: number,
+	campfireCardUid: string?,
+	shopOffers: { ShopOffer },
+	completed: boolean,
+	resultMessage: string?,
+}
+
+local EventService = {}
+
+local _activeEvents: { [number]: ActiveEventState } = {}
+local _lastNegativeCount: { [number]: number } = {}
+
+local EVENT_META: { [EventKind]: { title: string, description: string } } = {
+	Campfire = {
+		title = "Fogueira dos Sobreviventes",
+		description = "Aqueça uma criatura nas chamas para fortalecê-la. Cada tentativa aumenta o risco de perdê-la para sempre.",
+	},
+	Shop = {
+		title = "Vendedora de Espólios",
+		description = "Criaturas e relíquias recolhidas de viajantes caídos. Escolha com sabedoria.",
+	},
+	SacrificeSigil = {
+		title = "Altar do Sacrifício",
+		description = "Sacrifique uma criatura com sigilos para transferir seus poderes a outra carta do baralho.",
+	},
+	Merge = {
+		title = "Fusão de Sangue",
+		description = "Una duas criaturas da mesma espécie em uma única entidade mais poderosa.",
+	},
+	Trophy = {
+		title = "O Colecionador de Troféus",
+		description = "A criatura diante de você exige uma carta do seu baralho como troféu. Ela poderá usá-la contra você depois.",
+	},
+	Shred = {
+		title = "Mandíbula Trituradora",
+		description = "Uma criatura aleatória será destruída, deixando apenas uma oferenda menor em seu lugar.",
+	},
+	StatLoss = {
+		title = "Peso da Maldição",
+		description = "Escolha uma criatura para perder permanentemente 1 de Ataque ou 1 de Vida.",
+	},
+	NegativeSigil = {
+		title = "Marca Sombria",
+		description = "Uma criatura do seu baralho receberá um sigilo negativo permanente nesta run.",
+	},
+}
+
+local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEventSnapshot
+	local deck = DeckService.GetDeckState(player)
+	local nextAttempt = state.campfireAttempt + 1
+	local risk = EventConfig.CampfireRiskByAttempt[math.min(6, nextAttempt)] or 90
+	return {
+		kind = state.kind,
+		title = state.title,
+		description = state.description,
+		gold = if deck then deck.gold else 0,
+		deck = if deck then deck.cards else {},
+		campfireAttempt = state.campfireAttempt,
+		campfireRiskPercent = risk,
+		shopOffers = state.shopOffers,
+		completed = state.completed,
+		resultMessage = state.resultMessage,
+	}
+end
+
+local function generateShopOffers(mapIndex: number, resourceMult: number): { ShopOffer }
+	local pool: { CardDefinition } = {}
+	for _, def in CardCatalog.Definitions do
+		if def.id ~= "Squirrel" then
+			table.insert(pool, def)
+		end
+	end
+	for i = #pool, 2, -1 do
+		local j = math.random(1, i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+
+	local offers: { ShopOffer } = {}
+	local count = math.min(8, #pool)
+	local rarityBase = { Common = 6, Uncommon = 10, Rare = 15, Mythic = 22 }
+	local discountFactor = if resourceMult > 1 then 0.85 elseif resourceMult < 1 then 1.2 else 1.0
+
+	for i = 1, count do
+		local def = pool[i]
+		local base = rarityBase[def.rarity] or 8
+		local scaled = math.max(3, math.round((base + (mapIndex - 1) * 3) * discountFactor))
+		table.insert(offers, {
+			offerId = HttpService:GenerateGUID(false),
+			card = def,
+			price = scaled,
+			purchased = false,
+		})
+	end
+	return offers
+end
+
+local function pickGeneralEventKind(player: Player): EventKind
+	local deck = DeckService.GetDeckState(player)
+	local diffSession = DifficultyService.GetSession(player)
+	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
+	local negWeight = if diffDef then diffDef.modifiers.negativeEventWeight else 1.0
+
+	local consecutiveNeg = _lastNegativeCount[player.UserId] or 0
+	local canOfferMerge = false
+	if deck then
+		local speciesCount: { [string]: number } = {}
+		for _, c in deck.cards do
+			speciesCount[c.species] = (speciesCount[c.species] or 0) + 1
+			if speciesCount[c.species] >= 2 then
+				canOfferMerge = true
+				break
+			end
+		end
+	end
+
+	local candidates: { { kind: EventKind, weight: number } } = {
+		{ kind = "SacrificeSigil", weight = 25 },
+	}
+	if canOfferMerge then
+		table.insert(candidates, { kind = "Merge", weight = 25 })
+	end
+
+	-- Prevent back-to-back extreme negative events
+	if consecutiveNeg < 2 then
+		local w = math.round(14 * negWeight)
+		table.insert(candidates, { kind = "Trophy", weight = w })
+		table.insert(candidates, { kind = "Shred", weight = w })
+		table.insert(candidates, { kind = "StatLoss", weight = w })
+		table.insert(candidates, { kind = "NegativeSigil", weight = w })
+	end
+
+	local total = 0
+	for _, entry in candidates do
+		total += entry.weight
+	end
+	local roll = math.random() * total
+	local acc = 0
+	for _, entry in candidates do
+		acc += entry.weight
+		if roll <= acc then
+			return entry.kind
+		end
+	end
+	return "SacrificeSigil"
+end
+
+function EventService.StartEvent(player: Player, nodeKind: string): (boolean, ActiveEventSnapshot | string)
+	local kind: EventKind
+	if nodeKind == "Campfire" then
+		kind = "Campfire"
+	elseif nodeKind == "Shop" then
+		kind = "Shop"
+	else
+		kind = pickGeneralEventKind(player)
+	end
+
+	if EventConfig.Categories[kind] == "Negative" then
+		_lastNegativeCount[player.UserId] = (_lastNegativeCount[player.UserId] or 0) + 1
+	else
+		_lastNegativeCount[player.UserId] = 0
+	end
+
+	local mapState = MapService.GetState(player)
+	local mapIndex = if mapState then mapState.currentMapIndex else 1
+	local diffSession = DifficultyService.GetSession(player)
+	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
+	local resMult = if diffDef then diffDef.modifiers.resourceMultiplier else 1.0
+
+	local meta = EVENT_META[kind]
+	local state: ActiveEventState = {
+		kind = kind,
+		title = meta.title,
+		description = meta.description,
+		campfireAttempt = 0,
+		campfireCardUid = nil,
+		shopOffers = if kind == "Shop" then generateShopOffers(mapIndex, resMult) else {},
+		completed = false,
+		resultMessage = nil,
+	}
+
+	_activeEvents[player.UserId] = state
+	return true, buildSnapshot(player, state)
+end
+
+function EventService.PerformAction(player: Player, payload: any): (boolean, ActiveEventSnapshot | string)
+	local state = _activeEvents[player.UserId]
+	local deck = DeckService.GetDeckState(player)
+	if not state or not deck then
+		return false, "Nenhum evento ativo."
+	end
+	if type(payload) ~= "table" then
+		return false, "Ação inválida."
+	end
+
+	local action = payload.action
+	if action == "Finish" then
+		state.completed = true
+		return true, buildSnapshot(player, state)
+	end
+
+	if state.completed then
+		return false, "Este evento já foi concluído."
+	end
+
+	if state.kind == "Campfire" then
+		if action == "Warm" then
+			local uid = state.campfireCardUid or payload.cardUid
+			if type(uid) ~= "string" then
+				return false, "Selecione uma carta."
+			end
+			local card = DeckService.FindCard(player, uid)
+			if not card then
+				return false, "Carta não encontrada."
+			end
+			state.campfireCardUid = uid
+			state.campfireAttempt += 1
+			local risk = EventConfig.CampfireRiskByAttempt[math.min(6, state.campfireAttempt)] or 90
+			local roll = math.random(1, 100)
+			if roll <= risk then
+				DeckService.RemoveCard(player, uid)
+				state.completed = true
+				state.resultMessage = `As chamas consumiram {card.name}! (Risco era {risk}%)`
+			else
+				if payload.stat == "Attack" then
+					card.attack += 1
+					state.resultMessage = `{card.name} ganhou +1 de Ataque! Você pode parar ou arriscar novamente.`
+				else
+					card.maxHealth += 2
+					card.currentHealth += 2
+					state.resultMessage = `{card.name} ganhou +2 de Vida! Você pode parar ou arriscar novamente.`
+				end
+				if state.campfireAttempt >= 6 then
+					state.completed = true
+				end
+			end
+			return true, buildSnapshot(player, state)
+		elseif action == "Stop" then
+			state.completed = true
+			state.resultMessage = state.resultMessage or "Você recolheu sua criatura da fogueira."
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "Shop" then
+		if action == "Buy" then
+			local offerId = payload.offerId
+			for _, offer in state.shopOffers do
+				if offer.offerId == offerId and not offer.purchased then
+					if deck.gold < offer.price then
+						return false, `Ouro insuficiente ({deck.gold}/{offer.price}).`
+					end
+					deck.gold -= offer.price
+					offer.purchased = true
+					DeckService.AddCardFromDef(player, offer.card)
+					state.resultMessage = `{offer.card.name} adicionado ao baralho!`
+					return true, buildSnapshot(player, state)
+				end
+			end
+			return false, "Oferta indisponível."
+		elseif action == "Leave" then
+			state.completed = true
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "SacrificeSigil" then
+		if action == "Transfer" then
+			local donorUid = payload.donorUid
+			local targetUid = payload.targetUid
+			if type(donorUid) ~= "string" or type(targetUid) ~= "string" or donorUid == targetUid then
+				return false, "Escolha duas cartas diferentes."
+			end
+			local donor = DeckService.FindCard(player, donorUid)
+			local target = DeckService.FindCard(player, targetUid)
+			if not donor or not target then
+				return false, "Cartas inválidas."
+			end
+			if #donor.sigils == 0 then
+				return false, "A carta sacrificada precisa possuir pelo menos um sigilo."
+			end
+
+			local transferred = 0
+			for _, sig in donor.sigils do
+				local compat = true
+				for _, existing in target.sigils do
+					if not SigilConfig.AreCompatible(sig, existing) then
+						compat = false
+						break
+					end
+				end
+				if compat then
+					table.insert(target.sigils, sig)
+					transferred += 1
+				end
+			end
+			DeckService.RemoveCard(player, donorUid)
+			state.completed = true
+			state.resultMessage = `{donor.name} sacrificado. {transferred} sigilo(s) transferido(s) para {target.name}!`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "Merge" then
+		if action == "MergeCards" then
+			local uidA = payload.uidA
+			local uidB = payload.uidB
+			if type(uidA) ~= "string" or type(uidB) ~= "string" or uidA == uidB then
+				return false, "Escolha duas cartas diferentes."
+			end
+			local cardA = DeckService.FindCard(player, uidA)
+			local cardB = DeckService.FindCard(player, uidB)
+			if not cardA or not cardB or cardA.species ~= cardB.species then
+				return false, "As duas cartas precisam ser da mesma espécie."
+			end
+
+			cardA.attack = math.min(EventConfig.MaxMergedAttack, cardA.attack + cardB.attack)
+			cardA.maxHealth = math.min(EventConfig.MaxMergedHealth, cardA.maxHealth + cardB.maxHealth)
+			cardA.currentHealth = cardA.maxHealth
+
+			for _, sig in cardB.sigils do
+				local compat = true
+				for _, existing in cardA.sigils do
+					if not SigilConfig.AreCompatible(sig, existing) then
+						compat = false
+						break
+					end
+				end
+				if compat then
+					table.insert(cardA.sigils, sig)
+				end
+			end
+
+			DeckService.RemoveCard(player, uidB)
+			state.completed = true
+			state.resultMessage = `Fusão concluída! {cardA.name} agora tem {cardA.attack} ATQ / {cardA.maxHealth} VIDA.`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "Trophy" then
+		if action == "GiveTrophy" then
+			local uid = payload.cardUid
+			if type(uid) ~= "string" then
+				return false, "Selecione uma carta."
+			end
+			local removed = DeckService.RemoveCard(player, uid)
+			if not removed then
+				return false, "Você precisa manter pelo menos 1 carta no baralho."
+			end
+			table.insert(deck.trophyCards, removed)
+			state.completed = true
+			state.resultMessage = `A entidade levou {removed.name} como troféu.`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "Shred" then
+		if action == "AcceptShred" then
+			local pool: { CardInstance } = {}
+			for _, c in deck.cards do
+				if c.definitionId ~= "Squirrel" and c.definitionId ~= "Rabbit" then
+					table.insert(pool, c)
+				end
+			end
+			local victim = if #pool > 0 then pool[math.random(1, #pool)] else deck.cards[1]
+			local victimName = victim.name
+			if #deck.cards > 1 then
+				DeckService.RemoveCard(player, victim.uid)
+			end
+			local rewardId = if math.random() < 0.5 then "Squirrel" else "Rabbit"
+			local rewardDef = CardCatalog.Get(rewardId)
+			if rewardDef then
+				DeckService.AddCardFromDef(player, rewardDef)
+			end
+			state.completed = true
+			state.resultMessage = `{victimName} foi triturado. Você recebeu 1 {if rewardId == "Squirrel" then "Esquilo" else "Coelho"}.`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "StatLoss" then
+		if action == "ApplyLoss" then
+			local uid = payload.cardUid
+			local stat = payload.stat
+			if type(uid) ~= "string" then
+				return false, "Selecione uma carta."
+			end
+			local card = DeckService.FindCard(player, uid)
+			if not card then
+				return false, "Carta não encontrada."
+			end
+			if stat == "Attack" then
+				card.attack = math.max(0, card.attack - 1)
+			else
+				card.maxHealth = math.max(1, card.maxHealth - 1)
+				card.currentHealth = math.min(card.currentHealth, card.maxHealth)
+			end
+			state.completed = true
+			state.resultMessage = `{card.name} sofreu perda permanente ({card.attack} ATQ / {card.maxHealth} VIDA).`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "NegativeSigil" then
+		if action == "AcceptCurse" then
+			local card = deck.cards[math.random(1, #deck.cards)]
+			local sigil = if math.random() < 0.5 then "Frágil" else "Maldita"
+			table.insert(card.sigils, sigil)
+			state.completed = true
+			state.resultMessage = `{card.name} recebeu o sigilo negativo: {sigil}.`
+			return true, buildSnapshot(player, state)
+		end
+	end
+
+	return false, "Ação não suportada neste evento."
+end
+
+function EventService.ClearPlayer(player: Player)
+	_activeEvents[player.UserId] = nil
+	_lastNegativeCount[player.UserId] = nil
+end
+
+return EventService

@@ -12,6 +12,7 @@ local CameraController = require(script.Parent.CameraController)
 local CombatController = require(script.Parent.CombatController)
 local DeckBuilderController = require(script.Parent.DeckBuilderController)
 local DifficultyController = require(script.Parent.DifficultyController)
+local EventController = require(script.Parent.EventController)
 local HandDeckController = require(script.Parent.HandDeckController)
 local MapController = require(script.Parent.MapController)
 local MenuController = require(script.Parent.MenuController)
@@ -46,6 +47,7 @@ function MainController.Start()
 	local initRunMapsFn = RemoteRegistry.GetFunction("InitRunMaps")
 	local selectMapNodeFn = RemoteRegistry.GetFunction("SelectMapNode")
 	local completeMapNodeFn = RemoteRegistry.GetFunction("CompleteMapNode")
+	local startEventFn = RemoteRegistry.GetFunction("StartEvent")
 
 	local profile = getProfileFn:InvokeServer()
 	local settings: PlayerSettings = if profile and profile.settings
@@ -109,6 +111,12 @@ function MainController.Start()
 		end
 	end
 
+	EventController.Init({
+		onDone = function()
+			finishActiveNode()
+		end,
+	})
+
 	MapController.Init({
 		onSelectNode = function(node)
 			local res = selectMapNodeFn:InvokeServer(node.id)
@@ -124,8 +132,12 @@ function MainController.Start()
 					MapController.Show(res.data.state)
 				end
 			else
-				-- Stage 5 will expand Campfire, Shop & Special Events
-				finishActiveNode()
+				local eRes = startEventFn:InvokeServer(node.kind)
+				if eRes and eRes.ok and eRes.event then
+					EventController.Show(eRes.event)
+				else
+					finishActiveNode()
+				end
 			end
 		end,
 	})

@@ -66,7 +66,7 @@ StarterPlayer/StarterPlayerScripts/
   - Tabuleiro 4x2, balança central (±5), Sangue e Ossos, sacrifícios, 10 sigilos iniciais e IA tática.
 - [x] **Etapa 4 — Mapas & Geração Procedural** *(concluída e testada em Playtest)*
   - Mapa físico na mesa, geração ramificada (8–11 nós) garantida até o chefe, navegação e transições físicas de mapa.
-- [ ] **Etapa 5 — Eventos**
+- [x] **Etapa 5 — Eventos** *(concluída e testada em Playtest)*
   - Fogueira (risco crescente 15%→90%), Vendedora de espólios, Sacrifício, Fusão, Troféu, Triturador, Perda de atributos, Sigilo negativo.
 - [ ] **Etapa 6 — Os 7 Mapas, 7 Chefes & Diálogos**
   - Preguiça, Gula, Inveja, Avareza, Luxúria, Orgulho e Ira (silhuetas sombrias + olhos flutuantes + 2 fases + diálogos cromáticos).

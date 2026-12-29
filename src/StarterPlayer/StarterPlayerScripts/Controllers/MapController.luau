@@ -22,8 +22,10 @@ local _parchment: Frame? = nil
 local _titleLabel: TextLabel? = nil
 local _subtitleLabel: TextLabel? = nil
 local _canvas: Frame? = nil
+local _playerToken: ImageLabel? = nil
 local _transitionBanner: Frame? = nil
 local _transitionText: TextLabel? = nil
+local _lastNodeId: string? = nil
 local _onSelectNode: (node: MapNode) -> ()
 
 local NODE_ICONS: { [string]: string } = {
@@ -37,27 +39,86 @@ local NODE_ICONS: { [string]: string } = {
 }
 
 local function getNodeScreenPos(node: MapNode, totalRows: number): UDim2
-	local x = 0.14 + ((node.row - 1) / math.max(1, totalRows - 1)) * 0.72
+	local x = 0.12 + ((node.row - 1) / math.max(1, totalRows - 1)) * 0.76
 	local y = 0.22 + ((node.col - 1) / 2) * 0.56
 	return UDim2.fromScale(x, y)
 end
 
-local function drawLine(parent: Frame, p1: Vector2, p2: Vector2, color: Color3)
+local function drawTrail(parent: Frame, p1UDim: UDim2, p2UDim: UDim2, absSize: Vector2, active: boolean)
+	local p1 = Vector2.new(p1UDim.X.Scale * absSize.X, p1UDim.Y.Scale * absSize.Y)
+	local p2 = Vector2.new(p2UDim.X.Scale * absSize.X, p2UDim.Y.Scale * absSize.Y)
 	local diff = p2 - p1
 	local dist = diff.Magnitude
-	if dist < 1 then
+	if dist < 2 then
 		return
 	end
+
+	-- Base ink path line
 	local line = Instance.new("Frame")
-	line.Size = UDim2.new(0, dist, 0, 2)
+	line.Size = UDim2.new(0, dist, 0, if active then 4 else 2)
 	line.Position = UDim2.fromOffset((p1.X + p2.X) * 0.5, (p1.Y + p2.Y) * 0.5)
 	line.AnchorPoint = Vector2.new(0.5, 0.5)
 	line.Rotation = math.deg(math.atan2(diff.Y, diff.X))
-	line.BackgroundColor3 = color
-	line.BackgroundTransparency = 0.35
+	line.BackgroundColor3 = if active then ThemeConfig.Colors.BloodCrimson else ThemeConfig.Colors.InkBlack
+	line.BackgroundTransparency = if active then 0.2 else 0.45
 	line.BorderSizePixel = 0
 	line.ZIndex = 1
 	line.Parent = parent
+
+	-- Stepping trail dots along the path
+	local steps = math.max(3, math.floor(dist / 22))
+	for s = 1, steps - 1 do
+		local t = s / steps
+		local pt = p1:Lerp(p2, t)
+		local dot = Instance.new("Frame")
+		dot.Size = UDim2.fromOffset(if active then 7 else 5, if active then 7 else 5)
+		dot.Position = UDim2.fromOffset(pt.X, pt.Y)
+		dot.AnchorPoint = Vector2.new(0.5, 0.5)
+		dot.BackgroundColor3 = if active then ThemeConfig.Colors.CandleAmber else ThemeConfig.Colors.InkBlack
+		dot.BackgroundTransparency = if active then 0.15 else 0.55
+		dot.BorderSizePixel = 0
+		dot.ZIndex = 2
+		dot.Parent = parent
+		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+	end
+end
+
+local function ensurePlayerToken(parent: Frame): ImageLabel
+	if _playerToken and _playerToken.Parent == parent then
+		return _playerToken
+	end
+
+	local token = Instance.new("ImageLabel")
+	token.Name = "PlayerAvatarToken"
+	token.Size = UDim2.fromOffset(44, 44)
+	token.AnchorPoint = Vector2.new(0.5, 0.5)
+	token.BackgroundColor3 = ThemeConfig.Colors.Obsidian
+	token.BorderSizePixel = 0
+	token.ZIndex = 8
+	token.ImageTransparency = 0
+	token.Parent = parent
+	Instance.new("UICorner", token).CornerRadius = UDim.new(1, 0)
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = ThemeConfig.Colors.CandleAmber
+	stroke.Thickness = 2.5
+	stroke.Parent = token
+
+	task.spawn(function()
+		local ok, thumb = pcall(function()
+			return Players:GetUserThumbnailAsync(
+				Players.LocalPlayer.UserId,
+				Enum.ThumbnailType.HeadShot,
+				Enum.ThumbnailSize.Size100x100
+			)
+		end)
+		if ok and type(thumb) == "string" and token.Parent then
+			token.Image = thumb
+		end
+	end)
+
+	_playerToken = token
+	return token
 end
 
 local function renderMap(state: RunMapState)
@@ -70,7 +131,11 @@ local function renderMap(state: RunMapState)
 	_titleLabel.TextColor3 = map.accentColor
 	_subtitleLabel.Text = map.subtitle
 
-	_canvas:ClearAllChildren()
+	for _, ch in _canvas:GetChildren() do
+		if ch.Name ~= "PlayerAvatarToken" then
+			ch:Destroy()
+		end
+	end
 
 	local currentNode = map.nodes[map.currentNodeId]
 	local reachableSet: { [string]: boolean } = {}
@@ -81,29 +146,23 @@ local function renderMap(state: RunMapState)
 	end
 
 	local absSize = _canvas.AbsoluteSize
-	if absSize.X < 10 then
-		absSize = Vector2.new(760, 320)
+	if absSize.X < 100 or absSize.Y < 80 then
+		absSize = Vector2.new(860, 360)
 	end
 
-	-- Draw connections
 	for _, id in map.nodeOrder do
 		local node = map.nodes[id]
 		local p1UDim = getNodeScreenPos(node, map.totalRows)
-		local p1 = Vector2.new(p1UDim.X.Scale * absSize.X, p1UDim.Y.Scale * absSize.Y)
 		for _, nextId in node.nextIds do
 			local nextNode = map.nodes[nextId]
 			if nextNode then
 				local p2UDim = getNodeScreenPos(nextNode, map.totalRows)
-				local p2 = Vector2.new(p2UDim.X.Scale * absSize.X, p2UDim.Y.Scale * absSize.Y)
-				local lineColor = if reachableSet[nextId] and node.id == map.currentNodeId
-					then map.accentColor
-					else ThemeConfig.Colors.InkBlack
-				drawLine(_canvas, p1, p2, lineColor)
+				local isActivePath = (node.id == map.currentNodeId and reachableSet[nextId] == true)
+				drawTrail(_canvas, p1UDim, p2UDim, absSize, isActivePath)
 			end
 		end
 	end
 
-	-- Draw nodes
 	for _, id in map.nodeOrder do
 		local node = map.nodes[id]
 		local isCurrent = (id == map.currentNodeId)
@@ -127,7 +186,7 @@ local function renderMap(state: RunMapState)
 		btn.TextColor3 = if isCurrent then ThemeConfig.Colors.AbyssBlack else ThemeConfig.Colors.BoneWhite
 		btn.TextScaled = true
 		btn.AutoButtonColor = false
-		btn.ZIndex = 3
+		btn.ZIndex = 4
 		btn.Parent = _canvas
 		Instance.new("UICorner", btn).CornerRadius = UDim.new(1, 0)
 
@@ -137,7 +196,7 @@ local function renderMap(state: RunMapState)
 		stroke.Parent = btn
 
 		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(0, 110, 0, 20)
+		lbl.Size = UDim2.new(0, 114, 0, 20)
 		lbl.Position = UDim2.new(0.5, 0, 1, 4)
 		lbl.AnchorPoint = Vector2.new(0.5, 0)
 		lbl.BackgroundTransparency = 1
@@ -145,7 +204,7 @@ local function renderMap(state: RunMapState)
 		lbl.Text = node.label
 		lbl.TextColor3 = ThemeConfig.Colors.InkBlack
 		lbl.TextScaled = true
-		lbl.ZIndex = 3
+		lbl.ZIndex = 4
 		lbl.Parent = btn
 
 		if isReachable then
@@ -154,9 +213,42 @@ local function renderMap(state: RunMapState)
 			end)
 			btn.Activated:Connect(function()
 				AudioController.PlaySFX("Confirm", 1.0, 0.4)
+				local token = ensurePlayerToken(_canvas :: Frame)
+				local destPos = getNodeScreenPos(node, map.totalRows)
+				token.ImageTransparency = 0.85
+				TweenService:Create(token, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+					ImageTransparency = 0,
+				}):Play()
+				-- Smooth ease-in-out curve: accelerates smoothly, peaks mid-trail, decelerates slowly at arrival
+				local moveTween = TweenService:Create(
+					token,
+					TweenInfo.new(0.75, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+					{ Position = destPos }
+				)
+				moveTween:Play()
+				moveTween.Completed:Wait()
+				_lastNodeId = node.id
 				_onSelectNode(node)
 			end)
 		end
+	end
+
+	-- Place player token at current node (with subtle fade-in)
+	if currentNode then
+		local token = ensurePlayerToken(_canvas)
+		local targetPos = getNodeScreenPos(currentNode, map.totalRows)
+		if _lastNodeId == nil or _lastNodeId == currentNode.id then
+			token.Position = targetPos
+			token.ImageTransparency = 1
+			TweenService:Create(token, TweenInfo.new(0.35, Enum.EasingStyle.Sine), { ImageTransparency = 0 }):Play()
+		else
+			TweenService:Create(
+				token,
+				TweenInfo.new(0.65, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+				{ Position = targetPos }
+			):Play()
+		end
+		_lastNodeId = currentNode.id
 	end
 end
 
@@ -245,11 +337,11 @@ function MapController.PlayMapTransition(nextState: RunMapState)
 		return
 	end
 
+	_lastNodeId = nil
 	_gui.Enabled = true
 	CameraController.SetMode("TableCombat")
 	AudioController.PlaySFX("CardSelect", 0.75, 0.5)
 
-	-- 1. Fold/close current parchment
 	TweenService:Create(
 		_parchment,
 		TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
@@ -264,16 +356,18 @@ function MapController.PlayMapTransition(nextState: RunMapState)
 	task.delay(0.4, function()
 		_transitionText.Text = `{nextState.currentMap.title}\n{nextState.currentMap.subtitle}`
 		_transitionBanner.Visible = true
-		renderMap(nextState)
 
 		task.delay(1.1, function()
 			_transitionBanner.Visible = false
-			-- 2. Open new map parchment
-			TweenService:Create(
+			local openTween = TweenService:Create(
 				_parchment,
 				TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 				{ Size = UDim2.new(0.84, 0, 0.76, 0) }
-			):Play()
+			)
+			openTween:Play()
+			openTween.Completed:Connect(function()
+				renderMap(nextState)
+			end)
 			if cc then
 				TweenService:Create(cc, TweenInfo.new(0.6), { TintColor = Color3.fromRGB(240, 232, 222) }):Play()
 			end
@@ -288,7 +382,9 @@ function MapController.Show(state: RunMapState)
 	CameraController.SetMode("TableCombat")
 	_parchment.Size = UDim2.new(0.84, 0, 0.76, 0)
 	_gui.Enabled = true
-	renderMap(state)
+	task.defer(function()
+		renderMap(state)
+	end)
 end
 
 function MapController.Hide()

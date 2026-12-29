@@ -31,6 +31,8 @@ export type CombatState = {
 	enemyQueue: { [number]: CardInstance? },
 	enemyHealthMult: number,
 	enemyAttackMult: number,
+	rewardGranted: boolean,
+	goldAwarded: number,
 	events: { CombatEvent },
 }
 
@@ -67,7 +69,18 @@ local function cloneCard(card: CardInstance): CardInstance
 	}
 end
 
-local function createEnemyCard(state: CombatState): CardInstance
+local function createEnemyCard(state: CombatState, player: Player?): CardInstance
+	-- Occasionally deploy a stolen trophy card back against the player!
+	if player then
+		local deck = DeckService.GetDeckState(player)
+		if deck and #deck.trophyCards > 0 and math.random() < 0.25 then
+			local trophy = deck.trophyCards[math.random(1, #deck.trophyCards)]
+			local copy = cloneCard(trophy)
+			copy.name = trophy.name .. " (Troféu)"
+			return copy
+		end
+	end
+
 	local pool = EnemyCatalog.Pool
 	local def = pool[math.random(1, #pool)]
 	local hp = math.max(1, math.round(def.maxHealth * state.enemyHealthMult))
@@ -452,14 +465,16 @@ function CombatService.StartCombat(player: Player): (boolean, CombatSnapshot | s
 		enemyQueue = {},
 		enemyHealthMult = hpMult,
 		enemyAttackMult = atkMult,
+		rewardGranted = false,
+		goldAwarded = 0,
 		events = {},
 	}
 
 	-- Spawn 1 initial enemy creature + 1 telegraphed card in enemyQueue
 	local startLane = math.random(1, LANE_COUNT)
-	state.enemyLanes[startLane] = createEnemyCard(state)
+	state.enemyLanes[startLane] = createEnemyCard(state, player)
 	local prepLane = (startLane % LANE_COUNT) + 1
-	state.enemyQueue[prepLane] = createEnemyCard(state)
+	state.enemyQueue[prepLane] = createEnemyCard(state, player)
 	pushEvent(state, {
 		kind = "Turn",
 		side = "Enemy",
@@ -641,6 +656,17 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 		if state.playerLanes[lane] ~= nil then
 			resolveSingleAttack(state, "Player", lane, 1)
 			if checkVictoryOrDefeat(state) then
+				if state.phase == "Victory" and not state.rewardGranted then
+					state.rewardGranted = true
+					state.goldAwarded = math.random(5, 15)
+					DeckService.AddGold(player, state.goldAwarded)
+					pushEvent(state, {
+						kind = "Turn",
+						side = "Player",
+						amount = state.goldAwarded,
+						text = `Você recebeu {state.goldAwarded} moedas de ouro!`,
+					})
+				end
 				return true, buildSnapshot(state)
 			end
 		end

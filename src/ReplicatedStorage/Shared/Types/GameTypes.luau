@@ -55,6 +55,37 @@ export type ClientScreenState =
 	| "DeckReady"
 	| "Map"
 	| "Combat"
+	| "Event"
+
+export type EventKind =
+	"Campfire"
+	| "Shop"
+	| "SacrificeSigil"
+	| "Merge"
+	| "Trophy"
+	| "Shred"
+	| "StatLoss"
+	| "NegativeSigil"
+
+export type ShopOffer = {
+	offerId: string,
+	card: CardDefinition,
+	price: number,
+	purchased: boolean,
+}
+
+export type ActiveEventSnapshot = {
+	kind: EventKind,
+	title: string,
+	description: string,
+	gold: number,
+	deck: { CardInstance },
+	campfireAttempt: number?,
+	campfireRiskPercent: number?,
+	shopOffers: { ShopOffer }?,
+	completed: boolean,
+	resultMessage: string?,
+}
 
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"
 

@@ -10,6 +10,7 @@ local DifficultyService = require(script.Parent.DifficultyService)
 local DeckService = require(script.Parent.DeckService)
 local CombatService = require(script.Parent.CombatService)
 local MapService = require(script.Parent.MapService)
+local EventService = require(script.Parent.EventService)
 
 -- Enforce landscape on mobile devices from join
 StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
@@ -32,6 +33,8 @@ local initRunMapsFn = RemoteRegistry.GetFunction("InitRunMaps")
 local getMapStateFn = RemoteRegistry.GetFunction("GetMapState")
 local selectMapNodeFn = RemoteRegistry.GetFunction("SelectMapNode")
 local completeMapNodeFn = RemoteRegistry.GetFunction("CompleteMapNode")
+local startEventFn = RemoteRegistry.GetFunction("StartEvent")
+local performEventActionFn = RemoteRegistry.GetFunction("PerformEventAction")
 
 -- Simple per-player rate limiting for remote calls
 local _lastCallTime: { [number]: { [string]: number } } = {}
@@ -198,6 +201,28 @@ completeMapNodeFn.OnServerInvoke = function(player: Player)
 	return { ok = false, reason = res }
 end
 
+startEventFn.OnServerInvoke = function(player: Player, nodeKind: any)
+	if not allowRate(player, "StartEvent", 0.2) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, res = EventService.StartEvent(player, tostring(nodeKind))
+	if ok then
+		return { ok = true, event = res }
+	end
+	return { ok = false, reason = res }
+end
+
+performEventActionFn.OnServerInvoke = function(player: Player, payload: any)
+	if not allowRate(player, "PerformEventAction", 0.15) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, res = EventService.PerformAction(player, payload)
+	if ok then
+		return { ok = true, event = res }
+	end
+	return { ok = false, reason = res }
+end
+
 Players.PlayerAdded:Connect(function(player: Player)
 	SaveService.LoadPlayer(player)
 end)
@@ -208,6 +233,7 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	DeckService.ClearPlayer(player)
 	CombatService.ClearPlayer(player)
 	MapService.ClearPlayer(player)
+	EventService.ClearPlayer(player)
 	_lastCallTime[player.UserId] = nil
 end)
 

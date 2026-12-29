@@ -23,6 +23,8 @@ local REMOTE_SPECS = {
 	GetMapState = "RemoteFunction",
 	SelectMapNode = "RemoteFunction",
 	CompleteMapNode = "RemoteFunction",
+	StartEvent = "RemoteFunction",
+	PerformEventAction = "RemoteFunction",
 }
 
 local function getOrCreateFolder(): Folder
