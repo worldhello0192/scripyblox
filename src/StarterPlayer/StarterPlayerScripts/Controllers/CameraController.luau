@@ -50,11 +50,11 @@ local function resolveAnchorCFrame(): CFrame
 	local room = Workspace:FindFirstChild("DarkOmensRoom")
 	if room then
 		local anchor = room:FindFirstChild("CameraAnchor")
-		if anchor and anchor:IsA("BasePart") then
+		if anchor and anchor:IsA("BasePart") and (anchor.Position - Vector3.new(0, 4, 0)).Magnitude < 12 then
 			return anchor.CFrame
 		end
 	end
-	return _seatedCFrame
+	return CFrame.lookAt(Vector3.new(0, 6.2, 5.6), Vector3.new(0, 3.8, -1.2))
 end
 
 local function hideLocalCharacter(character: Model)
@@ -132,6 +132,12 @@ function CameraController.Start()
 	_seatedCFrame = resolveAnchorCFrame()
 	_baseCFrame = _seatedCFrame
 	_targetBaseCFrame = _seatedCFrame
+
+	local initialCam = Workspace.CurrentCamera
+	if initialCam then
+		initialCam.CameraType = Enum.CameraType.Scriptable
+		initialCam.CFrame = _seatedCFrame
+	end
 
 	local localPlayer = Players.LocalPlayer
 	if localPlayer.Character then
