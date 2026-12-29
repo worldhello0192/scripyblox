@@ -9,6 +9,7 @@ export type DifficultyModifiers = {
 	negativeEventWeight: number,
 	bossExtraPatterns: boolean,
 	forgivingBosses: boolean,
+	startingCandles: number,
 }
 
 export type DifficultyDefinition = {
@@ -100,6 +101,9 @@ export type CombatEvent = {
 	kind: "Play" | "Sacrifice" | "Attack" | "Damage" | "Death" | "Scale" | "Sigil" | "Turn",
 	side: "Player" | "Enemy",
 	lane: number?,
+	targetKind: ("Card" | "Direct")?,
+	targetLane: number?,
+	remainingHealth: number?,
 	amount: number?,
 	sigil: string?,
 	text: string?,
@@ -111,6 +115,8 @@ export type CombatSnapshot = {
 	balance: number, -- +5 Player wins, -5 Enemy wins
 	blood: number,
 	bones: number,
+	candles: number?,
+	maxCandles: number?,
 	hasDrawnThisTurn: boolean,
 	drawPileCount: number,
 	hand: { CardInstance },
@@ -160,6 +166,8 @@ export type RunMapState = {
 	currentMapIndex: number,
 	currentMap: MapGraph,
 	runCompleted: boolean,
+	candles: number,
+	maxCandles: number,
 }
 
 export type ResourceType = "Free" | "Blood" | "Bones"

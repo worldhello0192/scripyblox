@@ -33,6 +33,7 @@ local initRunMapsFn = RemoteRegistry.GetFunction("InitRunMaps")
 local getMapStateFn = RemoteRegistry.GetFunction("GetMapState")
 local selectMapNodeFn = RemoteRegistry.GetFunction("SelectMapNode")
 local completeMapNodeFn = RemoteRegistry.GetFunction("CompleteMapNode")
+local reportCombatDefeatFn = RemoteRegistry.GetFunction("ReportCombatDefeat")
 local startEventFn = RemoteRegistry.GetFunction("StartEvent")
 local performEventActionFn = RemoteRegistry.GetFunction("PerformEventAction")
 
@@ -117,14 +118,20 @@ startCombatFn.OnServerInvoke = function(player: Player)
 	local mapState = MapService.GetState(player)
 	local isBoss = false
 	local sinId: string? = nil
+	local mapIdx = 1
+	local candles = 2
+	local maxCandles = 2
 	if mapState then
 		local node = mapState.currentMap.nodes[mapState.currentMap.currentNodeId]
 		if node and node.kind == "Boss" then
 			isBoss = true
 		end
 		sinId = mapState.currentMap.sinId
+		mapIdx = mapState.currentMapIndex
+		candles = mapState.candles
+		maxCandles = mapState.maxCandles
 	end
-	local ok, res = CombatService.StartCombat(player, isBoss, sinId)
+	local ok, res = CombatService.StartCombat(player, isBoss, sinId, mapIdx, candles, maxCandles)
 	if ok then
 		return { ok = true, snapshot = res }
 	end
@@ -205,6 +212,17 @@ completeMapNodeFn.OnServerInvoke = function(player: Player)
 		return { ok = false, reason = "Rate limited" }
 	end
 	local ok, res = MapService.CompleteCurrentNode(player)
+	if ok then
+		return { ok = true, data = res }
+	end
+	return { ok = false, reason = res }
+end
+
+reportCombatDefeatFn.OnServerInvoke = function(player: Player)
+	if not allowRate(player, "ReportCombatDefeat", 0.2) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, res = MapService.HandleCombatDefeat(player)
 	if ok then
 		return { ok = true, data = res }
 	end

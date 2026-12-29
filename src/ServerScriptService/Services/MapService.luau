@@ -2,8 +2,11 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local DifficultyConfig = require(ReplicatedStorage.Shared.Configs.DifficultyConfig)
 local MapConfig = require(ReplicatedStorage.Shared.Configs.MapConfig)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
+
+local DifficultyService = require(script.Parent.DifficultyService)
 
 type MapGraph = GameTypes.MapGraph
 type MapNode = GameTypes.MapNode
@@ -13,6 +16,7 @@ type RunMapState = GameTypes.RunMapState
 local MapService = {}
 
 local _runs: { [number]: RunMapState } = {}
+local _prevNodeIds: { [number]: string } = {}
 
 local KIND_LABELS: { [MapNodeKind]: string } = {
 	Start = "Início",
@@ -143,13 +147,20 @@ end
 
 function MapService.InitRun(player: Player): RunMapState
 	local order = buildMapOrder()
+	local diffSession = DifficultyService.GetSession(player)
+	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
+	local startCandles = if diffDef then diffDef.modifiers.startingCandles else 2
+
 	local state: RunMapState = {
 		mapOrder = order,
 		currentMapIndex = 1,
 		currentMap = generateMapGraph(1, order[1]),
 		runCompleted = false,
+		candles = startCandles,
+		maxCandles = startCandles,
 	}
 	_runs[player.UserId] = state
+	_prevNodeIds[player.UserId] = state.currentMap.currentNodeId
 	return state
 end
 
@@ -188,6 +199,7 @@ function MapService.SelectNode(player: Player, nodeId: any): (boolean, { node: M
 		return false, "Nó destino não encontrado."
 	end
 
+	_prevNodeIds[player.UserId] = map.currentNodeId
 	map.currentNodeId = nodeId
 	target.visited = true
 
@@ -209,17 +221,53 @@ function MapService.CompleteCurrentNode(player: Player): (boolean, { advancedMap
 			state.currentMapIndex += 1
 			local nextSin = state.mapOrder[state.currentMapIndex]
 			state.currentMap = generateMapGraph(state.currentMapIndex, nextSin)
+			_prevNodeIds[player.UserId] = state.currentMap.currentNodeId
 			advancedMap = true
 		else
 			state.runCompleted = true
 		end
+	else
+		_prevNodeIds[player.UserId] = map.currentNodeId
 	end
 
 	return true, { advancedMap = advancedMap, state = state }
 end
 
+function MapService.HandleCombatDefeat(player: Player): (boolean, { gameOver: boolean, candles: number, maxCandles: number, state: RunMapState } | string)
+	local state = _runs[player.UserId]
+	if not state then
+		return false, "Nenhuma run ativa."
+	end
+
+	state.candles = math.max(0, state.candles - 1)
+	if state.candles <= 0 then
+		_runs[player.UserId] = nil
+		_prevNodeIds[player.UserId] = nil
+		return true, {
+			gameOver = true,
+			candles = 0,
+			maxCandles = state.maxCandles,
+			state = state,
+		}
+	end
+
+	-- Return player to the node before the lost battle so Bosses/combats cannot be skipped by losing a candle
+	local prevId = _prevNodeIds[player.UserId]
+	if prevId and state.currentMap.nodes[prevId] then
+		state.currentMap.currentNodeId = prevId
+	end
+
+	return true, {
+		gameOver = false,
+		candles = state.candles,
+		maxCandles = state.maxCandles,
+		state = state,
+	}
+end
+
 function MapService.ClearPlayer(player: Player)
 	_runs[player.UserId] = nil
+	_prevNodeIds[player.UserId] = nil
 end
 
 return MapService

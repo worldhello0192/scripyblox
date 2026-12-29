@@ -20,12 +20,13 @@ DifficultyConfig.Definitions = {
 		motif = "Rabbit",
 		hasEyeInstability = false,
 		modifiers = {
-			enemyHealthMultiplier = 0.8,
-			enemyAttackMultiplier = 0.85,
+			enemyHealthMultiplier = 0.65,
+			enemyAttackMultiplier = 0.65,
 			resourceMultiplier = 1.25,
 			negativeEventWeight = 0.6,
 			bossExtraPatterns = false,
 			forgivingBosses = true,
+			startingCandles = 3,
 		},
 	},
 	Medium = {
@@ -38,12 +39,13 @@ DifficultyConfig.Definitions = {
 		motif = "Scales",
 		hasEyeInstability = false,
 		modifiers = {
-			enemyHealthMultiplier = 1.0,
-			enemyAttackMultiplier = 1.0,
+			enemyHealthMultiplier = 0.78,
+			enemyAttackMultiplier = 0.75,
 			resourceMultiplier = 1.0,
 			negativeEventWeight = 1.0,
 			bossExtraPatterns = false,
 			forgivingBosses = false,
+			startingCandles = 2,
 		},
 	},
 	Hard = {
@@ -56,12 +58,13 @@ DifficultyConfig.Definitions = {
 		motif = "Scythe",
 		hasEyeInstability = false,
 		modifiers = {
-			enemyHealthMultiplier = 1.25,
-			enemyAttackMultiplier = 1.15,
+			enemyHealthMultiplier = 1.0,
+			enemyAttackMultiplier = 0.95,
 			resourceMultiplier = 0.85,
 			negativeEventWeight = 1.35,
 			bossExtraPatterns = true,
 			forgivingBosses = false,
+			startingCandles = 2,
 		},
 	},
 	Insane = {
@@ -74,12 +77,13 @@ DifficultyConfig.Definitions = {
 		motif = "Eye",
 		hasEyeInstability = true,
 		modifiers = {
-			enemyHealthMultiplier = 1.5,
-			enemyAttackMultiplier = 1.35,
+			enemyHealthMultiplier = 1.25,
+			enemyAttackMultiplier = 1.15,
 			resourceMultiplier = 0.7,
 			negativeEventWeight = 1.75,
 			bossExtraPatterns = true,
 			forgivingBosses = false,
+			startingCandles = 1,
 		},
 	},
 } :: { [DifficultyId]: DifficultyDefinition }

@@ -32,6 +32,10 @@ export type CombatState = {
 	enemyQueue: { [number]: CardInstance? },
 	enemyHealthMult: number,
 	enemyAttackMult: number,
+	difficultyId: string,
+	mapIndex: number,
+	candles: number,
+	maxCandles: number,
 	isBoss: boolean,
 	bossSinId: string?,
 	bossPhase: number,
@@ -86,10 +90,18 @@ local function createEnemyCard(state: CombatState, player: Player?): CardInstanc
 		end
 	end
 
-	local pool = EnemyCatalog.Pool
+	local filtered = {}
+	for _, entry in EnemyCatalog.Pool do
+		-- Keep Map 1 normal encounters fair by avoiding Thorns turtles early
+		if not (state.mapIndex <= 1 and not state.isBoss and entry.id == "Enemy_Turtle") then
+			table.insert(filtered, entry)
+		end
+	end
+	local pool = if #filtered > 0 then filtered else EnemyCatalog.Pool
 	local def = pool[math.random(1, #pool)]
-	local hp = math.max(1, math.round(def.maxHealth * state.enemyHealthMult))
-	local atk = math.max(0, math.round(def.attack * state.enemyAttackMult))
+	local mapScale = 0.78 + (math.max(1, state.mapIndex) - 1) * 0.05
+	local hp = math.max(1, math.round(def.maxHealth * state.enemyHealthMult * mapScale))
+	local atk = if def.attack > 0 then math.max(1, math.round(def.attack * state.enemyAttackMult * mapScale)) else 0
 
 	return {
 		uid = HttpService:GenerateGUID(false),
@@ -128,6 +140,8 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		balance = state.balance,
 		blood = state.blood,
 		bones = state.bones,
+		candles = state.candles,
+		maxCandles = state.maxCandles,
 		hasDrawnThisTurn = state.hasDrawnThisTurn,
 		drawPileCount = #state.drawPile,
 		hand = state.hand,
@@ -286,6 +300,8 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 		kind = "Attack",
 		side = attackerSide,
 		lane = lane,
+		targetKind = if defender and targetLane then "Card" else "Direct",
+		targetLane = targetLane,
 		amount = dmgAmount,
 		text = `{attacker.name} ataca ({dmgAmount})`,
 	})
@@ -297,6 +313,7 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 			side = defSide,
 			lane = targetLane,
 			amount = dmgAmount,
+			remainingHealth = math.max(0, defender.currentHealth),
 		})
 
 		-- Wrath boss mechanic: damaging boss's creatures boosts their attack!
@@ -536,7 +553,20 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 		end
 	end
 
-	if #emptyQueueLanes > 0 then
+	local cap = if state.isBoss
+		then (if state.bossPhase >= 2 then 4 else 3)
+		elseif state.mapIndex <= 2 or state.difficultyId == "Easy"
+		then 2
+		else 3
+	local skipSpawn = (state.difficultyId == "Easy" and not state.isBoss and state.turn % 3 == 0)
+
+	local totalEnemies = 0
+	for lane = 1, LANE_COUNT do
+		if state.enemyLanes[lane] ~= nil then totalEnemies += 1 end
+		if state.enemyQueue[lane] ~= nil then totalEnemies += 1 end
+	end
+
+	if #emptyQueueLanes > 0 and totalEnemies < cap and not skipSpawn then
 		local chosenLane = priorityBlockLane or emptyQueueLanes[math.random(1, #emptyQueueLanes)]
 		local enemyCard = createEnemyCard(state, player)
 		state.enemyQueue[chosenLane] = enemyCard
@@ -549,7 +579,14 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 	end
 end
 
-function CombatService.StartCombat(player: Player, isBoss: boolean?, bossSinId: string?): (boolean, CombatSnapshot | string)
+function CombatService.StartCombat(
+	player: Player,
+	isBoss: boolean?,
+	bossSinId: string?,
+	mapIndex: number?,
+	candles: number?,
+	maxCandles: number?
+): (boolean, CombatSnapshot | string)
 	local deck = DeckService.GetDeckState(player)
 	if not deck or not deck.starterConfirmed then
 		return false, "Baralho inicial não confirmado."
@@ -584,6 +621,10 @@ function CombatService.StartCombat(player: Player, isBoss: boolean?, bossSinId: 
 		enemyQueue = {},
 		enemyHealthMult = hpMult,
 		enemyAttackMult = atkMult,
+		difficultyId = diffId,
+		mapIndex = mapIndex or 1,
+		candles = candles or 2,
+		maxCandles = maxCandles or 2,
 		isBoss = if isBoss then true else false,
 		bossSinId = bossSinId,
 		bossPhase = 1,
@@ -593,11 +634,15 @@ function CombatService.StartCombat(player: Player, isBoss: boolean?, bossSinId: 
 		events = {},
 	}
 
-	-- Spawn 1 initial enemy creature + 1 telegraphed card in enemyQueue
+	-- Opening telegraphing: Easy/Medium normal fights start with 1 queued enemy so Turn 1 isn't overwhelming
 	local startLane = math.random(1, LANE_COUNT)
-	state.enemyLanes[startLane] = createEnemyCard(state, player)
-	local prepLane = (startLane % LANE_COUNT) + 1
-	state.enemyQueue[prepLane] = createEnemyCard(state, player)
+	if state.isBoss or state.difficultyId == "Hard" or state.difficultyId == "Insane" then
+		state.enemyLanes[startLane] = createEnemyCard(state, player)
+		local prepLane = (startLane % LANE_COUNT) + 1
+		state.enemyQueue[prepLane] = createEnemyCard(state, player)
+	else
+		state.enemyQueue[startLane] = createEnemyCard(state, player)
+	end
 	pushEvent(state, {
 		kind = "Turn",
 		side = "Enemy",

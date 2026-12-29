@@ -21,6 +21,7 @@ local _gui: ScreenGui? = nil
 local _parchment: Frame? = nil
 local _titleLabel: TextLabel? = nil
 local _subtitleLabel: TextLabel? = nil
+local _candlesBadge: TextLabel? = nil
 local _canvas: Frame? = nil
 local _playerToken: ImageLabel? = nil
 local _transitionBanner: Frame? = nil
@@ -130,6 +131,11 @@ local function renderMap(state: RunMapState)
 	_titleLabel.Text = map.title
 	_titleLabel.TextColor3 = map.accentColor
 	_subtitleLabel.Text = map.subtitle
+	if _candlesBadge then
+		local c = state.candles or 2
+		local mc = state.maxCandles or c
+		_candlesBadge.Text = `Velas: {string.rep("🕯", c)}{string.rep("✕", math.max(0, mc - c))}`
+	end
 
 	for _, ch in _canvas:GetChildren() do
 		if ch.Name ~= "PlayerAvatarToken" then
@@ -330,6 +336,20 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 	sub.Parent = parchment
 	_subtitleLabel = sub
 
+	local candles = Instance.new("TextLabel")
+	candles.Name = "MapCandlesBadge"
+	candles.Size = UDim2.new(0.24, 0, 0, 28)
+	candles.Position = UDim2.new(0.96, 0, 0.04, 0)
+	candles.AnchorPoint = Vector2.new(1, 0)
+	candles.BackgroundColor3 = ThemeConfig.Colors.Obsidian
+	candles.Font = ThemeConfig.Fonts.Title
+	candles.TextColor3 = ThemeConfig.Colors.CandleAmber
+	candles.TextScaled = true
+	candles.Text = "Velas: 🕯🕯"
+	candles.Parent = parchment
+	Instance.new("UICorner", candles).CornerRadius = UDim.new(0, 4)
+	_candlesBadge = candles
+
 	local canvas = Instance.new("Frame")
 	canvas.Size = UDim2.new(0.92, 0, 0.76, 0)
 	canvas.Position = UDim2.new(0.5, 0, 0.56, 0)
@@ -372,40 +392,37 @@ function MapController.PlayMapTransition(nextState: RunMapState)
 	end
 
 	_lastNodeId = nil
-	_gui.Enabled = true
 	CameraController.SetMode("TableCombat")
-	AudioController.PlaySFX("CardSelect", 0.75, 0.5)
+	CameraController.WaitUntilSettled(1.2)
 
-	TweenService:Create(
-		_parchment,
-		TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-		{ Size = UDim2.new(0.05, 0, 0.76, 0) }
-	):Play()
+	-- Roll up cleanly before showing banner & revealing the next region map
+	_parchment.Size = UDim2.new(0.04, 0, 0.76, 0)
+	renderMap(nextState)
+	_gui.Enabled = true
+	AudioController.PlaySFX("CardSelect", 0.75, 0.5)
 
 	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
 	if cc then
 		TweenService:Create(cc, TweenInfo.new(0.4), { TintColor = nextState.currentMap.accentColor }):Play()
 	end
 
-	task.delay(0.4, function()
-		_transitionText.Text = `{nextState.currentMap.title}\n{nextState.currentMap.subtitle}`
-		_transitionBanner.Visible = true
+	_transitionText.Text = `{nextState.currentMap.title}\n{nextState.currentMap.subtitle}`
+	_transitionBanner.Visible = true
 
-		task.delay(1.1, function()
-			_transitionBanner.Visible = false
-			local openTween = TweenService:Create(
-				_parchment,
-				TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-				{ Size = UDim2.new(0.84, 0, 0.76, 0) }
-			)
-			openTween:Play()
-			openTween.Completed:Connect(function()
-				renderMap(nextState)
-			end)
-			if cc then
-				TweenService:Create(cc, TweenInfo.new(0.6), { TintColor = Color3.fromRGB(240, 232, 222) }):Play()
-			end
-		end)
+	task.delay(1.0, function()
+		if not _transitionBanner or not _parchment then
+			return
+		end
+		_transitionBanner.Visible = false
+		AudioController.PlaySFX("CardSelect", 0.9, 0.45)
+		TweenService:Create(
+			_parchment,
+			TweenInfo.new(0.44, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Size = UDim2.new(0.84, 0, 0.76, 0) }
+		):Play()
+		if cc then
+			TweenService:Create(cc, TweenInfo.new(0.6), { TintColor = Color3.fromRGB(240, 232, 222) }):Play()
+		end
 	end)
 end
 
@@ -414,11 +431,18 @@ function MapController.Show(state: RunMapState)
 		return
 	end
 	CameraController.SetMode("TableCombat")
-	_parchment.Size = UDim2.new(0.84, 0, 0.76, 0)
+	CameraController.WaitUntilSettled(1.2)
+
+	-- Fully render map contents while parchment is rolled closed, then play unroll animation
+	_parchment.Size = UDim2.new(0.04, 0, 0.76, 0)
+	renderMap(state)
 	_gui.Enabled = true
-	task.defer(function()
-		renderMap(state)
-	end)
+	AudioController.PlaySFX("CardSelect", 0.9, 0.45)
+	TweenService:Create(
+		_parchment,
+		TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Size = UDim2.new(0.84, 0, 0.76, 0) }
+	):Play()
 end
 
 function MapController.Hide()

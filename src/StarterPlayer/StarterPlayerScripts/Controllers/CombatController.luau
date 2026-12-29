@@ -48,6 +48,7 @@ local _handRow: Frame? = nil
 local _scaleBeam: Frame? = nil
 local _scaleLabel: TextLabel? = nil
 local _resourceLabel: TextLabel? = nil
+local _candlesLabel: TextLabel? = nil
 local _statusLabel: TextLabel? = nil
 local _damageFlash: Frame? = nil
 local _drawDeckBtn: TextButton? = nil
@@ -135,16 +136,66 @@ local function animateCardTravelToSlot(card: CardInstance, fromScreenPos: Vector
 	CameraController.Shake(0.04, 0.1)
 end
 
-local function animateSlotAttack(slot: Frame, dirY: number)
+local function spawnScalePopup(text: string, color: Color3)
+	if not _scaleLabel or not _scaleLabel.Parent then
+		return
+	end
+	local popup = Instance.new("TextLabel")
+	popup.Size = UDim2.new(1, 0, 0, 24)
+	popup.Position = UDim2.new(0.5, 0, 1.05, 0)
+	popup.AnchorPoint = Vector2.new(0.5, 0.5)
+	popup.BackgroundTransparency = 1
+	popup.Font = ThemeConfig.Fonts.Title
+	popup.Text = text
+	popup.TextColor3 = color
+	popup.TextStrokeTransparency = 0.25
+	popup.TextScaled = true
+	popup.ZIndex = 26
+	popup.Parent = _scaleLabel.Parent
+
+	local tw = TweenService:Create(
+		popup,
+		TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Position = UDim2.new(0.5, 0, 1.85, 0), TextTransparency = 1, TextStrokeTransparency = 1 }
+	)
+	tw:Play()
+	tw.Completed:Connect(function()
+		if popup.Parent then popup:Destroy() end
+	end)
+end
+
+local function updateBalanceVisual(balance: number)
+	if _scaleBeam then
+		local clamped = math.clamp(balance, -5, 5)
+		local targetRot = -clamped * 4.5
+		TweenService:Create(
+			_scaleBeam,
+			TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Rotation = targetRot }
+		):Play()
+	end
+	if _scaleLabel then
+		local prefix = if balance > 0 then "+" else ""
+		_scaleLabel.Text = `Balança: {prefix}{balance} / ±5`
+		_scaleLabel.TextColor3 = if balance > 0
+			then ThemeConfig.Colors.CandleAmber
+			elseif balance < 0
+			then ThemeConfig.Colors.BloodCrimson
+			else ThemeConfig.Colors.BoneWhite
+	end
+end
+
+local function animateSlotAttack(slot: Frame, dirY: number, isDirect: boolean?)
 	local cardFrame = slot:FindFirstChild("CardFrame")
 	if not (cardFrame and cardFrame:IsA("Frame")) then
 		return
 	end
 	local orig = cardFrame.Position
+	local lungeDist = if isDirect then math.round(dirY * 1.45) else dirY
 	local lunge = TweenService:Create(
 		cardFrame,
 		TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Position = UDim2.new(orig.X.Scale, orig.X.Offset, orig.Y.Scale, orig.Y.Offset + dirY) }
+		{ Position = UDim2.new(orig.X.Scale, orig.X.Offset, orig.Y.Scale, orig.Y.Offset + lungeDist) }
 	)
 	lunge:Play()
 	lunge.Completed:Wait()
@@ -160,27 +211,18 @@ end
 local function applySnapshotToUI(snap: CombatSnapshot)
 	_snapshot = snap
 
-	if _scaleBeam then
-		local clamped = math.clamp(snap.balance, -5, 5)
-		local targetRot = -clamped * 4.5
-		TweenService:Create(
-			_scaleBeam,
-			TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-			{ Rotation = targetRot }
-		):Play()
-	end
-	if _scaleLabel then
-		local prefix = if snap.balance > 0 then "+" else ""
-		_scaleLabel.Text = `Balança: {prefix}{snap.balance} / ±5`
-		_scaleLabel.TextColor3 = if snap.balance > 0
-			then ThemeConfig.Colors.CandleAmber
-			elseif snap.balance < 0
-			then ThemeConfig.Colors.BloodCrimson
-			else ThemeConfig.Colors.BoneWhite
-	end
+	updateBalanceVisual(snap.balance)
 
 	if _resourceLabel then
 		_resourceLabel.Text = `🩸 Sangue: {snap.blood}   |   🦴 Ossos: {snap.bones}   |   Turno {snap.turn}`
+	end
+
+	if _candlesLabel then
+		local curCandles = snap.candles or 2
+		local maxC = snap.maxCandles or curCandles
+		local icons = string.rep("🕯", curCandles) .. string.rep("✕", math.max(0, maxC - curCandles))
+		_candlesLabel.Text = `Velas: {icons} ({curCandles}/{maxC})`
+		_candlesLabel.TextColor3 = if curCandles <= 1 then ThemeConfig.Colors.BloodCrimson else ThemeConfig.Colors.CandleAmber
 	end
 
 	if _statusLabel then
@@ -328,8 +370,14 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 			_resultLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
 			_resultModal.Visible = true
 		elseif snap.phase == "Defeat" then
-			_resultLabel.Text = "DERROTA...\nAs sombras reclamaram a mesa."
-			_resultLabel.TextColor3 = ThemeConfig.Colors.BloodCrimson
+			local curCandles = snap.candles or 1
+			if curCandles > 1 then
+				_resultLabel.Text = `VELA APAGADA!\nVocê perdeu 1 vela (restam {curCandles - 1}), mas o ritual continua.`
+				_resultLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
+			else
+				_resultLabel.Text = "TODAS AS VELAS SE APAGARAM...\nAs sombras reclamaram a mesa."
+				_resultLabel.TextColor3 = ThemeConfig.Colors.BloodCrimson
+			end
 			_resultModal.Visible = true
 		else
 			_resultModal.Visible = false
@@ -339,18 +387,55 @@ end
 
 local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 	local prevBossPhase = if _snapshot then (_snapshot.bossPhase or 1) else 1
+	local shownBalance = if _snapshot then _snapshot.balance else 0
+	local shownEnemyPhaseBanner = false
 	_animating = true
+
 	for _, ev in nextSnap.events do
 		if ev.kind == "Attack" and ev.lane then
+			local isDirect = (ev.targetKind == "Direct")
+			local dmg = ev.amount or 0
+
 			if ev.side == "Player" then
-				AudioController.PlaySFX("CardSelect", 1.05, 0.4)
-				animateSlotAttack(_playerSlots[ev.lane], -28)
-				CameraController.Shake(0.06, 0.16)
+				if _statusLabel then
+					_statusLabel.Text = if isDirect
+						then `Ataque direto no oponente (+{dmg} na balança)!`
+						else `Sua carta ataca a criatura inimiga ({dmg} de dano)!`
+				end
+				AudioController.PlaySFX("CardSelect", 1.08, 0.4)
+				animateSlotAttack(_playerSlots[ev.lane], -28, isDirect)
+				if isDirect and dmg > 0 then
+					shownBalance += dmg
+					updateBalanceVisual(shownBalance)
+					spawnScalePopup(`+{dmg} Balança!`, ThemeConfig.Colors.CandleAmber)
+					CameraController.Shake(0.05, 0.14)
+					task.wait(0.18)
+				end
 			else
+				if not shownEnemyPhaseBanner then
+					shownEnemyPhaseBanner = true
+					if _statusLabel then
+						_statusLabel.Text = "Turno do Oponente — Prepare-se!"
+					end
+					task.wait(0.24)
+				end
 				AudioController.PlaySFX("CardSelect", 0.8, 0.45)
-				animateSlotAttack(_enemySlots[ev.lane], 28)
-				CameraController.Shake(0.09, 0.2)
-				flashScreenDamage()
+				animateSlotAttack(_enemySlots[ev.lane], 28, isDirect)
+				if isDirect and dmg > 0 then
+					shownBalance -= dmg
+					updateBalanceVisual(shownBalance)
+					spawnScalePopup(`-{dmg} Balança!`, ThemeConfig.Colors.BloodCrimson)
+					CameraController.Shake(0.09, 0.2)
+					flashScreenDamage()
+					task.wait(0.18)
+				end
+			end
+		elseif ev.kind == "Damage" and ev.lane then
+			local slot = if ev.side == "Enemy" then _enemySlots[ev.lane] else _playerSlots[ev.lane]
+			local cardFrame = if slot then slot:FindFirstChild("CardFrame") else nil
+			if cardFrame and cardFrame:IsA("Frame") then
+				CardView.AnimateTakeDamage(cardFrame, ev.amount or 0, ev.remainingHealth or 0)
+				task.wait(0.1)
 			end
 		elseif (ev.kind == "Death" or ev.kind == "Sacrifice") and ev.lane then
 			AudioController.PlaySFX("Cancel", 0.85, 0.35)
@@ -361,6 +446,14 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 			end
 		elseif ev.kind == "Play" then
 			AudioController.PlaySFX("Confirm", 1.0, 0.3)
+			if ev.side == "Enemy" and ev.lane then
+				local advancedCard = getLaneCard(nextSnap.enemyLanes, ev.lane)
+				if advancedCard then
+					renderCardInSlot(_queueSlots[ev.lane], nil, true)
+					renderCardInSlot(_enemySlots[ev.lane], advancedCard, false)
+					task.wait(0.12)
+				end
+			end
 		end
 	end
 	applySnapshotToUI(nextSnap)
@@ -407,7 +500,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	topBar.Parent = gui
 
 	local resLabel = Instance.new("TextLabel")
-	resLabel.Size = UDim2.new(0.46, 0, 1, 0)
+	resLabel.Size = UDim2.new(0.4, 0, 1, 0)
 	resLabel.Position = UDim2.new(0.02, 0, 0, 0)
 	resLabel.BackgroundTransparency = 1
 	resLabel.Font = ThemeConfig.Fonts.Mono
@@ -417,9 +510,21 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	resLabel.Parent = topBar
 	_resourceLabel = resLabel
 
+	local candlesLabel = Instance.new("TextLabel")
+	candlesLabel.Name = "CandlesLabel"
+	candlesLabel.Size = UDim2.new(0.2, 0, 1, 0)
+	candlesLabel.Position = UDim2.new(0.44, 0, 0, 0)
+	candlesLabel.BackgroundTransparency = 1
+	candlesLabel.Font = ThemeConfig.Fonts.Title
+	candlesLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
+	candlesLabel.TextScaled = true
+	candlesLabel.Text = "Velas: 🕯🕯"
+	candlesLabel.Parent = topBar
+	_candlesLabel = candlesLabel
+
 	local scaleHolder = Instance.new("Frame")
-	scaleHolder.Size = UDim2.new(0.32, 0, 0.85, 0)
-	scaleHolder.Position = UDim2.new(0.76, 0, 0.5, 0)
+	scaleHolder.Size = UDim2.new(0.3, 0, 0.85, 0)
+	scaleHolder.Position = UDim2.new(0.81, 0, 0.5, 0)
 	scaleHolder.AnchorPoint = Vector2.new(0.5, 0.5)
 	scaleHolder.BackgroundTransparency = 1
 	scaleHolder.Parent = topBar
@@ -565,7 +670,12 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 						animateCardTravelToSlot(chosenCard, startPos, pSlotBtn :: any)
 					end
 					AudioController.PlaySFX("Confirm", 1.0, 0.4)
-					applySnapshotToUI(res.snapshot)
+					if #res.snapshot.events > 1 then
+						renderCardInSlot(pSlotBtn :: any, chosenCard, false)
+						playTurnResolutionSequence(res.snapshot)
+					else
+						applySnapshotToUI(res.snapshot)
+					end
 					_animating = false
 				else
 					AudioController.PlaySFX("Cancel", 0.85, 0.35)
@@ -740,7 +850,7 @@ end
 
 function CombatController.Hide()
 	BossVisualController.Hide()
-	CameraController.SetMode("Seated")
+	CameraController.SetMode("TableCombat")
 	if _gui then
 		_gui.Enabled = false
 	end

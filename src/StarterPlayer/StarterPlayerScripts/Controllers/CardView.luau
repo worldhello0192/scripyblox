@@ -251,6 +251,79 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	}
 end
 
+function CardView.AnimateTakeDamage(cardRoot: Frame, amount: number, newHealth: number)
+	if not cardRoot or not cardRoot.Parent then
+		return
+	end
+
+	local flash = Instance.new("Frame")
+	flash.Size = UDim2.fromScale(1, 1)
+	flash.BackgroundColor3 = ThemeConfig.Colors.BloodCrimson
+	flash.BackgroundTransparency = 0.35
+	flash.BorderSizePixel = 0
+	flash.ZIndex = 19
+	flash.Parent = cardRoot
+	Instance.new("UICorner", flash).CornerRadius = UDim.new(0, 6)
+
+	-- Floating -X damage number
+	local dmgText = Instance.new("TextLabel")
+	dmgText.Size = UDim2.new(0.9, 0, 0, 28)
+	dmgText.Position = UDim2.fromScale(0.5, 0.25)
+	dmgText.AnchorPoint = Vector2.new(0.5, 0.5)
+	dmgText.BackgroundTransparency = 1
+	dmgText.Font = ThemeConfig.Fonts.Title
+	dmgText.Text = `-{math.max(0, amount)} ♥`
+	dmgText.TextColor3 = Color3.fromRGB(255, 95, 95)
+	dmgText.TextStrokeTransparency = 0.2
+	dmgText.TextScaled = true
+	dmgText.ZIndex = 24
+	dmgText.Parent = cardRoot
+
+	TweenService:Create(
+		dmgText,
+		TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Position = UDim2.fromScale(0.5, -0.18), TextTransparency = 1, TextStrokeTransparency = 1 }
+	):Play()
+
+	-- Fade out current health label, update to remaining HP, fade back in
+	local hpLabel = cardRoot:FindFirstChild("HealthLabel")
+	if hpLabel and hpLabel:IsA("TextLabel") then
+		local outTw = TweenService:Create(hpLabel, TweenInfo.new(0.12), { TextTransparency = 0.8 })
+		outTw:Play()
+		outTw.Completed:Connect(function()
+			if hpLabel.Parent then
+				hpLabel.Text = `♥ {math.max(0, newHealth)}`
+				TweenService:Create(hpLabel, TweenInfo.new(0.14), { TextTransparency = 0 }):Play()
+			end
+		end)
+	end
+
+	-- Shudder/shake card
+	local origPos = cardRoot.Position
+	local origRot = cardRoot.Rotation
+	for idx, step in { { dx = -7, r = -6 }, { dx = 7, r = 6 }, { dx = -4, r = -3 }, { dx = 0, r = 0 } } do
+		local tw = TweenService:Create(
+			cardRoot,
+			TweenInfo.new(0.055, Enum.EasingStyle.Quad),
+			{
+				Position = UDim2.new(origPos.X.Scale, origPos.X.Offset + step.dx, origPos.Y.Scale, origPos.Y.Offset),
+				Rotation = origRot + step.r,
+			}
+		)
+		tw:Play()
+		if idx < 4 then
+			tw.Completed:Wait()
+		end
+	end
+
+	local fadeFlash = TweenService:Create(flash, TweenInfo.new(0.24), { BackgroundTransparency = 1 })
+	fadeFlash:Play()
+	task.delay(0.48, function()
+		if dmgText.Parent then dmgText:Destroy() end
+		if flash.Parent then flash:Destroy() end
+	end)
+end
+
 function CardView.AnimateBurnDeath(cardRoot: Frame)
 	if not cardRoot or not cardRoot.Parent then
 		return

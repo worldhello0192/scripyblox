@@ -23,6 +23,7 @@ local REMOTE_SPECS = {
 	GetMapState = "RemoteFunction",
 	SelectMapNode = "RemoteFunction",
 	CompleteMapNode = "RemoteFunction",
+	ReportCombatDefeat = "RemoteFunction",
 	StartEvent = "RemoteFunction",
 	PerformEventAction = "RemoteFunction",
 }

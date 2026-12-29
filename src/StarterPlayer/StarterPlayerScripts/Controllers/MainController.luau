@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 
+local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
@@ -49,6 +50,7 @@ function MainController.Start()
 	local initRunMapsFn = RemoteRegistry.GetFunction("InitRunMaps")
 	local selectMapNodeFn = RemoteRegistry.GetFunction("SelectMapNode")
 	local completeMapNodeFn = RemoteRegistry.GetFunction("CompleteMapNode")
+	local reportCombatDefeatFn = RemoteRegistry.GetFunction("ReportCombatDefeat")
 	local startEventFn = RemoteRegistry.GetFunction("StartEvent")
 
 	local profile = getProfileFn:InvokeServer()
@@ -73,6 +75,7 @@ function MainController.Start()
 	MenuController.Init({
 		onPlay = function()
 			MenuController.Hide()
+			CameraController.SetMode("TableCombat")
 			DifficultyController.Show()
 		end,
 		onSettings = function()
@@ -149,14 +152,30 @@ function MainController.Start()
 			if won then
 				finishActiveNode()
 			else
-				CameraController.SetMode("Seated")
-				MenuController.Show()
+				local dRes = reportCombatDefeatFn:InvokeServer()
+				if dRes and dRes.ok and dRes.data and not dRes.data.gameOver and dRes.data.state then
+					DialogueController.PlaySequence(
+						"As Sombras",
+						ThemeConfig.Colors.CandleAmber,
+						{ `Uma de suas velas se apagou. Restam {dRes.data.candles} de {dRes.data.maxCandles} velas.` }
+					)
+					MapController.Show(dRes.data.state)
+				else
+					CameraController.SetMode("Seated")
+					DialogueController.PlaySequence(
+						"As Sombras",
+						ThemeConfig.Colors.BloodCrimson,
+						{ "Todas as suas velas se apagaram. O jogo recomeça." }
+					)
+					MenuController.Show()
+				end
 			end
 		end,
 	})
 
 	HandDeckController.Init({
 		onBackToMenu = function()
+			CameraController.SetMode("Seated")
 			MenuController.Show()
 		end,
 		onStartCombat = function()
@@ -209,6 +228,7 @@ function MainController.Start()
 		end,
 		onBack = function()
 			DifficultyController.Hide()
+			CameraController.SetMode("Seated")
 			MenuController.Show()
 		end,
 	})

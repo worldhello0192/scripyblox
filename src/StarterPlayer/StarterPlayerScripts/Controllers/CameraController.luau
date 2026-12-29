@@ -18,8 +18,9 @@ local CAMERA_PRIORITY = Enum.RenderPriority.Last.Value
 
 local _started = false
 local _sensitivity = 1.0
-local _seatedCFrame = CFrame.lookAt(Vector3.new(0, 6.2, 5.2), Vector3.new(0, 3.8, -1.2))
-local _tableCombatCFrame = CFrame.lookAt(Vector3.new(0, 7.2, 2.5), Vector3.new(0, 3.52, -0.35))
+local _seatedCFrame = CFrame.lookAt(Vector3.new(0, 6.2, 5.6), Vector3.new(0, 3.8, -1.2))
+-- Frontal first-person table view looking straight across the board, candles, and boss
+local _tableCombatCFrame = CFrame.lookAt(Vector3.new(0, 5.75, 4.35), Vector3.new(0, 3.65, -0.65))
 local _targetBaseCFrame = _seatedCFrame
 local _baseCFrame = _seatedCFrame
 local _currentYaw = 0
@@ -70,6 +71,22 @@ function CameraController.SetMode(mode: "Seated" | "TableCombat")
 	end
 end
 
+function CameraController.IsSettled(): boolean
+	local posDist = (_baseCFrame.Position - _targetBaseCFrame.Position).Magnitude
+	local lookDot = _baseCFrame.LookVector:Dot(_targetBaseCFrame.LookVector)
+	return posDist < 0.08 and lookDot > 0.998
+end
+
+function CameraController.WaitUntilSettled(timeoutSec: number?)
+	local deadline = os.clock() + (timeoutSec or 1.2)
+	while os.clock() < deadline do
+		if CameraController.IsSettled() then
+			break
+		end
+		RunService.RenderStepped:Wait()
+	end
+end
+
 function CameraController.Shake(intensity: number, duration: number)
 	_shakeIntensity = math.max(_shakeIntensity, intensity)
 	_shakeDuration = math.max(duration, 0.05)
@@ -106,8 +123,10 @@ function CameraController.Start()
 			camera.CameraType = Enum.CameraType.Scriptable
 		end
 
-		camera.FieldOfView = if _targetBaseCFrame == _tableCombatCFrame then 52 else 58
-		_baseCFrame = _baseCFrame:Lerp(_targetBaseCFrame, math.clamp(dt * 7, 0, 1))
+		local targetFov = if _targetBaseCFrame == _tableCombatCFrame then 56 else 58
+		camera.FieldOfView = camera.FieldOfView + (targetFov - camera.FieldOfView) * math.clamp(dt * 7.5, 0, 1)
+		local camAlpha = 1 - math.exp(-dt * 7.5)
+		_baseCFrame = _baseCFrame:Lerp(_targetBaseCFrame, camAlpha)
 
 		local viewport = camera.ViewportSize
 		local targetYaw = 0
