@@ -25,6 +25,17 @@ local STARTER_CARD_COUNT = 3
 local TOTAL_BUILD_POINTS = 10
 local ATTACK_POINT_COST = 2
 local HEALTH_POINT_COST = 1
+local MIN_BLOOD_COST = 0
+local MAX_BLOOD_COST = 4
+
+local function getBloodPointDelta(bloodCost: number): number
+	if bloodCost == 0 then
+		return 2 -- Free card costs 2 build points
+	elseif bloodCost >= 1 then
+		return -(bloodCost - 1) -- Each blood above 1 grants +1 build point
+	end
+	return 0
+end
 
 local _offeredIllustrations: { [number]: { [string]: boolean } } = {}
 local _playerDecks: { [number]: PlayerDeckState } = {}
@@ -92,13 +103,17 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 
 		local atk = entry.attack
 		local hp = entry.health
+		local bloodCost = if entry.bloodCost ~= nil then entry.bloodCost else 1
 		local illId = entry.illustrationId
 
-		if type(atk) ~= "number" or atk ~= math.floor(atk) or atk < 0 or atk > 5 then
+		if type(atk) ~= "number" or atk ~= math.floor(atk) or atk < 0 or atk > 8 then
 			return false, `Ataque inválido na carta {index}.`
 		end
-		if type(hp) ~= "number" or hp ~= math.floor(hp) or hp < 1 or hp > 10 then
+		if type(hp) ~= "number" or hp ~= math.floor(hp) or hp < 1 or hp > 14 then
 			return false, `Vida inválida na carta {index} (mínimo 1).`
+		end
+		if type(bloodCost) ~= "number" or bloodCost ~= math.floor(bloodCost) or bloodCost < MIN_BLOOD_COST or bloodCost > MAX_BLOOD_COST then
+			return false, `Custo de sangue inválido na carta {index}.`
 		end
 		if type(illId) ~= "string" or not allowed[illId] then
 			return false, `Ilustração inválida na carta {index}.`
@@ -109,7 +124,7 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 			return false, `Ilustração desconhecida na carta {index}.`
 		end
 
-		spentPoints += (atk * ATTACK_POINT_COST) + (hp * HEALTH_POINT_COST)
+		spentPoints += (atk * ATTACK_POINT_COST) + (hp * HEALTH_POINT_COST) + getBloodPointDelta(bloodCost)
 
 		local card: CardInstance = {
 			uid = HttpService:GenerateGUID(false),
@@ -121,8 +136,8 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 			attack = atk,
 			maxHealth = hp,
 			currentHealth = hp,
-			cost = 1,
-			resourceType = "Blood",
+			cost = bloodCost,
+			resourceType = if bloodCost == 0 then "Free" else "Blood",
 			sigils = {},
 			rarity = "Common",
 			description = "Criatura forjada no início da jornada.",

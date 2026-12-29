@@ -17,6 +17,7 @@ type CardViewHandle = CardView.CardViewHandle
 export type DraftCard = {
 	attack: number,
 	health: number,
+	bloodCost: number,
 	illustrationId: string?,
 }
 
@@ -25,6 +26,8 @@ local DeckBuilderController = {}
 local TOTAL_BUDGET = 10
 local ATTACK_COST = 2
 local HEALTH_COST = 1
+local MIN_BLOOD_COST = 0
+local MAX_BLOOD_COST = 4
 
 local _gui: ScreenGui? = nil
 local _drafts: { DraftCard } = {}
@@ -39,10 +42,19 @@ local _pendingIllSelection: string? = nil
 local _onConfirm: ({ DraftCard }) -> ()
 local _onBack: () -> ()
 
+local function getBloodPointDelta(bloodCost: number): number
+	if bloodCost == 0 then
+		return 2 -- Free card costs 2 build points
+	elseif bloodCost >= 1 then
+		return -(bloodCost - 1) -- Each blood above 1 grants +1 build point
+	end
+	return 0
+end
+
 local function computeSpentPoints(): number
 	local total = 0
 	for _, d in _drafts do
-		total += d.attack * ATTACK_COST + d.health * HEALTH_COST
+		total += d.attack * ATTACK_COST + d.health * HEALTH_COST + getBloodPointDelta(d.bloodCost)
 	end
 	return total
 end
@@ -61,7 +73,7 @@ local function refreshUI()
 	local remaining = TOTAL_BUDGET - spent
 
 	if _budgetLabel then
-		_budgetLabel.Text = `Pontos disponíveis: {remaining} / {TOTAL_BUDGET}   (Ataque = 2 pts | Vida = 1 pt)`
+		_budgetLabel.Text = `Pontos disponíveis: {remaining} / {TOTAL_BUDGET}   (Atq=2 | Vida=1 | Grátis=-2 | +🩸=+1)`
 		_budgetLabel.TextColor3 = if remaining == 0
 			then ThemeConfig.Colors.CandleAmber
 			else ThemeConfig.Colors.BoneWhite
@@ -74,8 +86,8 @@ local function refreshUI()
 			illustrationId = d.illustrationId,
 			attack = d.attack,
 			health = d.health,
-			cost = 1,
-			resourceType = "Blood",
+			cost = d.bloodCost,
+			resourceType = if d.bloodCost == 0 then "Free" else "Blood",
 			sigils = {},
 		})
 	end
@@ -142,16 +154,13 @@ local function openIllustrationPicker(slotIndex: number)
 			species.Parent = item
 
 			item.Activated:Connect(function()
-				AudioController.PlaySFX("Hover", 1.1, 0.3)
-				_pendingIllSelection = illId
-				for _, sibling in _pickerGrid:GetChildren() do
-					if sibling:IsA("TextButton") then
-						local s = sibling:FindFirstChildOfClass("UIStroke")
-						if s then
-							s.Thickness = if sibling == item then 3 else 1.5
-							s.Color = if sibling == item then ThemeConfig.Colors.CandleAmber else ThemeConfig.Colors.AgedPaperDark
-						end
+				if _activeSlotForPicker then
+					_drafts[_activeSlotForPicker].illustrationId = illId
+					AudioController.PlaySFX("Confirm", 1.05, 0.4)
+					if _pickerModal then
+						_pickerModal.Visible = false
 					end
+					refreshUI()
 				end
 			end)
 		end
@@ -255,7 +264,7 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 		controls.BackgroundTransparency = 1
 		controls.Parent = col
 
-		createStatControlRow(controls, "Ataque (2pt)", 0.25, function(delta: number)
+		createStatControlRow(controls, "Ataque (2pt)", 0.16, function(delta: number)
 			local d = _drafts[i]
 			local nextAtk = d.attack + delta
 			local nextSpent = computeSpentPoints() + delta * ATTACK_COST
@@ -268,7 +277,7 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 			refreshUI()
 		end)
 
-		createStatControlRow(controls, "Vida (1pt)", 0.75, function(delta: number)
+		createStatControlRow(controls, "Vida (1pt)", 0.50, function(delta: number)
 			local d = _drafts[i]
 			local nextHp = d.health + delta
 			local nextSpent = computeSpentPoints() + delta * HEALTH_COST
@@ -277,6 +286,23 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 				return
 			end
 			d.health = nextHp
+			AudioController.PlaySFX("Confirm", 1.0, 0.3)
+			refreshUI()
+		end)
+
+		createStatControlRow(controls, "Sangue (0=-2/+1)", 0.84, function(delta: number)
+			local d = _drafts[i]
+			local nextBlood = d.bloodCost + delta
+			if nextBlood < MIN_BLOOD_COST or nextBlood > MAX_BLOOD_COST then
+				AudioController.PlaySFX("Cancel", 0.85, 0.3)
+				return
+			end
+			local pointsDiff = getBloodPointDelta(nextBlood) - getBloodPointDelta(d.bloodCost)
+			if computeSpentPoints() + pointsDiff > TOTAL_BUDGET then
+				AudioController.PlaySFX("Cancel", 0.85, 0.3)
+				return
+			end
+			d.bloodCost = nextBlood
 			AudioController.PlaySFX("Confirm", 1.0, 0.3)
 			refreshUI()
 		end)
@@ -356,32 +382,11 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 	grid.Parent = modal
 	_pickerGrid = grid
 
-	local confirmPick = UIStyleUtil.CreateActionButton(
-		modal,
-		"CONFIRMAR GRAVURA",
-		UDim2.new(0, 210, 0, 40),
-		UDim2.new(0.64, 0, 1, -34),
-		{
-			onHover = function() AudioController.PlaySFX("Hover", 1.0, 0.25) end,
-			onClick = function()
-				if _activeSlotForPicker and _pendingIllSelection then
-					_drafts[_activeSlotForPicker].illustrationId = _pendingIllSelection
-					AudioController.PlaySFX("Confirm", 1.05, 0.4)
-					modal.Visible = false
-					refreshUI()
-				else
-					AudioController.PlaySFX("Cancel", 0.85, 0.3)
-				end
-			end,
-		}
-	)
-	confirmPick.ZIndex = 32
-
 	local cancelPick = UIStyleUtil.CreateActionButton(
 		modal,
 		"RETORNAR",
-		UDim2.new(0, 160, 0, 40),
-		UDim2.new(0.32, 0, 1, -34),
+		UDim2.new(0, 180, 0, 40),
+		UDim2.new(0.5, 0, 1, -34),
 		{
 			onHover = function() AudioController.PlaySFX("Hover", 0.95, 0.25) end,
 			onClick = function()
@@ -402,9 +407,9 @@ function DeckBuilderController.Show(offeredPool: { string })
 	end
 	_offeredPool = table.clone(offeredPool)
 	_drafts = {
-		{ attack = 0, health = 1, illustrationId = nil },
-		{ attack = 0, health = 1, illustrationId = nil },
-		{ attack = 0, health = 1, illustrationId = nil },
+		{ attack = 0, health = 1, bloodCost = 1, illustrationId = nil },
+		{ attack = 0, health = 1, bloodCost = 1, illustrationId = nil },
+		{ attack = 0, health = 1, bloodCost = 1, illustrationId = nil },
 	}
 	for _, view in _cardViews do
 		view.root.Position = UDim2.new(0.5, 0, 0.38, 0)
