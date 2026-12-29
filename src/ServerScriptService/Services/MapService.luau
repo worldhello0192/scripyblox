@@ -43,9 +43,9 @@ local function buildMapOrder(): { string }
 	return order
 end
 
-local function pickBalancedKind(row: number, sinThemeExclusive: string): MapNodeKind
+local function pickBalancedKind(row: number, _sinThemeExclusive: string): MapNodeKind
 	if row == 2 then
-		return if math.random() < 0.65 then "Combat" else "Event"
+		return if math.random() < 0.55 then "Combat" else "Event"
 	elseif row == 3 then
 		local r = math.random()
 		if r < 0.35 then
@@ -53,10 +53,32 @@ local function pickBalancedKind(row: number, sinThemeExclusive: string): MapNode
 		elseif r < 0.65 then
 			return "Shop"
 		else
-			return "ModifiedCombat"
+			return "Event"
 		end
 	elseif row == 4 then
-		return if math.random() < 0.55 then "Combat" else "Event"
+		return if math.random() < 0.50 then "Combat" else "ModifiedCombat"
+	elseif row == 5 then
+		local r = math.random()
+		if r < 0.30 then
+			return "Campfire"
+		elseif r < 0.65 then
+			return "Shop"
+		else
+			return "Event"
+		end
+	elseif row == 6 then
+		return if math.random() < 0.55 then "ModifiedCombat" else "Event"
+	elseif row == 7 then
+		local r = math.random()
+		if r < 0.35 then
+			return "Campfire"
+		elseif r < 0.65 then
+			return "Shop"
+		else
+			return "Combat"
+		end
+	elseif row == 8 then
+		return if math.random() < 0.60 then "ModifiedCombat" else "Event"
 	end
 	return "Combat"
 end
@@ -66,9 +88,13 @@ local function generateMapGraph(mapIndex: number, sinId: string): MapGraph
 	local nodes: { [string]: MapNode } = {}
 	local nodeOrder: { string } = {}
 
-	-- Controlled branching: Row 1 (1 Start) -> Row 2 (2) -> Row 3 (3) -> Row 4 (2) -> Row 5 (1 Boss) = 9 nodes (within 8..11)
+	-- Extended 9-row branching path (18 nodes, 7 encounters before Boss) so players can grow their deck
 	local rowLayouts = {
 		{ cols = { 2 } },
+		{ cols = { 1, 3 } },
+		{ cols = { 1, 2, 3 } },
+		{ cols = { 1, 3 } },
+		{ cols = { 1, 2, 3 } },
 		{ cols = { 1, 3 } },
 		{ cols = { 1, 2, 3 } },
 		{ cols = { 1, 3 } },
@@ -112,24 +138,30 @@ local function generateMapGraph(mapIndex: number, sinId: string): MapGraph
 		table.insert(rowNodeIds, ids)
 	end
 
-	-- Connect every node forward so there are zero disconnected paths and all reach Boss
-	-- Row 1 -> Row 2 (all)
-	for _, nextId in rowNodeIds[2] do
-		table.insert(nodes[rowNodeIds[1][1]].nextIds, nextId)
-	end
-	-- Row 2 -> Row 3
-	table.insert(nodes["r2_c1"].nextIds, "r3_c1")
-	table.insert(nodes["r2_c1"].nextIds, "r3_c2")
-	table.insert(nodes["r2_c3"].nextIds, "r3_c2")
-	table.insert(nodes["r2_c3"].nextIds, "r3_c3")
-	-- Row 3 -> Row 4
-	table.insert(nodes["r3_c1"].nextIds, "r4_c1")
-	table.insert(nodes["r3_c2"].nextIds, "r4_c1")
-	table.insert(nodes["r3_c2"].nextIds, "r4_c3")
-	table.insert(nodes["r3_c3"].nextIds, "r4_c3")
-	-- Row 4 -> Row 5 (Boss)
-	for _, prevId in rowNodeIds[4] do
-		table.insert(nodes[prevId].nextIds, rowNodeIds[5][1])
+	-- Connect every node forward cleanly across all rows so zero paths disconnect and all reach Boss
+	for r = 1, #rowLayouts - 1 do
+		local curCols = rowLayouts[r].cols
+		local nxtCols = rowLayouts[r + 1].cols
+		if #curCols == 1 and #nxtCols == 2 then
+			local fromId = `r{r}_c{curCols[1]}`
+			for _, nc in nxtCols do
+				table.insert(nodes[fromId].nextIds, `r{r + 1}_c{nc}`)
+			end
+		elseif #curCols == 2 and #nxtCols == 3 then
+			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c1`)
+			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c2`)
+			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c2`)
+			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c3`)
+		elseif #curCols == 3 and #nxtCols == 2 then
+			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c1`)
+			table.insert(nodes[`r{r}_c2`].nextIds, `r{r + 1}_c1`)
+			table.insert(nodes[`r{r}_c2`].nextIds, `r{r + 1}_c3`)
+			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c3`)
+		elseif #curCols == 2 and #nxtCols == 1 then
+			for _, cc in curCols do
+				table.insert(nodes[`r{r}_c{cc}`].nextIds, `r{r + 1}_c{nxtCols[1]}`)
+			end
+		end
 	end
 
 	return {

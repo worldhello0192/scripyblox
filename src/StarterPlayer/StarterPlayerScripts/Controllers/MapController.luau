@@ -46,12 +46,85 @@ local PARCHMENT_BG = Color3.fromRGB(198, 160, 108)
 local PARCHMENT_BORDER_OUTER = Color3.fromRGB(48, 22, 12)
 local CREASE_COLOR = Color3.fromRGB(142, 108, 66)
 
--- Vertical bottom-to-top progression matching Image 2!
--- Row 1 (Start) at bottom Y=0.88, advancing UPWARD to Row N (Boss) at top Y=0.11
+local _canvasScaleY = 1.0
+local _revealItems: { { rowValue: number, targets: { { inst: GuiObject, baseBg: number?, baseText: number?, baseStroke: number? } } } } = {}
+
+-- Vertical bottom-to-top progression inside the scrollable MapCanvas
 local function getNodeScreenPos(node: MapNode, totalRows: number): UDim2
 	local x = 0.30 + ((node.col - 1) / 2) * 0.40
-	local y = 0.88 - ((node.row - 1) / math.max(1, totalRows - 1)) * 0.76
+	local pad = 0.065
+	local y = (1 - pad) - ((node.row - 1) / math.max(1, totalRows - 1)) * (1 - 2 * pad)
 	return UDim2.fromScale(x, y)
+end
+
+local function getCanvasTargetY(currentRow: number, totalRows: number, canvasScaleY: number): number
+	if canvasScaleY <= 1.01 then
+		return 0
+	end
+	local pad = 0.065
+	local nodeYFrac = (1 - pad) - ((currentRow - 1) / math.max(1, totalRows - 1)) * (1 - 2 * pad)
+	local desiredWindowY = 0.72
+	local yPos = desiredWindowY - nodeYFrac * canvasScaleY
+	return math.clamp(yPos, 1 - canvasScaleY, 0)
+end
+
+local function registerRevealItem(root: GuiObject, rowValue: number)
+	local targets: { { inst: GuiObject, baseBg: number?, baseText: number?, baseStroke: number? } } = {}
+	local list = root:GetDescendants()
+	table.insert(list, root)
+	for _, d in list do
+		if d:IsA("GuiObject") then
+			local rec: any = { inst = d }
+			if d.BackgroundTransparency < 1 then
+				rec.baseBg = d.BackgroundTransparency
+			end
+			if d:IsA("TextLabel") and d.TextTransparency < 1 then
+				rec.baseText = d.TextTransparency
+			end
+			local st = d:FindFirstChildOfClass("UIStroke")
+			if st and st.Transparency < 1 then
+				rec.baseStroke = st.Transparency
+			end
+			if rec.baseBg or rec.baseText or rec.baseStroke then
+				table.insert(targets, rec)
+			end
+		end
+	end
+	table.insert(_revealItems, { rowValue = rowValue, targets = targets })
+end
+
+local function applyRevealMask(currentRow: number, animate: boolean)
+	local info = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	for _, item in _revealItems do
+		local diff = item.rowValue - currentRow
+		local fade = if diff <= 2.35 then 0 elseif diff <= 3.35 then 0.58 else 1
+		for _, t in item.targets do
+			if t.inst.Parent then
+				local bgGoal = if t.baseBg then math.lerp(t.baseBg, 1, fade) else nil
+				local txtGoal = if t.baseText then math.lerp(t.baseText, 1, fade) else nil
+				if animate then
+					local props: { [string]: any } = {}
+					if bgGoal then props.BackgroundTransparency = bgGoal end
+					if txtGoal then props.TextTransparency = txtGoal end
+					if next(props) ~= nil then
+						TweenService:Create(t.inst, info, props):Play()
+					end
+				else
+					if bgGoal then t.inst.BackgroundTransparency = bgGoal end
+					if txtGoal and t.inst:IsA("TextLabel") then t.inst.TextTransparency = txtGoal end
+				end
+				local st = t.inst:FindFirstChildOfClass("UIStroke")
+				if st and t.baseStroke then
+					local stGoal = math.lerp(t.baseStroke, 1, fade)
+					if animate then
+						TweenService:Create(st, info, { Transparency = stGoal }):Play()
+					else
+						st.Transparency = stGoal
+					end
+				end
+			end
+		end
+	end
 end
 
 local function set3DTableScrollOpen(open: boolean, _animate: boolean)
@@ -102,7 +175,7 @@ local function updateTrailGeometry()
 end
 
 -- Draws thick hand-drawn dashed black-ink trail (▪ ▪ ▪) strictly aligned center-to-center via Scale!
-local function drawDashedInkTrail(parent: Frame, p1UDim: UDim2, p2UDim: UDim2, active: boolean)
+local function drawDashedInkTrail(parent: Frame, p1UDim: UDim2, p2UDim: UDim2, active: boolean, rowA: number, rowB: number)
 	local p1Scale = Vector2.new(p1UDim.X.Scale, p1UDim.Y.Scale)
 	local p2Scale = Vector2.new(p2UDim.X.Scale, p2UDim.Y.Scale)
 	local scaleDist = (p2Scale - p1Scale).Magnitude
@@ -110,7 +183,7 @@ local function drawDashedInkTrail(parent: Frame, p1UDim: UDim2, p2UDim: UDim2, a
 		return
 	end
 
-	local dashCount = math.clamp(math.floor(scaleDist / 0.042), 3, 8)
+	local dashCount = math.clamp(math.floor((scaleDist * _canvasScaleY) / 0.042), 3, 8)
 	-- Leave clear margin near node circles so dashes stop cleanly right at the encounter icons like Image 2
 	local startT = 0.16
 	local endT = 0.84
@@ -134,6 +207,7 @@ local function drawDashedInkTrail(parent: Frame, p1UDim: UDim2, p2UDim: UDim2, a
 		dash.Parent = parent
 		Instance.new("UICorner", dash).CornerRadius = UDim.new(0, 2)
 
+		registerRevealItem(dash, rowA + (rowB - rowA) * tMid)
 		table.insert(_dashes, {
 			frame = dash,
 			p1 = p1Scale,
@@ -146,10 +220,10 @@ local function drawDashedInkTrail(parent: Frame, p1UDim: UDim2, p2UDim: UDim2, a
 end
 
 -- Procedural hand-drawn black-ink pine tree (matching Image 2's dense ink forest!)
-local function drawInkPineTree(parent: Frame, x: number, y: number, scale: number)
+local function drawInkPineTree(parent: Frame, x: number, y: number, scale: number, rowVal: number)
 	local holder = Instance.new("Frame")
 	holder.Name = "InkPine"
-	holder.Size = UDim2.fromScale(0.042 * scale, 0.072 * scale)
+	holder.Size = UDim2.fromScale(0.042 * scale, (0.072 * scale) / _canvasScaleY)
 	holder.Position = UDim2.fromScale(x, y)
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
 	holder.BackgroundTransparency = 1
@@ -182,13 +256,14 @@ local function drawInkPineTree(parent: Frame, x: number, y: number, scale: numbe
 			bough.Parent = holder
 		end
 	end
+	registerRevealItem(holder, rowVal)
 end
 
 -- Procedural hand-drawn jagged mountain range with ink ridge & hatch strokes (matching Image 2!)
-local function drawInkMountain(parent: Frame, cx: number, cy: number, widthScale: number, heightScale: number)
+local function drawInkMountain(parent: Frame, cx: number, cy: number, widthScale: number, heightScale: number, rowVal: number)
 	local mFrame = Instance.new("Frame")
 	mFrame.Name = "InkMountain"
-	mFrame.Size = UDim2.fromScale(widthScale, heightScale)
+	mFrame.Size = UDim2.fromScale(widthScale, heightScale / _canvasScaleY)
 	mFrame.Position = UDim2.fromScale(cx, cy)
 	mFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 	mFrame.BackgroundTransparency = 1
@@ -237,6 +312,7 @@ local function drawInkMountain(parent: Frame, cx: number, cy: number, widthScale
 			hatch.Parent = mFrame
 		end
 	end
+	registerRevealItem(mFrame, rowVal)
 end
 
 local function isTooCloseToPath(pt: Vector2, nodePositions: { Vector2 }, segments: { { a: Vector2, b: Vector2 } }): boolean
@@ -479,6 +555,7 @@ local function renderMap(state: RunMapState)
 	end
 
 	table.clear(_dashes)
+	table.clear(_revealItems)
 	_artLayer:ClearAllChildren()
 	for _, ch in _canvas:GetChildren() do
 		if ch.Name ~= "PlayerAvatarToken" and ch.Name ~= "ArtLayer" then
@@ -486,7 +563,13 @@ local function renderMap(state: RunMapState)
 		end
 	end
 
+	_canvasScaleY = math.max(1, 1 + (map.totalRows - 5) * 0.22)
+	_canvas.Size = UDim2.fromScale(1, _canvasScaleY)
+	_canvas.AnchorPoint = Vector2.new(0.5, 0)
+
 	local currentNode = map.nodes[map.currentNodeId]
+	local currentRow = if currentNode then currentNode.row else 1
+	_canvas.Position = UDim2.fromScale(0.5, getCanvasTargetY(currentRow, map.totalRows, _canvasScaleY))
 	local reachableSet: { [string]: boolean } = {}
 	if currentNode then
 		for _, nextId in currentNode.nextIds do
@@ -510,38 +593,41 @@ local function renderMap(state: RunMapState)
 				local p2Vec = Vector2.new(p2UDim.X.Scale, p2UDim.Y.Scale)
 				table.insert(segments, { a = p1Vec, b = p2Vec })
 				local isActivePath = (node.id == map.currentNodeId and reachableSet[nextId] == true)
-				drawDashedInkTrail(_canvas, p1UDim, p2UDim, isActivePath)
+				drawDashedInkTrail(_canvas, p1UDim, p2UDim, isActivePath, node.row, nextNode.row)
 			end
 		end
 	end
 	updateTrailGeometry()
 
-	-- Hand-drawn Mountain Ranges in margins (exact Image 2 composition!)
+	-- Hand-drawn Mountain Ranges in margins across the taller map
 	local mountainSpots = {
-		{ x = 0.21, y = 0.36, w = 0.32, h = 0.17 },
-		{ x = 0.18, y = 0.56, w = 0.24, h = 0.13 },
-		{ x = 0.80, y = 0.78, w = 0.26, h = 0.14 },
+		{ x = 0.20, y = 0.22, w = 0.30, h = 0.16 },
+		{ x = 0.19, y = 0.48, w = 0.28, h = 0.15 },
+		{ x = 0.80, y = 0.68, w = 0.26, h = 0.14 },
+		{ x = 0.78, y = 0.86, w = 0.24, h = 0.13 },
 	}
 	for _, ms in mountainSpots do
 		if not isTooCloseToPath(Vector2.new(ms.x, ms.y), nodePositions, segments) then
-			drawInkMountain(_artLayer, ms.x, ms.y, ms.w, ms.h)
+			local rowVal = 1 + ((1 - ms.y) * (map.totalRows - 1))
+			drawInkMountain(_artLayer, ms.x, ms.y, ms.w, ms.h, rowVal)
 		end
 	end
 
-	-- Dense Hand-Drawn Ink Pine Forest filling left & right flanks around the trail (72 candidate trees!)
+	-- Dense Hand-Drawn Ink Pine Forest filling left & right flanks around the extended trail
 	local rng = Random.new(map.mapIndex * 7919)
+	local gyCount = math.round(10 * _canvasScaleY)
 	for gx = 1, 11 do
-		for gy = 1, 10 do
+		for gy = 1, gyCount do
 			local tx = 0.055 + ((gx - 1) / 10) * 0.89 + (rng:NextNumber() - 0.5) * 0.035
-			local ty = 0.075 + ((gy - 1) / 9) * 0.85 + (rng:NextNumber() - 0.5) * 0.035
+			local ty = 0.05 + ((gy - 1) / math.max(1, gyCount - 1)) * 0.90 + (rng:NextNumber() - 0.5) * (0.03 / _canvasScaleY)
 			tx = math.clamp(tx, 0.05, 0.95)
-			ty = math.clamp(ty, 0.07, 0.93)
+			ty = math.clamp(ty, 0.04, 0.96)
 			local pt = Vector2.new(tx, ty)
 
-			-- Skip mountain cores so trees frame the mountains cleanly like Image 2
+			-- Skip mountain cores so trees frame the mountains cleanly
 			local onMountain = false
 			for _, ms in mountainSpots do
-				if math.abs(tx - ms.x) < ms.w * 0.36 and math.abs(ty - ms.y) < ms.h * 0.38 then
+				if math.abs(tx - ms.x) < ms.w * 0.36 and math.abs(ty - ms.y) < (ms.h / _canvasScaleY) * 0.45 then
 					onMountain = true
 					break
 				end
@@ -550,7 +636,8 @@ local function renderMap(state: RunMapState)
 			if not onMountain and not isTooCloseToPath(pt, nodePositions, segments) then
 				if rng:NextNumber() < 0.78 then
 					local sc = 0.78 + rng:NextNumber() * 0.44
-					drawInkPineTree(_artLayer, tx, ty, sc)
+					local rowVal = 1 + ((1 - ty) * (map.totalRows - 1))
+					drawInkPineTree(_artLayer, tx, ty, sc, rowVal)
 				end
 			end
 		end
@@ -575,6 +662,7 @@ local function renderMap(state: RunMapState)
 		btn.Parent = _canvas
 
 		buildInkNodeArtwork(btn, node.kind, Color3.fromRGB(132, 32, 18), isCurrent, isReachable)
+		registerRevealItem(btn, node.row)
 
 		if isReachable then
 			btn.MouseEnter:Connect(function()
@@ -593,6 +681,12 @@ local function renderMap(state: RunMapState)
 					TweenInfo.new(0.62, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
 					{ Position = destPos }
 				)
+				TweenService:Create(
+					_canvas :: Frame,
+					TweenInfo.new(0.62, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+					{ Position = UDim2.fromScale(0.5, getCanvasTargetY(node.row, map.totalRows, _canvasScaleY)) }
+				):Play()
+				applyRevealMask(node.row, true)
 				moveTween:Play()
 				moveTween.Completed:Wait()
 				_lastNodeId = node.id
@@ -600,6 +694,8 @@ local function renderMap(state: RunMapState)
 			end)
 		end
 	end
+
+	applyRevealMask(currentRow, false)
 
 	if currentNode then
 		local token = ensurePlayerToken(_canvas)
@@ -650,6 +746,7 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 	innerRule.Position = UDim2.fromScale(0.5, 0.5)
 	innerRule.AnchorPoint = Vector2.new(0.5, 0.5)
 	innerRule.BackgroundTransparency = 1
+	innerRule.ClipsDescendants = true
 	innerRule.ZIndex = 2
 	innerRule.Parent = parchment
 	local ruleStroke = Instance.new("UIStroke")
