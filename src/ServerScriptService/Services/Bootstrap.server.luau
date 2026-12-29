@@ -1,0 +1,87 @@
+--!strict
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+
+local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
+local SaveService = require(script.Parent.SaveService)
+local DifficultyService = require(script.Parent.DifficultyService)
+
+-- Enforce landscape on mobile devices from join
+StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
+
+RemoteRegistry.InitServer()
+SaveService.Start()
+
+local getProfileFn = RemoteRegistry.GetFunction("GetProfile")
+local updateSettingsFn = RemoteRegistry.GetFunction("UpdateSettings")
+local selectDifficultyFn = RemoteRegistry.GetFunction("SelectDifficulty")
+
+-- Simple per-player rate limiting for remote calls
+local _lastCallTime: { [number]: { [string]: number } } = {}
+
+local function allowRate(player: Player, key: string, cooldown: number): boolean
+	local now = os.clock()
+	local byPlayer = _lastCallTime[player.UserId]
+	if not byPlayer then
+		byPlayer = {}
+		_lastCallTime[player.UserId] = byPlayer
+	end
+	local last = byPlayer[key] or 0
+	if now - last < cooldown then
+		return false
+	end
+	byPlayer[key] = now
+	return true
+end
+
+getProfileFn.OnServerInvoke = function(player: Player)
+	if not allowRate(player, "GetProfile", 0.25) then
+		return nil
+	end
+	return SaveService.GetProfile(player)
+end
+
+updateSettingsFn.OnServerInvoke = function(player: Player, rawSettings: any)
+	if not allowRate(player, "UpdateSettings", 0.1) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, clean = SaveService.UpdateSettings(player, rawSettings)
+	return { ok = ok, settings = clean }
+end
+
+selectDifficultyFn.OnServerInvoke = function(player: Player, rawDifficultyId: any)
+	if not allowRate(player, "SelectDifficulty", 0.25) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, result = DifficultyService.SelectDifficulty(player, rawDifficultyId)
+	if ok then
+		local def = result :: any
+		return {
+			ok = true,
+			difficultyId = def.id,
+			tarotTitle = def.tarotTitle,
+		}
+	end
+	return { ok = false, reason = result }
+end
+
+Players.PlayerAdded:Connect(function(player: Player)
+	SaveService.LoadPlayer(player)
+end)
+
+Players.PlayerRemoving:Connect(function(player: Player)
+	SaveService.UnloadPlayer(player)
+	DifficultyService.ClearPlayer(player)
+	_lastCallTime[player.UserId] = nil
+end)
+
+-- Handle players already present in Studio playtests
+for _, player in Players:GetPlayers() do
+	task.spawn(function()
+		SaveService.LoadPlayer(player)
+	end)
+end
+
+print("[DARK OMENS] Server Bootstrap initialized.")
