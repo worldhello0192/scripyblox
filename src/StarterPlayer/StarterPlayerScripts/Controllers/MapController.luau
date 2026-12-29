@@ -4,6 +4,7 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
@@ -14,6 +15,13 @@ local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type MapNode = GameTypes.MapNode
 type RunMapState = GameTypes.RunMapState
+
+type TrailLineRecord = {
+	frame: Frame,
+	p1: Vector2,
+	p2: Vector2,
+	thickness: number,
+}
 
 local MapController = {}
 
@@ -27,6 +35,7 @@ local _playerToken: ImageLabel? = nil
 local _transitionBanner: Frame? = nil
 local _transitionText: TextLabel? = nil
 local _lastNodeId: string? = nil
+local _trailLines: { TrailLineRecord } = {}
 local _onSelectNode: (node: MapNode) -> ()
 
 local NODE_ICONS: { [string]: string } = {
@@ -45,35 +54,70 @@ local function getNodeScreenPos(node: MapNode, totalRows: number): UDim2
 	return UDim2.fromScale(x, y)
 end
 
-local function drawTrail(parent: Frame, p1UDim: UDim2, p2UDim: UDim2, absSize: Vector2, active: boolean)
-	local p1 = Vector2.new(p1UDim.X.Scale * absSize.X, p1UDim.Y.Scale * absSize.Y)
-	local p2 = Vector2.new(p2UDim.X.Scale * absSize.X, p2UDim.Y.Scale * absSize.Y)
-	local diff = p2 - p1
-	local dist = diff.Magnitude
-	if dist < 2 then
+local function resolveCanvasPixelSize(): Vector2
+	if _canvas and _canvas.AbsoluteSize.X > 4 and _canvas.AbsoluteSize.Y > 4 then
+		return _canvas.AbsoluteSize
+	end
+	local cam = Workspace.CurrentCamera
+	local vp = if cam and cam.ViewportSize.X > 0 then cam.ViewportSize else Vector2.new(1280, 720)
+	return Vector2.new(vp.X * 0.84 * 0.92, vp.Y * 0.76 * 0.76)
+end
+
+local function updateTrailLineGeometry()
+	local size = resolveCanvasPixelSize()
+	for _, rec in _trailLines do
+		if rec.frame.Parent then
+			local dx = (rec.p2.X - rec.p1.X) * size.X
+			local dy = (rec.p2.Y - rec.p1.Y) * size.Y
+			local dist = math.sqrt(dx * dx + dy * dy)
+			rec.frame.Size = UDim2.fromOffset(dist, rec.thickness)
+			rec.frame.Rotation = math.deg(math.atan2(dy, dx))
+		end
+	end
+end
+
+local function drawTrail(parent: Frame, p1UDim: UDim2, p2UDim: UDim2, active: boolean)
+	local p1Scale = Vector2.new(p1UDim.X.Scale, p1UDim.Y.Scale)
+	local p2Scale = Vector2.new(p2UDim.X.Scale, p2UDim.Y.Scale)
+	if (p2Scale - p1Scale).Magnitude < 0.001 then
 		return
 	end
 
-	-- Base ink path line
+	local midScale = (p1Scale + p2Scale) * 0.5
+	local thickness = if active then 4 else 2
+
+	-- Base ink path line positioned in Scale at exact midpoint; pixel length & angle synced reactively
 	local line = Instance.new("Frame")
-	line.Size = UDim2.new(0, dist, 0, if active then 4 else 2)
-	line.Position = UDim2.fromOffset((p1.X + p2.X) * 0.5, (p1.Y + p2.Y) * 0.5)
+	line.Name = "TrailLine"
+	line.Position = UDim2.fromScale(midScale.X, midScale.Y)
 	line.AnchorPoint = Vector2.new(0.5, 0.5)
-	line.Rotation = math.deg(math.atan2(diff.Y, diff.X))
 	line.BackgroundColor3 = if active then ThemeConfig.Colors.BloodCrimson else ThemeConfig.Colors.InkBlack
 	line.BackgroundTransparency = if active then 0.2 else 0.45
 	line.BorderSizePixel = 0
 	line.ZIndex = 1
 	line.Parent = parent
 
-	-- Stepping trail dots along the path
-	local steps = math.max(3, math.floor(dist / 22))
+	table.insert(_trailLines, {
+		frame = line,
+		p1 = p1Scale,
+		p2 = p2Scale,
+		thickness = thickness,
+	})
+
+	-- Stepping trail dots placed strictly in Scale so they stay collinear at any resolution or tween state
+	local cam = Workspace.CurrentCamera
+	local vp = if cam and cam.ViewportSize.X > 0 then cam.ViewportSize else Vector2.new(1280, 720)
+	local fullOpenSize = Vector2.new(vp.X * 0.84 * 0.92, vp.Y * 0.76 * 0.76)
+	local estDist = ((p2Scale - p1Scale) * fullOpenSize).Magnitude
+	local steps = math.clamp(math.floor(estDist / 24), 4, 14)
+
 	for s = 1, steps - 1 do
 		local t = s / steps
-		local pt = p1:Lerp(p2, t)
+		local ptScale = p1Scale:Lerp(p2Scale, t)
 		local dot = Instance.new("Frame")
+		dot.Name = "TrailDot"
 		dot.Size = UDim2.fromOffset(if active then 7 else 5, if active then 7 else 5)
-		dot.Position = UDim2.fromOffset(pt.X, pt.Y)
+		dot.Position = UDim2.fromScale(ptScale.X, ptScale.Y)
 		dot.AnchorPoint = Vector2.new(0.5, 0.5)
 		dot.BackgroundColor3 = if active then ThemeConfig.Colors.CandleAmber else ThemeConfig.Colors.InkBlack
 		dot.BackgroundTransparency = if active then 0.15 else 0.55
@@ -137,6 +181,7 @@ local function renderMap(state: RunMapState)
 		_candlesBadge.Text = `Velas: {string.rep("🕯", c)}{string.rep("✕", math.max(0, mc - c))}`
 	end
 
+	table.clear(_trailLines)
 	for _, ch in _canvas:GetChildren() do
 		if ch.Name ~= "PlayerAvatarToken" then
 			ch:Destroy()
@@ -185,11 +230,6 @@ local function renderMap(state: RunMapState)
 		end
 	end
 
-	local absSize = _canvas.AbsoluteSize
-	if absSize.X < 100 or absSize.Y < 80 then
-		absSize = Vector2.new(860, 360)
-	end
-
 	for _, id in map.nodeOrder do
 		local node = map.nodes[id]
 		local p1UDim = getNodeScreenPos(node, map.totalRows)
@@ -198,10 +238,11 @@ local function renderMap(state: RunMapState)
 			if nextNode then
 				local p2UDim = getNodeScreenPos(nextNode, map.totalRows)
 				local isActivePath = (node.id == map.currentNodeId and reachableSet[nextId] == true)
-				drawTrail(_canvas, p1UDim, p2UDim, absSize, isActivePath)
+				drawTrail(_canvas, p1UDim, p2UDim, isActivePath)
 			end
 		end
 	end
+	updateTrailLineGeometry()
 
 	for _, id in map.nodeOrder do
 		local node = map.nodes[id]
@@ -357,6 +398,7 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 	canvas.BackgroundTransparency = 1
 	canvas.Parent = parchment
 	_canvas = canvas
+	canvas:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateTrailLineGeometry)
 
 	local banner = Instance.new("Frame")
 	banner.Size = UDim2.new(0.62, 0, 0.24, 0)
