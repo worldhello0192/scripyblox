@@ -31,5 +31,5 @@ scripyblox/
 3. Aplique as alterações no Roblox Studio via MCP (`Roblox_Studio`).
 4. Após cada alteração aplicada no Roblox Studio, execute automaticamente o commit e push:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts/sync_github.ps1 -Message "feat(escopo): descrição da mudança"
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass; & "C:\Users\AMD\.gemini\config\plugins\github\skills\github\scripts\gh.cmd" auth status | Out-Null; & "C:\Users\AMD\.gemini\antigravity\scratch\scripyblox\scripts\sync_github.ps1" -Message "feat(escopo): descrição da mudança"
    ```

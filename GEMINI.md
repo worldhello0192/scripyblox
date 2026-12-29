@@ -23,9 +23,9 @@ Este projeto é desenvolvido de forma **modular e incremental** no **Roblox Stud
 **Sempre** que você alterar, criar ou remover qualquer script, módulo, cena/estrutura documentada ou configuração no **Roblox Studio**, siga este fluxo **automaticamente** ao concluir a alteração (sem precisar esperar o usuário pedir commit):
 
 1. Salve/atualize os arquivos `.luau` (e `docs/` se aplicável) correspondentes neste workspace `scripyblox/`.
-2. Execute o script de sincronização automática com uma mensagem no padrão **Conventional Commits** (`feat`, `fix`, `refactor`, `perf`, `docs`, `chore`):
+2. Execute o script de sincronização automática (incluindo `gh.cmd` no comando para ativar o proxy autenticado do plugin GitHub no sandbox) com uma mensagem no padrão **Conventional Commits** (`feat`, `fix`, `refactor`, `perf`, `docs`, `chore`):
    ```powershell
-   powershell -ExecutionPolicy Bypass -File "C:\Users\AMD\.gemini\antigravity\scratch\scripyblox\scripts\sync_github.ps1" -Message "<tipo>(<escopo>): <resumo conciso>"
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass; & "C:\Users\AMD\.gemini\config\plugins\github\skills\github\scripts\gh.cmd" auth status | Out-Null; & "C:\Users\AMD\.gemini\antigravity\scratch\scripyblox\scripts\sync_github.ps1" -Message "<tipo>(<escopo>): <resumo conciso>"
    ```
 3. Informe na resposta ao usuário o link do commit gerado no GitHub (`https://github.com/worldhello0192/scripyblox/commit/...`) junto com um resumo breve do que foi alterado no Studio.
 
