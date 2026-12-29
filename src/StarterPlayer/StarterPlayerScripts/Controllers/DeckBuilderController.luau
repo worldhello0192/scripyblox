@@ -241,7 +241,7 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 		col.BackgroundTransparency = 1
 		col.Parent = root
 
-		local view = CardView.Create(col, UDim2.new(0.9, 0, 0.72, 0), UDim2.new(0.5, 0, 0.38, 0))
+		local view = CardView.Create(col, UDim2.new(0.9, 0, 0.72, 0), UDim2.new(0.5, 0, 0.38, 0), true)
 		view.artButton.Activated:Connect(function()
 			AudioController.PlaySFX("Confirm", 1.0, 0.35)
 			openIllustrationPicker(i)

@@ -9,6 +9,7 @@ local SaveService = require(script.Parent.SaveService)
 local DifficultyService = require(script.Parent.DifficultyService)
 local DeckService = require(script.Parent.DeckService)
 local CombatService = require(script.Parent.CombatService)
+local MapService = require(script.Parent.MapService)
 
 -- Enforce landscape on mobile devices from join
 StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
@@ -27,6 +28,10 @@ local drawCardFn = RemoteRegistry.GetFunction("DrawCard")
 local sacrificeLaneFn = RemoteRegistry.GetFunction("SacrificeLane")
 local playCardFn = RemoteRegistry.GetFunction("PlayCard")
 local endTurnFn = RemoteRegistry.GetFunction("EndTurn")
+local initRunMapsFn = RemoteRegistry.GetFunction("InitRunMaps")
+local getMapStateFn = RemoteRegistry.GetFunction("GetMapState")
+local selectMapNodeFn = RemoteRegistry.GetFunction("SelectMapNode")
+local completeMapNodeFn = RemoteRegistry.GetFunction("CompleteMapNode")
 
 -- Simple per-player rate limiting for remote calls
 local _lastCallTime: { [number]: { [string]: number } } = {}
@@ -157,6 +162,42 @@ endTurnFn.OnServerInvoke = function(player: Player)
 	return { ok = false, reason = res }
 end
 
+initRunMapsFn.OnServerInvoke = function(player: Player)
+	if not allowRate(player, "InitRunMaps", 0.25) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	return { ok = true, state = MapService.InitRun(player) }
+end
+
+getMapStateFn.OnServerInvoke = function(player: Player)
+	if not allowRate(player, "GetMapState", 0.2) then
+		return nil
+	end
+	return MapService.GetState(player)
+end
+
+selectMapNodeFn.OnServerInvoke = function(player: Player, nodeId: any)
+	if not allowRate(player, "SelectMapNode", 0.2) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, res = MapService.SelectNode(player, nodeId)
+	if ok then
+		return { ok = true, data = res }
+	end
+	return { ok = false, reason = res }
+end
+
+completeMapNodeFn.OnServerInvoke = function(player: Player)
+	if not allowRate(player, "CompleteMapNode", 0.2) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, res = MapService.CompleteCurrentNode(player)
+	if ok then
+		return { ok = true, data = res }
+	end
+	return { ok = false, reason = res }
+end
+
 Players.PlayerAdded:Connect(function(player: Player)
 	SaveService.LoadPlayer(player)
 end)
@@ -166,6 +207,7 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	DifficultyService.ClearPlayer(player)
 	DeckService.ClearPlayer(player)
 	CombatService.ClearPlayer(player)
+	MapService.ClearPlayer(player)
 	_lastCallTime[player.UserId] = nil
 end)
 

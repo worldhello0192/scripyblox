@@ -28,6 +28,7 @@ export type CombatState = {
 	drawPile: { CardInstance },
 	playerLanes: { [number]: CardInstance? },
 	enemyLanes: { [number]: CardInstance? },
+	enemyQueue: { [number]: CardInstance? },
 	enemyHealthMult: number,
 	enemyAttackMult: number,
 	events: { CombatEvent },
@@ -93,11 +94,14 @@ local function createEnemyCard(state: CombatState): CardInstance
 end
 
 local function buildSnapshot(state: CombatState): CombatSnapshot
-	local pLanes: { [number]: CardInstance? } = {}
-	local eLanes: { [number]: CardInstance? } = {}
+	local pLanes: { [any]: CardInstance? } = {}
+	local eLanes: { [any]: CardInstance? } = {}
+	local eQueue: { [any]: CardInstance? } = {}
 	for i = 1, LANE_COUNT do
-		pLanes[i] = state.playerLanes[i]
-		eLanes[i] = state.enemyLanes[i]
+		local key = tostring(i)
+		pLanes[key] = state.playerLanes[i]
+		eLanes[key] = state.enemyLanes[i]
+		eQueue[key] = state.enemyQueue[i]
 	end
 	return {
 		turn = state.turn,
@@ -110,6 +114,7 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		hand = state.hand,
 		playerLanes = pLanes,
 		enemyLanes = eLanes,
+		enemyQueue = eQueue,
 		events = state.events,
 	}
 end
@@ -351,14 +356,46 @@ end
 local function runEnemyAITurn(state: CombatState)
 	applyTurnStartRegen(state, "Enemy")
 
-	-- Coherent AI: 1) block strongest unblocked player attacker, or 2) pressure open lane
-	local emptyEnemyLanes: { number } = {}
+	-- 1. Advance queued cards into active enemyLanes if the lane is free
+	for lane = 1, LANE_COUNT do
+		local queued = state.enemyQueue[lane]
+		if queued and state.enemyLanes[lane] == nil then
+			state.enemyQueue[lane] = nil
+			state.enemyLanes[lane] = queued
+			pushEvent(state, {
+				kind = "Play",
+				side = "Enemy",
+				lane = lane,
+				text = `{queued.name} avançou para a coluna {lane}!`,
+			})
+			if SigilSystem.HasSigil(queued, "Investida") then
+				resolveSingleAttack(state, "Enemy", lane, 1)
+			end
+		end
+	end
+
+	if checkVictoryOrDefeat(state) then
+		return
+	end
+
+	-- 2. Active enemy lanes attack
+	for lane = 1, LANE_COUNT do
+		if state.enemyLanes[lane] ~= nil then
+			resolveSingleAttack(state, "Enemy", lane, 1)
+			if checkVictoryOrDefeat(state) then
+				return
+			end
+		end
+	end
+
+	-- 3. Queue next turn's enemy card in enemyQueue (1 turn telegraph!)
+	local emptyQueueLanes: { number } = {}
 	local priorityBlockLane: number? = nil
 	local highestThreat = 0
 
 	for lane = 1, LANE_COUNT do
-		if state.enemyLanes[lane] == nil then
-			table.insert(emptyEnemyLanes, lane)
+		if state.enemyQueue[lane] == nil and state.enemyLanes[lane] == nil then
+			table.insert(emptyQueueLanes, lane)
 			local pCard = state.playerLanes[lane]
 			if pCard and pCard.attack > highestThreat then
 				highestThreat = pCard.attack
@@ -367,33 +404,16 @@ local function runEnemyAITurn(state: CombatState)
 		end
 	end
 
-	if #emptyEnemyLanes > 0 then
-		local chosenLane = priorityBlockLane or emptyEnemyLanes[math.random(1, #emptyEnemyLanes)]
+	if #emptyQueueLanes > 0 then
+		local chosenLane = priorityBlockLane or emptyQueueLanes[math.random(1, #emptyQueueLanes)]
 		local enemyCard = createEnemyCard(state)
-		state.enemyLanes[chosenLane] = enemyCard
+		state.enemyQueue[chosenLane] = enemyCard
 		pushEvent(state, {
-			kind = "Play",
+			kind = "Turn",
 			side = "Enemy",
 			lane = chosenLane,
-			text = `Oponente invocou {enemyCard.name} na coluna {chosenLane}.`,
+			text = `Oponente preparou {enemyCard.name} na coluna {chosenLane}.`,
 		})
-
-		if SigilSystem.HasSigil(enemyCard, "Investida") then
-			resolveSingleAttack(state, "Enemy", chosenLane, 1)
-		end
-	end
-
-	if checkVictoryOrDefeat(state) then
-		return
-	end
-
-	for lane = 1, LANE_COUNT do
-		if state.enemyLanes[lane] ~= nil then
-			resolveSingleAttack(state, "Enemy", lane, 1)
-			if checkVictoryOrDefeat(state) then
-				return
-			end
-		end
 	end
 end
 
@@ -429,14 +449,17 @@ function CombatService.StartCombat(player: Player): (boolean, CombatSnapshot | s
 		drawPile = drawCopy,
 		playerLanes = {},
 		enemyLanes = {},
+		enemyQueue = {},
 		enemyHealthMult = hpMult,
 		enemyAttackMult = atkMult,
 		events = {},
 	}
 
-	-- Spawn 1 initial enemy creature on an outer/middle lane
+	-- Spawn 1 initial enemy creature + 1 telegraphed card in enemyQueue
 	local startLane = math.random(1, LANE_COUNT)
 	state.enemyLanes[startLane] = createEnemyCard(state)
+	local prepLane = (startLane % LANE_COUNT) + 1
+	state.enemyQueue[prepLane] = createEnemyCard(state)
 	pushEvent(state, {
 		kind = "Turn",
 		side = "Enemy",

@@ -13,6 +13,7 @@ local CombatController = require(script.Parent.CombatController)
 local DeckBuilderController = require(script.Parent.DeckBuilderController)
 local DifficultyController = require(script.Parent.DifficultyController)
 local HandDeckController = require(script.Parent.HandDeckController)
+local MapController = require(script.Parent.MapController)
 local MenuController = require(script.Parent.MenuController)
 local SettingsController = require(script.Parent.SettingsController)
 local VFXController = require(script.Parent.VFXController)
@@ -42,6 +43,9 @@ function MainController.Start()
 	local getStarterIllFn = RemoteRegistry.GetFunction("GetStarterIllustrations")
 	local confirmStarterDeckFn = RemoteRegistry.GetFunction("ConfirmStarterDeck")
 	local startCombatFn = RemoteRegistry.GetFunction("StartCombat")
+	local initRunMapsFn = RemoteRegistry.GetFunction("InitRunMaps")
+	local selectMapNodeFn = RemoteRegistry.GetFunction("SelectMapNode")
+	local completeMapNodeFn = RemoteRegistry.GetFunction("CompleteMapNode")
 
 	local profile = getProfileFn:InvokeServer()
 	local settings: PlayerSettings = if profile and profile.settings
@@ -89,9 +93,51 @@ function MainController.Start()
 		end,
 	})
 
-	CombatController.Init({
-		onExit = function()
+	local function finishActiveNode()
+		local res = completeMapNodeFn:InvokeServer()
+		if res and res.ok and res.data then
+			local st = res.data.state
+			if st.runCompleted then
+				MenuController.Show()
+			elseif res.data.advancedMap then
+				MapController.PlayMapTransition(st)
+			else
+				MapController.Show(st)
+			end
+		else
 			MenuController.Show()
+		end
+	end
+
+	MapController.Init({
+		onSelectNode = function(node)
+			local res = selectMapNodeFn:InvokeServer(node.id)
+			if not (res and res.ok) then
+				return
+			end
+			MapController.Hide()
+			if node.kind == "Combat" or node.kind == "ModifiedCombat" or node.kind == "Boss" then
+				local cRes = startCombatFn:InvokeServer()
+				if cRes and cRes.ok and cRes.snapshot then
+					CombatController.Show(cRes.snapshot)
+				else
+					MapController.Show(res.data.state)
+				end
+			else
+				-- Stage 5 will expand Campfire, Shop & Special Events
+				finishActiveNode()
+			end
+		end,
+	})
+
+	CombatController.Init({
+		onExit = function(won: boolean)
+			if won then
+				finishActiveNode()
+			else
+				CameraController.SetMode("Seated")
+				MenuController.Show()
+			end
 		end,
 	})
 
@@ -100,12 +146,16 @@ function MainController.Start()
 			MenuController.Show()
 		end,
 		onStartCombat = function()
-			local res = startCombatFn:InvokeServer()
-			if res and res.ok and res.snapshot then
-				CombatController.Show(res.snapshot)
+			local mapRes = initRunMapsFn:InvokeServer()
+			if mapRes and mapRes.ok and mapRes.state then
+				MapController.PlayMapTransition(mapRes.state)
 			else
-				warn("[MainController] Failed to start combat:", res and res.reason)
-				MenuController.Show()
+				local res = startCombatFn:InvokeServer()
+				if res and res.ok and res.snapshot then
+					CombatController.Show(res.snapshot)
+				else
+					MenuController.Show()
+				end
 			end
 		end,
 	})

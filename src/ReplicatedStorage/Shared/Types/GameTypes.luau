@@ -53,6 +53,7 @@ export type ClientScreenState =
 	| "Difficulty"
 	| "DeckBuilder"
 	| "DeckReady"
+	| "Map"
 	| "Combat"
 
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"
@@ -77,7 +78,46 @@ export type CombatSnapshot = {
 	hand: { CardInstance },
 	playerLanes: { [number]: CardInstance? },
 	enemyLanes: { [number]: CardInstance? },
+	enemyQueue: { [number]: CardInstance? },
 	events: { CombatEvent },
+}
+
+export type MapNodeKind =
+	"Start"
+	| "Combat"
+	| "ModifiedCombat"
+	| "Campfire"
+	| "Shop"
+	| "Event"
+	| "Boss"
+
+export type MapNode = {
+	id: string,
+	row: number,
+	col: number,
+	kind: MapNodeKind,
+	label: string,
+	nextIds: { string },
+	visited: boolean,
+}
+
+export type MapGraph = {
+	mapIndex: number, -- 1..7
+	sinId: string,
+	title: string,
+	subtitle: string,
+	accentColor: Color3,
+	nodes: { [string]: MapNode },
+	nodeOrder: { string },
+	currentNodeId: string,
+	totalRows: number,
+}
+
+export type RunMapState = {
+	mapOrder: { string },
+	currentMapIndex: number,
+	currentMap: MapGraph,
+	runCompleted: boolean,
 }
 
 export type ResourceType = "Free" | "Blood" | "Bones"

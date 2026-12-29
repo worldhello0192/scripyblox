@@ -64,7 +64,7 @@ StarterPlayer/StarterPlayerScripts/
   - Catálogo de cartas, espécies, hand-drawn card frame, distribuição dos 10 pontos (Ataque = 2, Vida = 1), seleção de ilustrações e baralho.
 - [x] **Etapa 3 — Combate** *(concluída e testada em Playtest)*
   - Tabuleiro 4x2, balança central (±5), Sangue e Ossos, sacrifícios, 10 sigilos iniciais e IA tática.
-- [ ] **Etapa 4 — Mapas & Geração Procedural**
+- [x] **Etapa 4 — Mapas & Geração Procedural** *(concluída e testada em Playtest)*
   - Mapa físico na mesa, geração ramificada (8–11 nós) garantida até o chefe, navegação e transições físicas de mapa.
 - [ ] **Etapa 5 — Eventos**
   - Fogueira (risco crescente 15%→90%), Vendedora de espólios, Sacrifício, Fusão, Troféu, Triturador, Perda de atributos, Sigilo negativo.

@@ -16,7 +16,10 @@ local CAMERA_PRIORITY = Enum.RenderPriority.Camera.Value + 1
 
 local _started = false
 local _sensitivity = 1.0
-local _baseCFrame = CFrame.new(0, 6.2, 6.4) * CFrame.Angles(math.rad(-26), 0, 0)
+local _seatedCFrame = CFrame.new(0, 6.2, 5.8) * CFrame.Angles(math.rad(-26), 0, 0)
+local _tableCombatCFrame = CFrame.lookAt(Vector3.new(0, 7.6, 3.2), Vector3.new(0, 3.55, -0.2))
+local _targetBaseCFrame = _seatedCFrame
+local _baseCFrame = _seatedCFrame
 local _currentYaw = 0
 local _currentPitch = 0
 local _shakeIntensity = 0
@@ -31,7 +34,15 @@ local function resolveAnchorCFrame(): CFrame
 			return anchor.CFrame
 		end
 	end
-	return _baseCFrame
+	return _seatedCFrame
+end
+
+function CameraController.SetMode(mode: "Seated" | "TableCombat")
+	if mode == "TableCombat" then
+		_targetBaseCFrame = _tableCombatCFrame
+	else
+		_targetBaseCFrame = _seatedCFrame
+	end
 end
 
 function CameraController.ApplySettings(settings: PlayerSettings)
@@ -50,7 +61,9 @@ function CameraController.Start()
 	end
 	_started = true
 
-	_baseCFrame = resolveAnchorCFrame()
+	_seatedCFrame = resolveAnchorCFrame()
+	_baseCFrame = _seatedCFrame
+	_targetBaseCFrame = _seatedCFrame
 
 	RunService:BindToRenderStep(RENDER_KEY, CAMERA_PRIORITY, function(dt: number)
 		local camera = Workspace.CurrentCamera
@@ -63,6 +76,7 @@ function CameraController.Start()
 		end
 
 		camera.FieldOfView = 58
+		_baseCFrame = _baseCFrame:Lerp(_targetBaseCFrame, math.clamp(dt * 6, 0, 1))
 
 		local viewport = camera.ViewportSize
 		local targetYaw = 0

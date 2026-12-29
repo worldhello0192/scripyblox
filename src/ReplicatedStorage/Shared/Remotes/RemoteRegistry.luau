@@ -19,6 +19,10 @@ local REMOTE_SPECS = {
 	SacrificeLane = "RemoteFunction",
 	PlayCard = "RemoteFunction",
 	EndTurn = "RemoteFunction",
+	InitRunMaps = "RemoteFunction",
+	GetMapState = "RemoteFunction",
+	SelectMapNode = "RemoteFunction",
+	CompleteMapNode = "RemoteFunction",
 }
 
 local function getOrCreateFolder(): Folder

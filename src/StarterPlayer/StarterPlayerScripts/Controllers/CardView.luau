@@ -78,7 +78,7 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 	end
 end
 
-function CardView.Create(parent: Instance, size: UDim2, position: UDim2): CardViewHandle
+function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClickable: boolean?): CardViewHandle
 	local root = Instance.new("Frame")
 	root.Name = "CardFrame"
 	root.Size = size
@@ -135,6 +135,8 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2): CardVi
 	artButton.BorderSizePixel = 0
 	artButton.Text = ""
 	artButton.AutoButtonColor = false
+	artButton.Active = if artClickable then true else false
+	artButton.Selectable = if artClickable then true else false
 	artButton.Parent = root
 	Instance.new("UICorner", artButton).CornerRadius = UDim.new(0, 4)
 
