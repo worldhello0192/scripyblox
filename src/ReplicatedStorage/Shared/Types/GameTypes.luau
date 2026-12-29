@@ -127,6 +127,8 @@ export type CombatSnapshot = {
 	bossSinId: string?,
 	bossName: string?,
 	bossPhase: number?,
+	gold: number?,
+	goldAwarded: number?,
 	events: { CombatEvent },
 }
 

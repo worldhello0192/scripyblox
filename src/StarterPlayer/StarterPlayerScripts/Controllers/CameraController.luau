@@ -16,6 +16,9 @@ export type CameraMode =
 	| "CombatBoardTopDown"
 	| "CampfireFocus"
 	| "CampfireDeckPick"
+	| "AltarFocus"
+	| "AltarDeckPick"
+	| "ShopTopDown"
 	| "TableMap"
 
 local CameraController = {}
@@ -35,6 +38,11 @@ local _combatTopDownCFrame = CFrame.lookAt(Vector3.new(0.42, 9.35, 2.70), Vector
 local _campfireFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.05, 3.35), Vector3.new(0, 3.95, -0.35))
 -- [Campfire S / DeckPick] Open lower-table view for choosing which card from the deck to warm
 local _campfireDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.15, 2.65), Vector3.new(0, 3.55, 0.95))
+-- [Altar] Stone Sacrifice Altar focus (upright beneficiary monolith + flat offering slab + dagger stone)
+local _altarFocusCFrame = CFrame.lookAt(Vector3.new(0, 6.45, 4.05), Vector3.new(0, 3.88, -0.30))
+local _altarDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
+-- [Shop] Overhead top-down view framing the 2x4 cards grid + Coin Pot on the left (up = -Z prevents lookAt flip)
+local _shopTopDownCFrame = CFrame.lookAt(Vector3.new(-0.15, 9.10, 0.22), Vector3.new(-0.15, 3.50, 0.14), Vector3.new(0, 0, -1))
 -- Top-down parchment map angle
 local _tableMapCFrame = CFrame.lookAt(Vector3.new(0, 8.25, 0.08), Vector3.new(0, 3.57, 0.05))
 
@@ -94,6 +102,12 @@ function CameraController.SetMode(mode: CameraMode)
 		_targetBaseCFrame = _campfireFocusCFrame
 	elseif mode == "CampfireDeckPick" then
 		_targetBaseCFrame = _campfireDeckPickCFrame
+	elseif mode == "AltarFocus" then
+		_targetBaseCFrame = _altarFocusCFrame
+	elseif mode == "AltarDeckPick" then
+		_targetBaseCFrame = _altarDeckPickCFrame
+	elseif mode == "ShopTopDown" then
+		_targetBaseCFrame = _shopTopDownCFrame
 	elseif mode == "TableMap" then
 		_targetBaseCFrame = _tableMapCFrame
 	else

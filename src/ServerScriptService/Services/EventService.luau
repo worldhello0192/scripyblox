@@ -351,7 +351,11 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "SacrificeSigil" then
-		if action == "Transfer" then
+		if action == "Leave" then
+			state.completed = true
+			state.resultMessage = "Você deixou o Altar do Sacrifício sem oferecer criaturas."
+			return true, buildSnapshot(player, state)
+		elseif action == "Transfer" then
 			local donorUid = payload.donorUid
 			local targetUid = payload.targetUid
 			if type(donorUid) ~= "string" or type(targetUid) ~= "string" or donorUid == targetUid then

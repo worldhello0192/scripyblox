@@ -68,6 +68,10 @@ local _blinkTimer = 3.2
 
 local _handRow: Frame? = nil
 local _scaleLabel: TextLabel? = nil
+local _coinHudBadge: Frame? = nil
+local _coinHudLabel: TextLabel? = nil
+local _spoilsPlayed = false
+local _spoilsLayer: Frame? = nil
 local _resourceLabel: TextLabel? = nil
 local _candlesLabel: TextLabel? = nil
 local _statusLabel: TextLabel? = nil
@@ -830,13 +834,157 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		_endTurnBtn.Visible = isAction
 	end
 
+	if _coinHudBadge and _coinHudLabel then
+		local isTut = (_tutorialHooks ~= nil)
+		_coinHudBadge.Visible = not isTut
+		if not isTut and not _spoilsPlayed then
+			local g = snap.gold or 0
+			local aw = if snap.phase == "Victory" then (snap.goldAwarded or 0) else 0
+			_coinHudLabel.Text = tostring(math.max(0, g - aw))
+		end
+	end
+
 	if _resultModal and _resultLabel then
 		if _tutorialHooks then
 			_resultModal.Visible = false
 		elseif snap.phase == "Victory" then
-			_resultLabel.Text = "VITÓRIA!\nA balança pendeu ao seu favor."
-			_resultLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
-			_resultModal.Visible = true
+			local awarded = snap.goldAwarded or 0
+			local finalGold = snap.gold or 0
+			if not _spoilsPlayed and awarded > 0 then
+				_spoilsPlayed = true
+				_resultModal.Visible = false
+				task.spawn(function()
+					task.wait()
+					if _spoilsLayer and _gui and _gui.Enabled then
+						_spoilsLayer:ClearAllChildren()
+						local startGold = math.max(0, finalGold - awarded)
+						if _coinHudLabel then
+							_coinHudLabel.Text = tostring(startGold)
+						end
+
+						local banner = Instance.new("Frame")
+						banner.Size = UDim2.new(0, 350, 0, 114)
+						banner.Position = UDim2.fromScale(0.5, 0.44)
+						banner.AnchorPoint = Vector2.new(0.5, 0.5)
+						banner.ZIndex = 36
+						UIStyleUtil.StyleParchmentPanel(banner, ThemeConfig.Colors.CandleAmber)
+						banner.Parent = _spoilsLayer
+
+						local bScale = Instance.new("UIScale")
+						bScale.Scale = 0.72
+						bScale.Parent = banner
+						TweenService:Create(bScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+						local bTitle = Instance.new("TextLabel")
+						bTitle.Size = UDim2.new(0.92, 0, 0, 32)
+						bTitle.Position = UDim2.new(0.5, 0, 0.14, 0)
+						bTitle.AnchorPoint = Vector2.new(0.5, 0)
+						bTitle.BackgroundTransparency = 1
+						bTitle.Font = ThemeConfig.Fonts.Title
+						bTitle.Text = "ESPÓLIOS DA VITÓRIA"
+						bTitle.TextColor3 = ThemeConfig.Colors.CandleAmber
+						bTitle.TextScaled = true
+						bTitle.ZIndex = 37
+						bTitle.Parent = banner
+
+						local bAmt = Instance.new("TextLabel")
+						bAmt.Size = UDim2.new(0.92, 0, 0, 44)
+						bAmt.Position = UDim2.new(0.5, 0, 0.48, 0)
+						bAmt.AnchorPoint = Vector2.new(0.5, 0)
+						bAmt.BackgroundTransparency = 1
+						bAmt.Font = ThemeConfig.Fonts.Mono
+						bAmt.Text = `🪙 +{awarded} Moedas de Ouro`
+						bAmt.TextColor3 = Color3.fromRGB(255, 224, 112)
+						bAmt.TextScaled = true
+						bAmt.ZIndex = 37
+						bAmt.Parent = banner
+
+						AudioController.PlaySFX("Confirm", 1.15, 0.45)
+
+						local layerAbs = _spoilsLayer.AbsolutePosition
+						local layerSize = _spoilsLayer.AbsoluteSize
+						local targetCenter = if _coinHudBadge
+							then (_coinHudBadge.AbsolutePosition + _coinHudBadge.AbsoluteSize * 0.5) - layerAbs
+							else Vector2.new(layerSize.X - 70, 28)
+
+						local coinCount = math.clamp(awarded, 5, 10)
+						for i = 1, coinCount do
+							local coin = Instance.new("Frame")
+							coin.Size = UDim2.new(0, 30, 0, 30)
+							local angle = ((i - 1) / coinCount) * math.pi * 2
+							local startX = layerSize.X * 0.5 + math.cos(angle) * 68
+							local startY = layerSize.Y * 0.44 + 48 + math.sin(angle) * 26
+							coin.Position = UDim2.fromOffset(startX, startY)
+							coin.AnchorPoint = Vector2.new(0.5, 0.5)
+							coin.BackgroundColor3 = Color3.fromRGB(246, 198, 72)
+							coin.BorderSizePixel = 0
+							coin.ZIndex = 38
+							coin.Parent = _spoilsLayer
+							Instance.new("UICorner", coin).CornerRadius = UDim.new(1, 0)
+							local cStroke = Instance.new("UIStroke")
+							cStroke.Color = Color3.fromRGB(255, 240, 170)
+							cStroke.Thickness = 2
+							cStroke.Parent = coin
+							local cLbl = Instance.new("TextLabel")
+							cLbl.Size = UDim2.fromScale(1, 1)
+							cLbl.BackgroundTransparency = 1
+							cLbl.Font = ThemeConfig.Fonts.Title
+							cLbl.Text = "🪙"
+							cLbl.TextScaled = true
+							cLbl.ZIndex = 39
+							cLbl.Parent = coin
+
+							local cScale = Instance.new("UIScale")
+							cScale.Scale = 0.2
+							cScale.Parent = coin
+							TweenService:Create(cScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+							task.delay(0.45 + (i - 1) * 0.065, function()
+								if not coin.Parent then
+									return
+								end
+								local flyTw = TweenService:Create(coin, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+									Position = UDim2.fromOffset(targetCenter.X, targetCenter.Y),
+									Size = UDim2.new(0, 18, 0, 18),
+									Rotation = 180,
+								})
+								flyTw:Play()
+								flyTw.Completed:Connect(function()
+									if coin.Parent then
+										coin:Destroy()
+									end
+									if _coinHudLabel then
+										local frac = i / coinCount
+										_coinHudLabel.Text = tostring(math.round(startGold + awarded * frac))
+									end
+									if _coinHudBadge then
+										local badgeScale = _coinHudBadge:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", _coinHudBadge)
+										badgeScale.Scale = 1.18
+										TweenService:Create(badgeScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+									end
+									AudioController.PlaySFX("Hover", 1.25 + i * 0.03, 0.22)
+								end)
+							end)
+						end
+
+						task.wait(0.45 + coinCount * 0.065 + 0.50)
+						if _spoilsLayer then
+							_spoilsLayer:ClearAllChildren()
+						end
+					end
+					if _resultModal and _resultLabel and _gui and _gui.Enabled and _snapshot and _snapshot.phase == "Victory" then
+						_resultLabel.Text = `VITÓRIA!\nEspólios recolhidos: +{awarded} Ouro\nA balança pendeu ao seu favor.`
+						_resultLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
+						_resultModal.Visible = true
+					end
+				end)
+			else
+				_resultLabel.Text = if awarded > 0
+					then `VITÓRIA!\nEspólios recolhidos: +{awarded} Ouro\nA balança pendeu ao seu favor.`
+					else "VITÓRIA!\nA balança pendeu ao seu favor."
+				_resultLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
+				_resultModal.Visible = true
+			end
 		elseif snap.phase == "Defeat" then
 			if curCandles > 1 then
 				_resultLabel.Text = `VELA APAGADA!\nVocê perdeu 1 vela (restam {curCandles - 1}), mas o ritual continua.`
@@ -1293,8 +1441,8 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	_candlesLabel = candlesLabel
 
 	local scaleHolder = Instance.new("Frame")
-	scaleHolder.Size = UDim2.new(0.28, 0, 1, 0)
-	scaleHolder.Position = UDim2.new(0.85, 0, 0.5, 0)
+	scaleHolder.Size = UDim2.new(0.24, 0, 1, 0)
+	scaleHolder.Position = UDim2.new(0.73, 0, 0.5, 0)
 	scaleHolder.AnchorPoint = Vector2.new(0.5, 0.5)
 	scaleHolder.BackgroundTransparency = 1
 	scaleHolder.Parent = hudStrip
@@ -1309,6 +1457,48 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	sLabel.TextScaled = true
 	sLabel.Parent = scaleHolder
 	_scaleLabel = sLabel
+
+	local coinBadge = Instance.new("Frame")
+	coinBadge.Name = "CoinHudBadge"
+	coinBadge.Size = UDim2.new(0, 118, 0, 30)
+	coinBadge.Position = UDim2.new(0.99, 0, 0.5, 0)
+	coinBadge.AnchorPoint = Vector2.new(1, 0.5)
+	coinBadge.BackgroundColor3 = ThemeConfig.Colors.DarkWood
+	coinBadge.BorderSizePixel = 0
+	coinBadge.Parent = hudStrip
+	Instance.new("UICorner", coinBadge).CornerRadius = UDim.new(0, 6)
+	local coinStroke = Instance.new("UIStroke")
+	coinStroke.Color = ThemeConfig.Colors.CandleAmber
+	coinStroke.Thickness = 1.6
+	coinStroke.Parent = coinBadge
+	local coinIcon = Instance.new("TextLabel")
+	coinIcon.Size = UDim2.new(0, 26, 1, 0)
+	coinIcon.Position = UDim2.new(0.06, 0, 0, 0)
+	coinIcon.BackgroundTransparency = 1
+	coinIcon.Text = "🪙"
+	coinIcon.TextScaled = true
+	coinIcon.Parent = coinBadge
+	local coinLbl = Instance.new("TextLabel")
+	coinLbl.Name = "GoldAmount"
+	coinLbl.Size = UDim2.new(0.64, 0, 0.9, 0)
+	coinLbl.Position = UDim2.new(0.32, 0, 0.05, 0)
+	coinLbl.BackgroundTransparency = 1
+	coinLbl.Font = ThemeConfig.Fonts.Mono
+	coinLbl.TextXAlignment = Enum.TextXAlignment.Right
+	coinLbl.TextColor3 = Color3.fromRGB(255, 224, 115)
+	coinLbl.Text = "0"
+	coinLbl.TextScaled = true
+	coinLbl.Parent = coinBadge
+	_coinHudBadge = coinBadge
+	_coinHudLabel = coinLbl
+
+	local spoilsLayer = Instance.new("Frame")
+	spoilsLayer.Name = "SpoilsOverlay"
+	spoilsLayer.Size = UDim2.fromScale(1, 1)
+	spoilsLayer.BackgroundTransparency = 1
+	spoilsLayer.ZIndex = 35
+	spoilsLayer.Parent = gui
+	_spoilsLayer = spoilsLayer
 
 	local status = Instance.new("TextLabel")
 	status.Size = UDim2.new(0.7, 0, 0, 20)
@@ -1458,6 +1648,10 @@ function CombatController.Show(snapshot: CombatSnapshot)
 	_selectedCardUid = nil
 	_sacrificeMode = false
 	_animating = false
+	_spoilsPlayed = false
+	if _spoilsLayer then
+		_spoilsLayer:ClearAllChildren()
+	end
 	_hoveredLane = nil
 	_hoveredBell = false
 	_lastDisplayedBalance = snapshot.balance
@@ -1465,8 +1659,8 @@ function CombatController.Show(snapshot: CombatSnapshot)
 	if _camToggleLabel then
 		_camToggleLabel.Text = "[W] Visão Tabuleiro  •  [S] Visão Mão (Ativa)"
 	end
-	applySnapshotToUI(snapshot)
 	_gui.Enabled = true
+	applySnapshotToUI(snapshot)
 
 	if snapshot.isBoss and snapshot.bossSinId then
 		setOpponentEyesVisible(false)
@@ -1594,6 +1788,10 @@ end
 
 function CombatController.Hide()
 	_tutorialHooks = nil
+	_spoilsPlayed = false
+	if _spoilsLayer then
+		_spoilsLayer:ClearAllChildren()
+	end
 	BossVisualController.Hide()
 	setOpponentEyesVisible(false)
 	clearAll3DBoardCards()

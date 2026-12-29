@@ -42,6 +42,7 @@ export type CombatState = {
 	sleepingPlayerUids: { [string]: boolean },
 	rewardGranted: boolean,
 	goldAwarded: number,
+	currentGold: number,
 	events: { CombatEvent },
 }
 
@@ -55,6 +56,39 @@ local _combats: { [number]: CombatState } = {}
 
 local function pushEvent(state: CombatState, event: CombatEvent)
 	table.insert(state.events, event)
+end
+
+local function shuffleList<T>(list: { T })
+	for i = #list, 2, -1 do
+		local j = math.random(1, i)
+		list[i], list[j] = list[j], list[i]
+	end
+end
+
+local function grantVictoryRewardsIfNeeded(state: CombatState, player: Player?)
+	if state.phase ~= "Victory" or state.rewardGranted then
+		return
+	end
+	state.rewardGranted = true
+	state.goldAwarded = if state.isBoss then math.random(12, 20) else math.random(5, 15)
+	if player then
+		state.currentGold = DeckService.AddGold(player, state.goldAwarded)
+		if state.isBoss then
+			local rareList = { "Griffin", "Chimera", "SpectralOwl", "Golem" }
+			local rDef = CardCatalog.Get(rareList[math.random(1, #rareList)])
+			if rDef then
+				DeckService.AddCardFromDef(player, rDef)
+			end
+		end
+	else
+		state.currentGold += state.goldAwarded
+	end
+	pushEvent(state, {
+		kind = "Turn",
+		side = "Player",
+		amount = state.goldAwarded,
+		text = `Você recebeu {state.goldAwarded} moedas de ouro!`,
+	})
 end
 
 local function cloneCard(card: CardInstance): CardInstance
@@ -152,6 +186,8 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		bossSinId = state.bossSinId,
 		bossName = if bossDef then bossDef.name else nil,
 		bossPhase = state.bossPhase,
+		gold = state.currentGold,
+		goldAwarded = state.goldAwarded,
 		events = state.events,
 	}
 end
@@ -598,18 +634,49 @@ function CombatService.StartCombat(
 	local hpMult = if diffDef then diffDef.modifiers.enemyHealthMultiplier else 1.0
 	local atkMult = if diffDef then diffDef.modifiers.enemyAttackMultiplier else 1.0
 
-	local handCopy: { CardInstance } = {}
-	for _, c in deck.hand do
-		table.insert(handCopy, cloneCard(c))
+	-- Shuffle the full deck randomly at the start of every battle so opening hands cannot be farmed deterministically
+	local combined: { CardInstance } = {}
+	for _, c in deck.cards do
+		table.insert(combined, cloneCard(c))
 	end
+	shuffleList(combined)
+
+	local handCopy: { CardInstance } = {}
 	local drawCopy: { CardInstance } = {}
-	for _, c in deck.drawPile do
-		table.insert(drawCopy, cloneCard(c))
+	for i, c in combined do
+		if i <= 4 then
+			table.insert(handCopy, c)
+		else
+			table.insert(drawCopy, c)
+		end
+	end
+
+	-- Keep randomized hands playable if the deck owns any 0-cost/Free creature
+	local hasFree = false
+	for _, c in handCopy do
+		if c.resourceType == "Free" or c.cost == 0 then
+			hasFree = true
+			break
+		end
+	end
+	if not hasFree and #handCopy > 0 and #drawCopy > 0 then
+		local freeIndices: { number } = {}
+		for idx, c in drawCopy do
+			if c.resourceType == "Free" or c.cost == 0 then
+				table.insert(freeIndices, idx)
+			end
+		end
+		if #freeIndices > 0 then
+			local pickDrawIdx = freeIndices[math.random(1, #freeIndices)]
+			local swapHandIdx = math.random(1, #handCopy)
+			handCopy[swapHandIdx], drawCopy[pickDrawIdx] = drawCopy[pickDrawIdx], handCopy[swapHandIdx]
+			shuffleList(drawCopy)
+		end
 	end
 
 	local state: CombatState = {
 		turn = 1,
-		phase = "Action", -- Turn 1 starts with initial 4 cards already in hand
+		phase = "Action", -- Turn 1 starts with randomized 4 cards already in hand
 		balance = 0,
 		blood = 0,
 		bones = 0,
@@ -631,6 +698,7 @@ function CombatService.StartCombat(
 		sleepingPlayerUids = {},
 		rewardGranted = false,
 		goldAwarded = 0,
+		currentGold = deck.gold,
 		events = {},
 	}
 
@@ -836,7 +904,9 @@ function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (bo
 	if SigilSystem.HasSigil(card, "Investida") then
 		resolveSingleAttack(state, "Player", lane, 1)
 	end
-	checkVictoryOrDefeat(state)
+	if checkVictoryOrDefeat(state) then
+		grantVictoryRewardsIfNeeded(state, player)
+	end
 
 	return true, buildSnapshot(state)
 end
@@ -859,24 +929,7 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 		if state.playerLanes[lane] ~= nil then
 			resolveSingleAttack(state, "Player", lane, 1)
 			if checkVictoryOrDefeat(state) then
-				if state.phase == "Victory" and not state.rewardGranted then
-					state.rewardGranted = true
-					state.goldAwarded = if state.isBoss then math.random(12, 20) else math.random(5, 15)
-					DeckService.AddGold(player, state.goldAwarded)
-					if state.isBoss then
-						local rareList = { "Griffin", "Chimera", "SpectralOwl", "Golem" }
-						local rDef = CardCatalog.Get(rareList[math.random(1, #rareList)])
-						if rDef then
-							DeckService.AddCardFromDef(player, rDef)
-						end
-					end
-					pushEvent(state, {
-						kind = "Turn",
-						side = "Player",
-						amount = state.goldAwarded,
-						text = `Você recebeu {state.goldAwarded} moedas de ouro!`,
-					})
-				end
+				grantVictoryRewardsIfNeeded(state, player)
 				return true, buildSnapshot(state)
 			end
 		end
@@ -885,6 +938,7 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 	-- Enemy turn + AI
 	runEnemyAITurn(state, player)
 	if checkVictoryOrDefeat(state) then
+		grantVictoryRewardsIfNeeded(state, player)
 		return true, buildSnapshot(state)
 	end
 
@@ -913,7 +967,9 @@ function CombatService.AdminForceVictory(player: Player): (boolean, CombatSnapsh
 	end
 	state.balance = WIN_BALANCE
 	state.events = {}
-	checkVictoryOrDefeat(state)
+	if checkVictoryOrDefeat(state) then
+		grantVictoryRewardsIfNeeded(state, player)
+	end
 	return true, buildSnapshot(state)
 end
 

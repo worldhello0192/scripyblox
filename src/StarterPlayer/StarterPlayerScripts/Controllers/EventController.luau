@@ -10,9 +10,11 @@ local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
+local Altar3DView = require(script.Parent.Altar3DView)
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
+local Shop3DView = require(script.Parent.Shop3DView)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
@@ -27,6 +29,7 @@ local _descLabel: TextLabel? = nil
 local _goldLabel: TextLabel? = nil
 local _contentFrame: Frame? = nil
 local _campfireStage: Frame? = nil
+local _dioramaStage: Frame? = nil
 local _campfireDeckSpread: Frame? = nil
 local _campfireDeckGrid: Frame? = nil
 local _campfirePromptLabel: TextLabel? = nil
@@ -479,6 +482,9 @@ end
 
 local function renderEvent(snap: ActiveEventSnapshot)
 	if snap.kind == "Campfire" then
+		Shop3DView.Cleanup()
+		Altar3DView.Cleanup()
+		if _dioramaStage then _dioramaStage.Visible = false end
 		renderCampfireEvent(snap)
 		return
 	end
@@ -487,6 +493,33 @@ local function renderEvent(snap: ActiveEventSnapshot)
 	setCampfireDioramaVisible(false)
 	clearCampfire3DCard()
 	if _campfireStage then _campfireStage.Visible = false end
+
+	if snap.kind == "Shop" and _dioramaStage and _panel then
+		Altar3DView.Cleanup()
+		_panel.Visible = false
+		setCombatPropsHiddenForCampfire(true)
+		Shop3DView.Render(_dioramaStage, snap, sendAction, function()
+			EventController.Hide()
+			_onDone()
+		end)
+		return
+	end
+
+	if snap.kind == "SacrificeSigil" and _dioramaStage and _panel then
+		Shop3DView.Cleanup()
+		_panel.Visible = false
+		setCombatPropsHiddenForCampfire(true)
+		Altar3DView.Render(_dioramaStage, snap, sendAction, function()
+			EventController.Hide()
+			_onDone()
+		end)
+		return
+	end
+
+	Shop3DView.Cleanup()
+	Altar3DView.Cleanup()
+	if _dioramaStage then _dioramaStage.Visible = false end
+	setCombatPropsHiddenForCampfire(false)
 	if _panel then _panel.Visible = true end
 
 	if not _titleLabel or not _descLabel or not _goldLabel or not _contentFrame or not _resultLabel or not _continueBtn then
@@ -763,6 +796,14 @@ function EventController.Init(callbacks: { onDone: () -> () })
 	campStage.Parent = gui
 	_campfireStage = campStage
 
+	local dioramaStage = Instance.new("Frame")
+	dioramaStage.Name = "EventDioramaStage"
+	dioramaStage.Size = UDim2.fromScale(1, 1)
+	dioramaStage.BackgroundTransparency = 1
+	dioramaStage.Visible = false
+	dioramaStage.Parent = gui
+	_dioramaStage = dioramaStage
+
 	-- Wide open tabletop card grid spread matching Image 3 (revealed when pressing S!)
 	local deckSpread = Instance.new("Frame")
 	deckSpread.Name = "CampfireDeckSpread"
@@ -812,6 +853,7 @@ function EventController.Show(snap: ActiveEventSnapshot)
 	_selectedUidA = nil
 	_selectedUidB = nil
 	_campfirePickingMode = false
+	Altar3DView.ResetSelections()
 	renderEvent(snap)
 	_gui.Enabled = true
 end
@@ -819,9 +861,14 @@ end
 function EventController.Hide()
 	disconnectCampfireKeys()
 	clearCampfire3DCard()
+	Shop3DView.Cleanup()
+	Altar3DView.Cleanup()
 	setCampfireDioramaVisible(false)
+	setCombatPropsHiddenForCampfire(false)
+	CameraController.SetMode("TableCombat")
 	_campfirePickingMode = false
 	_currentCampfireSnap = nil
+	if _dioramaStage then _dioramaStage.Visible = false end
 	if _gui then
 		_gui.Enabled = false
 	end
