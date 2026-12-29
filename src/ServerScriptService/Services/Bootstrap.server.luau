@@ -12,6 +12,7 @@ local CombatService = require(script.Parent.CombatService)
 local MapService = require(script.Parent.MapService)
 local EventService = require(script.Parent.EventService)
 local AdminService = require(script.Parent.AdminService)
+local TutorialService = require(script.Parent.TutorialService)
 
 -- Enforce landscape on mobile devices from join
 StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
@@ -38,6 +39,9 @@ local reportCombatDefeatFn = RemoteRegistry.GetFunction("ReportCombatDefeat")
 local startEventFn = RemoteRegistry.GetFunction("StartEvent")
 local performEventActionFn = RemoteRegistry.GetFunction("PerformEventAction")
 local adminActionFn = RemoteRegistry.GetFunction("AdminAction")
+local tutorialStartFn = RemoteRegistry.GetFunction("TutorialStart")
+local tutorialActionFn = RemoteRegistry.GetFunction("TutorialAction")
+local tutorialExitFn = RemoteRegistry.GetFunction("TutorialExit")
 
 -- Simple per-player rate limiting for remote calls
 local _lastCallTime: { [number]: { [string]: number } } = {}
@@ -262,6 +266,28 @@ adminActionFn.OnServerInvoke = function(player: Player, payload: any)
 	return AdminService.HandleAction(player, payload)
 end
 
+tutorialStartFn.OnServerInvoke = function(player: Player)
+	if not allowRate(player, "TutorialStart", 0.25) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	return { ok = true, data = TutorialService.StartTutorial(player) }
+end
+
+tutorialActionFn.OnServerInvoke = function(player: Player, payload: any)
+	if not allowRate(player, "TutorialAction", 0.08) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	return TutorialService.HandleAction(player, payload)
+end
+
+tutorialExitFn.OnServerInvoke = function(player: Player)
+	if not allowRate(player, "TutorialExit", 0.2) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	TutorialService.ExitTutorial(player)
+	return { ok = true }
+end
+
 Players.PlayerAdded:Connect(function(player: Player)
 	SaveService.LoadPlayer(player)
 end)
@@ -273,6 +299,7 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	CombatService.ClearPlayer(player)
 	MapService.ClearPlayer(player)
 	EventService.ClearPlayer(player)
+	TutorialService.ClearPlayer(player)
 	_lastCallTime[player.UserId] = nil
 end)
 

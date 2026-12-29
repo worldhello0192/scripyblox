@@ -27,6 +27,9 @@ local REMOTE_SPECS = {
 	StartEvent = "RemoteFunction",
 	PerformEventAction = "RemoteFunction",
 	AdminAction = "RemoteFunction",
+	TutorialStart = "RemoteFunction",
+	TutorialAction = "RemoteFunction",
+	TutorialExit = "RemoteFunction",
 }
 
 local function getOrCreateFolder(): Folder

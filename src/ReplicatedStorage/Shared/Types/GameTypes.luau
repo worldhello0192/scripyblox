@@ -224,4 +224,45 @@ export type IllustrationOption = {
 	motif: "Wolf" | "Raven" | "Serpent" | "Turtle" | "Spider" | "Owl" | "Boar" | "Squirrel" | "Griffin",
 }
 
+export type TutorialStepId =
+	"Apresentacao"
+	| "AtaqueEVida"
+	| "Balanca"
+	| "CompraDeCartas"
+	| "RecursosESacrificios"
+	| "ColocandoNoTabuleiro"
+	| "SistemaDeTurnos"
+	| "SistemaDeAtaque"
+	| "MorteEOssos"
+	| "Sigilos"
+	| "CombateFinal"
+	| "Conclusao"
+
+export type TutorialActionType =
+	"SelectHandCard"
+	| "DrawCard"
+	| "PlayCard"
+	| "SacrificeLane"
+	| "EndTurn"
+	| "AcknowledgeStep"
+
+export type TutorialStepState = {
+	stepId: TutorialStepId,
+	stepIndex: number,
+	totalSteps: number,
+	title: string,
+	objectiveText: string,
+	instructionText: string,
+	subPhase: number?,
+	highlightTarget: string?,
+	allowedActions: { TutorialActionType },
+	requiredCardId: string?,
+	requiredLane: number?,
+	dialogueOnly: boolean,
+	completed: boolean,
+	tutorialWon: boolean?,
+	reactionKind: ("Prompt" | "Success" | "Error" | "BigPlay" | "Hint")?,
+	reactionText: string?,
+}
+
 return nil

@@ -20,6 +20,7 @@ local HandDeckController = require(script.Parent.HandDeckController)
 local MapController = require(script.Parent.MapController)
 local MenuController = require(script.Parent.MenuController)
 local SettingsController = require(script.Parent.SettingsController)
+local TutorialController = require(script.Parent.TutorialController)
 local VFXController = require(script.Parent.VFXController)
 
 type DifficultyId = GameTypes.DifficultyId
@@ -79,9 +80,24 @@ function MainController.Start()
 			CameraController.SetMode("TableCombat")
 			DifficultyController.Show()
 		end,
+		onTutorial = function()
+			MenuController.Hide()
+			TutorialController.Start()
+		end,
 		onSettings = function()
 			MenuController.Hide()
 			SettingsController.Show()
+		end,
+	})
+
+	TutorialController.Init({
+		onReturnMenu = function()
+			CameraController.SetMode("Seated")
+			MenuController.Show()
+		end,
+		onStartCampaign = function()
+			CameraController.SetMode("TableCombat")
+			DifficultyController.Show()
 		end,
 	})
 

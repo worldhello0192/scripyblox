@@ -15,6 +15,7 @@ local _root: Frame? = nil
 local _creditsModal: Frame? = nil
 local _callbacks: {
 	onPlay: () -> (),
+	onTutorial: () -> (),
 	onSettings: () -> (),
 }
 
@@ -76,7 +77,7 @@ local function buildCreditsModal(parent: Frame)
 	_creditsModal = modal
 end
 
-function MenuController.Init(callbacks: { onPlay: () -> (), onSettings: () -> () })
+function MenuController.Init(callbacks: { onPlay: () -> (), onTutorial: () -> (), onSettings: () -> () })
 	_callbacks = callbacks
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
@@ -91,7 +92,7 @@ function MenuController.Init(callbacks: { onPlay: () -> (), onSettings: () -> ()
 
 	local leftPanel = Instance.new("Frame")
 	leftPanel.Name = "LeftMenuPanel"
-	leftPanel.Size = UDim2.new(0, 340, 0, 410)
+	leftPanel.Size = UDim2.new(0, 340, 0, 468)
 	leftPanel.Position = UDim2.new(0.06, 0, 0.5, 0)
 	leftPanel.AnchorPoint = Vector2.new(0, 0.5)
 	UIStyleUtil.StyleParchmentPanel(leftPanel, ThemeConfig.Colors.AgedPaperDark)
@@ -133,8 +134,8 @@ function MenuController.Init(callbacks: { onPlay: () -> (), onSettings: () -> ()
 	UIStyleUtil.CreateActionButton(
 		leftPanel,
 		"JOGAR",
-		UDim2.new(0.78, 0, 0, 52),
-		UDim2.new(0.5, 0, 0, 190),
+		UDim2.new(0.78, 0, 0, 50),
+		UDim2.new(0.5, 0, 0, 178),
 		{
 			onHover = function()
 				AudioController.PlaySFX("Hover", 1.0, 0.25)
@@ -146,11 +147,31 @@ function MenuController.Init(callbacks: { onPlay: () -> (), onSettings: () -> ()
 		}
 	)
 
+	local tutBtn = UIStyleUtil.CreateActionButton(
+		leftPanel,
+		"TUTORIAL",
+		UDim2.new(0.78, 0, 0, 50),
+		UDim2.new(0.5, 0, 0, 242),
+		{
+			onHover = function()
+				AudioController.PlaySFX("Hover", 1.08, 0.25)
+			end,
+			onClick = function()
+				AudioController.PlaySFX("Confirm", 1.12, 0.45)
+				_callbacks.onTutorial()
+			end,
+		}
+	)
+	local tutStroke = tutBtn:FindFirstChildOfClass("UIStroke")
+	if tutStroke then
+		tutStroke.Color = ThemeConfig.Colors.CandleAmber
+	end
+
 	UIStyleUtil.CreateActionButton(
 		leftPanel,
 		"CONFIGURAÇÕES",
-		UDim2.new(0.78, 0, 0, 52),
-		UDim2.new(0.5, 0, 0, 260),
+		UDim2.new(0.78, 0, 0, 50),
+		UDim2.new(0.5, 0, 0, 306),
 		{
 			onHover = function()
 				AudioController.PlaySFX("Hover", 0.96, 0.25)
@@ -165,8 +186,8 @@ function MenuController.Init(callbacks: { onPlay: () -> (), onSettings: () -> ()
 	UIStyleUtil.CreateActionButton(
 		leftPanel,
 		"CRÉDITOS",
-		UDim2.new(0.78, 0, 0, 52),
-		UDim2.new(0.5, 0, 0, 330),
+		UDim2.new(0.78, 0, 0, 50),
+		UDim2.new(0.5, 0, 0, 370),
 		{
 			onHover = function()
 				AudioController.PlaySFX("Hover", 0.92, 0.25)

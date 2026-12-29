@@ -177,6 +177,13 @@ function SaveService.UpdateSettings(player: Player, rawSettings: any): (boolean,
 	return true, clean
 end
 
+function SaveService.MarkTutorialCompleted(player: Player)
+	local profile = SaveService.GetProfile(player)
+	profile.unlocks.tutorialCompleted = true
+	_dirty[player.UserId] = true
+	SaveService.SavePlayer(player)
+end
+
 function SaveService.SavePlayer(player: Player): boolean
 	local userId = player.UserId
 	local profile = _profiles[userId]

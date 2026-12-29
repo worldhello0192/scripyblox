@@ -79,6 +79,16 @@ local _endTurnBtn: TextButton? = nil
 local _camToggleLabel: TextLabel? = nil
 local _resultModal: Frame? = nil
 local _resultLabel: TextLabel? = nil
+export type TutorialHooks = {
+	onSelectCard: (card: CardInstance) -> boolean,
+	onDraw: (source: "Deck" | "Squirrel") -> (),
+	onSacrifice: (lane: number) -> (),
+	onPlay: (cardUid: string, lane: number) -> (),
+	onEndTurn: () -> (),
+	onCardActionError: ((reason: string) -> ())?,
+}
+
+local _tutorialHooks: TutorialHooks? = nil
 local _onExitCombat: (boolean) -> ()
 local _triggerBellAction: (() -> ())? = nil
 local _triggerLaneClickAction: ((lane: number) -> ())? = nil
@@ -770,6 +780,13 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 
 			wrapper.Activated:Connect(function()
 				if _animating or not _snapshot or _snapshot.phase ~= "Action" then
+					if _tutorialHooks and _snapshot and _snapshot.phase == "Draw" then
+						_tutorialHooks.onSelectCard(card)
+					end
+					return
+				end
+				if _tutorialHooks and not _tutorialHooks.onSelectCard(card) then
+					AudioController.PlaySFX("Cancel", 0.85, 0.3)
 					return
 				end
 				_sacrificeMode = false
@@ -814,7 +831,9 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 	end
 
 	if _resultModal and _resultLabel then
-		if snap.phase == "Victory" then
+		if _tutorialHooks then
+			_resultModal.Visible = false
+		elseif snap.phase == "Victory" then
 			_resultLabel.Text = "VITÓRIA!\nA balança pendeu ao seu favor."
 			_resultLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
 			_resultModal.Visible = true
@@ -1088,6 +1107,10 @@ local function bind3DBoardInteractions(
 		_sacrificeMode = false
 		animate3DBellPress()
 		AudioController.PlaySFX("Confirm", 0.85, 0.45)
+		if _tutorialHooks then
+			_tutorialHooks.onEndTurn()
+			return
+		end
 		local res = endTurnFn:InvokeServer()
 		if res and res.ok and res.snapshot then
 			task.spawn(function()
@@ -1102,6 +1125,18 @@ local function bind3DBoardInteractions(
 		end
 		local pPart = _playerSlotParts[lane]
 		if not pPart then
+			return
+		end
+
+		if _tutorialHooks then
+			if _sacrificeMode then
+				_sacrificeMode = false
+				_tutorialHooks.onSacrifice(lane)
+			elseif _selectedCardUid then
+				local uid = _selectedCardUid
+				_selectedCardUid = nil
+				_tutorialHooks.onPlay(uid, lane)
+			end
 			return
 		end
 
@@ -1313,6 +1348,10 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		onHover = function() AudioController.PlaySFX("Hover", 1.0, 0.25) end,
 		onClick = function()
 			if _animating then return end
+			if _tutorialHooks then
+				_tutorialHooks.onDraw("Deck")
+				return
+			end
 			local res = drawFn:InvokeServer("Deck")
 			if res and res.ok and res.snapshot then
 				AudioController.PlaySFX("Confirm", 1.05, 0.3)
@@ -1325,6 +1364,10 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		onHover = function() AudioController.PlaySFX("Hover", 1.0, 0.25) end,
 		onClick = function()
 			if _animating then return end
+			if _tutorialHooks then
+				_tutorialHooks.onDraw("Squirrel")
+				return
+			end
 			local res = drawFn:InvokeServer("Squirrel")
 			if res and res.ok and res.snapshot then
 				AudioController.PlaySFX("Confirm", 1.05, 0.3)
@@ -1511,7 +1554,46 @@ function CombatController.Show(snapshot: CombatSnapshot)
 	end
 end
 
+function CombatController.SetTutorialHooks(hooks: TutorialHooks?)
+	_tutorialHooks = hooks
+end
+
+function CombatController.ClearTutorialSelection()
+	_selectedCardUid = nil
+	_sacrificeMode = false
+	if _snapshot then
+		applySnapshotToUI(_snapshot)
+	end
+end
+
+function CombatController.ApplyTutorialSnapshot(snapshot: CombatSnapshot, animateEvents: boolean?)
+	if animateEvents and #snapshot.events > 0 then
+		task.spawn(function()
+			playTurnResolutionSequence(snapshot)
+		end)
+	else
+		applySnapshotToUI(snapshot)
+	end
+end
+
+function CombatController.GetTutorialRefs()
+	return {
+		gui = _gui,
+		drawDeckBtn = _drawDeckBtn,
+		drawSquirrelBtn = _drawSquirrelBtn,
+		sacrificeBtn = _sacrificeBtn,
+		endTurnBtn = _endTurnBtn,
+		handRow = _handRow,
+		handVisuals = _handVisuals,
+		playerSlotParts = _playerSlotParts,
+		enemyCards3D = _enemyCards3D,
+		updateBalanceVisual = updateBalanceVisual,
+		setSlotHighlight = set3DSlotHighlight,
+	}
+end
+
 function CombatController.Hide()
+	_tutorialHooks = nil
 	BossVisualController.Hide()
 	setOpponentEyesVisible(false)
 	clearAll3DBoardCards()
