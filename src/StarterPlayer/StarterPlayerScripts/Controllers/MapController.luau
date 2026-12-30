@@ -457,7 +457,7 @@ end
 local function buildInkNodeArtwork(btn: TextButton, kind: string, nodeLabel: string, highlightColor: Color3, isCurrent: boolean, isReachable: boolean)
 	local fill = if isCurrent then highlightColor else INK_COLOR
 
-	if kind == "Combat" or kind == "ModifiedCombat" or kind == "Start" then
+	if kind == "Combat" or kind == "Start" then
 		-- Ink Skull silhouette (cranium + jaw + 2 parchment eye sockets!)
 		local cranium = Instance.new("Frame")
 		cranium.Size = UDim2.fromScale(0.68, 0.56)
@@ -489,6 +489,60 @@ local function buildInkNodeArtwork(btn: TextButton, kind: string, nodeLabel: str
 			eye.ZIndex = 6
 			eye.Parent = btn
 			Instance.new("UICorner", eye).CornerRadius = UDim.new(1, 0)
+		end
+	elseif kind == "ModifiedCombat" then
+		-- Hand-inked jagged Bear Trap for Ambush encounters (inspired by Inscryption map trap symbol!)
+		local outerJaw = Instance.new("Frame")
+		outerJaw.Size = UDim2.fromScale(0.74, 0.66)
+		outerJaw.Position = UDim2.fromScale(0.50, 0.52)
+		outerJaw.AnchorPoint = Vector2.new(0.5, 0.5)
+		outerJaw.BackgroundColor3 = fill
+		outerJaw.BorderSizePixel = 0
+		outerJaw.ZIndex = 5
+		outerJaw.Parent = btn
+		Instance.new("UICorner", outerJaw).CornerRadius = UDim.new(1, 0)
+
+		local innerHole = Instance.new("Frame")
+		innerHole.Size = UDim2.fromScale(0.70, 0.64)
+		innerHole.Position = UDim2.fromScale(0.5, 0.5)
+		innerHole.AnchorPoint = Vector2.new(0.5, 0.5)
+		innerHole.BackgroundColor3 = PARCHMENT_BG
+		innerHole.BorderSizePixel = 0
+		innerHole.ZIndex = 6
+		innerHole.Parent = outerJaw
+		Instance.new("UICorner", innerHole).CornerRadius = UDim.new(1, 0)
+
+		local plate = Instance.new("Frame")
+		plate.Size = UDim2.fromScale(0.30, 0.30)
+		plate.Position = UDim2.fromScale(0.5, 0.52)
+		plate.AnchorPoint = Vector2.new(0.5, 0.5)
+		plate.BackgroundColor3 = fill
+		plate.BorderSizePixel = 0
+		plate.ZIndex = 7
+		plate.Parent = outerJaw
+		Instance.new("UICorner", plate).CornerRadius = UDim.new(1, 0)
+
+		local bar = Instance.new("Frame")
+		bar.Size = UDim2.fromScale(0.92, 0.12)
+		bar.Position = UDim2.fromScale(0.5, 0.52)
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.BackgroundColor3 = fill
+		bar.BorderSizePixel = 0
+		bar.ZIndex = 7
+		bar.Parent = outerJaw
+
+		for _, toothX in { 0.32, 0.50, 0.68 } do
+			for _, toothY in { 0.34, 0.70 } do
+				local tooth = Instance.new("Frame")
+				tooth.Size = UDim2.fromScale(0.11, 0.11)
+				tooth.Position = UDim2.fromScale(toothX, toothY)
+				tooth.AnchorPoint = Vector2.new(0.5, 0.5)
+				tooth.Rotation = 45
+				tooth.BackgroundColor3 = fill
+				tooth.BorderSizePixel = 0
+				tooth.ZIndex = 8
+				tooth.Parent = btn
+			end
 		end
 	elseif kind == "Event" and nodeLabel == "Mesa do Banquete" then
 		-- Plate with fork (left) & knife (right)
@@ -622,6 +676,37 @@ local function buildInkNodeArtwork(btn: TextButton, kind: string, nodeLabel: str
 			pet.Parent = btn
 			Instance.new("UICorner", pet).CornerRadius = UDim.new(1, 0)
 		end
+	elseif kind == "Event" and nodeLabel == "Espelho d'Água" then
+		-- Ornate oval water mirror icon with eerie glowing pupil inside
+		local rim = Instance.new("Frame")
+		rim.Size = UDim2.fromScale(0.56, 0.74)
+		rim.Position = UDim2.fromScale(0.50, 0.50)
+		rim.AnchorPoint = Vector2.new(0.5, 0.5)
+		rim.BackgroundColor3 = fill
+		rim.BorderSizePixel = 0
+		rim.ZIndex = 5
+		rim.Parent = btn
+		Instance.new("UICorner", rim).CornerRadius = UDim.new(1, 0)
+
+		local glass = Instance.new("Frame")
+		glass.Size = UDim2.fromScale(0.72, 0.76)
+		glass.Position = UDim2.fromScale(0.5, 0.5)
+		glass.AnchorPoint = Vector2.new(0.5, 0.5)
+		glass.BackgroundColor3 = Color3.fromRGB(64, 174, 186)
+		glass.BorderSizePixel = 0
+		glass.ZIndex = 6
+		glass.Parent = rim
+		Instance.new("UICorner", glass).CornerRadius = UDim.new(1, 0)
+
+		local eyeDot = Instance.new("Frame")
+		eyeDot.Size = UDim2.fromScale(0.32, 0.24)
+		eyeDot.Position = UDim2.fromScale(0.5, 0.48)
+		eyeDot.AnchorPoint = Vector2.new(0.5, 0.5)
+		eyeDot.BackgroundColor3 = fill
+		eyeDot.BorderSizePixel = 0
+		eyeDot.ZIndex = 7
+		eyeDot.Parent = glass
+		Instance.new("UICorner", eyeDot).CornerRadius = UDim.new(1, 0)
 	elseif kind == "Event" then
 		-- Mystery [?] Card Stack silhouette (exact Image 2 card icon!)
 		local backCard = Instance.new("Frame")
@@ -712,28 +797,51 @@ local function buildInkNodeArtwork(btn: TextButton, kind: string, nodeLabel: str
 		flame.Parent = btn
 		Instance.new("UICorner", flame).CornerRadius = UDim.new(0.25, 0)
 	else
-		-- Boss Sin Emblem (horned/hooded dark skull crest at top of map!)
-		local hood = Instance.new("Frame")
-		hood.Size = UDim2.fromScale(0.76, 0.76)
-		hood.Position = UDim2.fromScale(0.5, 0.5)
-		hood.AnchorPoint = Vector2.new(0.5, 0.5)
-		hood.BackgroundColor3 = fill
-		hood.BorderSizePixel = 0
-		hood.ZIndex = 5
-		hood.Parent = btn
-		Instance.new("UICorner", hood).CornerRadius = UDim.new(0.45, 0)
+		-- Hand-inked Horned / Branched Boss Entity Emblem (inspired by Inscryption woodland boss mask, no emoji!)
+		local cranium = Instance.new("Frame")
+		cranium.Size = UDim2.fromScale(0.56, 0.60)
+		cranium.Position = UDim2.fromScale(0.5, 0.56)
+		cranium.AnchorPoint = Vector2.new(0.5, 0.5)
+		cranium.BackgroundColor3 = fill
+		cranium.BorderSizePixel = 0
+		cranium.ZIndex = 5
+		cranium.Parent = btn
+		Instance.new("UICorner", cranium).CornerRadius = UDim.new(0.45, 0)
 
-		local sigil = Instance.new("TextLabel")
-		sigil.Size = UDim2.fromScale(0.7, 0.7)
-		sigil.Position = UDim2.fromScale(0.5, 0.5)
-		sigil.AnchorPoint = Vector2.new(0.5, 0.5)
-		sigil.BackgroundTransparency = 1
-		sigil.Font = ThemeConfig.Fonts.Title
-		sigil.Text = "👁"
-		sigil.TextColor3 = PARCHMENT_BG
-		sigil.TextScaled = true
-		sigil.ZIndex = 6
-		sigil.Parent = hood
+		for _, horn in { { x = 0.26, r = -28 }, { x = 0.74, r = 28 } } do
+			local branch = Instance.new("Frame")
+			branch.Size = UDim2.fromScale(0.14, 0.40)
+			branch.Position = UDim2.fromScale(horn.x, 0.26)
+			branch.AnchorPoint = Vector2.new(0.5, 0.5)
+			branch.Rotation = horn.r
+			branch.BackgroundColor3 = fill
+			branch.BorderSizePixel = 0
+			branch.ZIndex = 5
+			branch.Parent = btn
+			Instance.new("UICorner", branch).CornerRadius = UDim.new(0.4, 0)
+		end
+
+		for _, ex in { 0.39, 0.61 } do
+			local eye = Instance.new("Frame")
+			eye.Size = UDim2.fromScale(0.14, 0.16)
+			eye.Position = UDim2.fromScale(ex, 0.52)
+			eye.AnchorPoint = Vector2.new(0.5, 0.5)
+			eye.BackgroundColor3 = PARCHMENT_BG
+			eye.BorderSizePixel = 0
+			eye.ZIndex = 6
+			eye.Parent = btn
+			Instance.new("UICorner", eye).CornerRadius = UDim.new(1, 0)
+		end
+
+		local maw = Instance.new("Frame")
+		maw.Size = UDim2.fromScale(0.28, 0.11)
+		maw.Position = UDim2.fromScale(0.50, 0.71)
+		maw.AnchorPoint = Vector2.new(0.5, 0.5)
+		maw.BackgroundColor3 = PARCHMENT_BG
+		maw.BorderSizePixel = 0
+		maw.ZIndex = 6
+		maw.Parent = btn
+		Instance.new("UICorner", maw).CornerRadius = UDim.new(0.5, 0)
 	end
 
 	if isReachable then

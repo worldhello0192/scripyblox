@@ -157,6 +157,10 @@ local function createEnemyCard(state: CombatState, _player: Player?): CardInstan
 			if state.isBoss or entry.id ~= "Enemy_Pig" then
 				table.insert(filtered, entry)
 			end
+		elseif sinFilter == "Envy" then
+			if state.isBoss or entry.id ~= "Enemy_Peacock" then
+				table.insert(filtered, entry)
+			end
 		elseif not (state.mapIndex <= 1 and not state.isBoss and (entry.id == "Enemy_Bear" or entry.id == "Enemy_Lion" or entry.id == "Enemy_Hawk")) then
 			table.insert(filtered, entry)
 		end
@@ -321,19 +325,17 @@ local function createEnvyBoardMimicCard(state: CombatState): CardInstance
 		}
 	end
 
-	-- No player cards on board yet: Envy plays simple weak creatures to match
-	local simpleIds = { "Enemy_Fox", "Enemy_WolfCub", "Enemy_Sparrow", "Enemy_Raccoon" }
-	local pickId = simpleIds[math.random(1, #simpleIds)]
-	local rawPool = EnemyCatalog.GetPoolForMap(nil)
-	local chosen = rawPool[1]
-	for _, entry in rawPool do
-		if entry.id == pickId then
-			chosen = entry
-			break
+	-- No player cards on board yet: Envy plays simple weak creatures from the Envy map (preserving their sigils!)
+	local envyPool = EnemyCatalog.GetPoolForMap("Envy")
+	local simpleEnvy: { CardDefinition } = {}
+	for _, entry in envyPool do
+		if entry.rarity ~= "Rare" and entry.attack <= 2 and entry.maxHealth <= 2 then
+			table.insert(simpleEnvy, entry)
 		end
 	end
+	local chosen = if #simpleEnvy > 0 then simpleEnvy[math.random(1, #simpleEnvy)] else envyPool[1]
 	local hp = math.clamp(chosen.maxHealth, 1, 2)
-	local atk = math.min(1, chosen.attack)
+	local atk = math.min(2, chosen.attack)
 	return {
 		uid = HttpService:GenerateGUID(false),
 		definitionId = chosen.id,
@@ -347,7 +349,7 @@ local function createEnvyBoardMimicCard(state: CombatState): CardInstance
 		currentHealth = hp,
 		cost = chosen.cost,
 		resourceType = chosen.resourceType,
-		sigils = {},
+		sigils = table.clone(chosen.sigils),
 		rarity = chosen.rarity,
 		description = chosen.description,
 		permanentModifiers = {},
@@ -527,6 +529,45 @@ local function applyBalanceDamage(state: CombatState, targetSide: "Player" | "En
 	})
 end
 
+local function applyRivalidadeOnEnter(state: CombatState, side: "Player" | "Enemy", lane: number, card: CardInstance)
+	local stacks = SigilSystem.CountSigil(card, "Rivalidade")
+	if stacks <= 0 then
+		return
+	end
+	local playerFieldCount = 0
+	local enemyFieldCount = 0
+	local enemyQueueCount = 0
+	for l = 1, LANE_COUNT do
+		if state.playerLanes[l] ~= nil then playerFieldCount += 1 end
+		if state.enemyLanes[l] ~= nil then enemyFieldCount += 1 end
+		if state.enemyQueue[l] ~= nil then enemyQueueCount += 1 end
+	end
+
+	local bonus = false
+	if side == "Player" then
+		local enemyPresence = math.max(enemyFieldCount, enemyFieldCount + enemyQueueCount)
+		if playerFieldCount < enemyFieldCount or #state.hand < enemyPresence then
+			bonus = true
+		end
+	else
+		if enemyFieldCount < playerFieldCount then
+			bonus = true
+		end
+	end
+
+	if bonus then
+		card.attack += stacks
+		pushEvent(state, {
+			kind = "Sigil",
+			side = side,
+			lane = lane,
+			sigil = "Rivalidade",
+			amount = stacks,
+			text = `{card.name} ativou Rivalidade (+{stacks}⚔)!`,
+		})
+	end
+end
+
 local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: number, depth: number)
 	local lanes = if side == "Player" then state.playerLanes else state.enemyLanes
 	local card = lanes[lane]
@@ -547,6 +588,28 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 
 	if side == "Player" then
 		state.bones += 1
+	end
+
+	-- Carniça (Corvo): opposing cards with Carniça gain +1 temporary max/current HP whenever an enemy card dies
+	local oppSide: "Player" | "Enemy" = if side == "Player" then "Enemy" else "Player"
+	local oppLanes = if oppSide == "Player" then state.playerLanes else state.enemyLanes
+	for ol = 1, LANE_COUNT do
+		local watcher = oppLanes[ol]
+		if watcher then
+			local carnStacks = SigilSystem.CountSigil(watcher, "Carniça")
+			if carnStacks > 0 then
+				watcher.maxHealth += carnStacks
+				watcher.currentHealth += carnStacks
+				pushEvent(state, {
+					kind = "Sigil",
+					side = oppSide,
+					lane = ol,
+					sigil = "Carniça",
+					amount = carnStacks,
+					text = `{watcher.name} absorveu a morte de {card.name} (+{carnStacks}♥)!`,
+				})
+			end
+		end
 	end
 
 	-- Gluttony consumes fallen creatures' remains (bones + Phase 1 opportunistic feast on fallen enemy)
@@ -669,6 +732,7 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 		})
 
 		if defender and actualTargetLane then
+			local hpBefore = math.max(0, defender.currentHealth)
 			defender.currentHealth -= dmgAmount
 			pushEvent(state, {
 				kind = "Damage",
@@ -703,6 +767,19 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 
 			if defender.currentHealth <= 0 then
 				handleDeath(state, defSide, actualTargetLane, depth + 1)
+				-- Perfuração Máxima (Pavão-real): overkill damage beyond defender's remaining HP hits opposing scale directly
+				if atkLanes[lane] == attacker and SigilSystem.HasSigil(attacker, "Perfuração Máxima") and dmgAmount > hpBefore then
+					local overkill = dmgAmount - hpBefore
+					applyBalanceDamage(state, defSide, overkill)
+					pushEvent(state, {
+						kind = "Sigil",
+						side = attackerSide,
+						lane = lane,
+						sigil = "Perfuração Máxima",
+						amount = overkill,
+						text = `{attacker.name} perfurou e causou +{overkill} na balança!`,
+					})
+				end
 				-- Fome (Pig): heals all lost HP when killing the creature in front
 				if atkLanes[lane] == attacker and SigilSystem.HasSigil(attacker, "Fome") and attacker.currentHealth < attacker.maxHealth then
 					attacker.currentHealth = attacker.maxHealth
@@ -1017,6 +1094,7 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 				lane = lane,
 				text = `{queued.name} avançou para a coluna {lane}!`,
 			})
+			applyRivalidadeOnEnter(state, "Enemy", lane, queued)
 			if state.isBoss and state.bossSinId == "Envy" and queued.permanentModifiers and table.find(queued.permanentModifiers, "EnvyMirrored") ~= nil then
 				state.envyQuoteCounter += 1
 				local quoteFmt = ENVY_MIRROR_QUOTES[((state.envyQuoteCounter - 1) % #ENVY_MIRROR_QUOTES) + 1]
@@ -1090,6 +1168,8 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 				enemyCard = createEnvyAnomalyCard(maxAtk, maxHp, sigs, math.random(1, #ENVY_AMALGAM_VARIANTS))
 			elseif #state.envyMirroredQueue > 0 and (next(state.playerLanes) == nil or state.turn % 2 == 1) then
 				enemyCard = table.remove(state.envyMirroredQueue, 1) :: CardInstance
+			elseif next(state.playerLanes) ~= nil then
+				enemyCard = createEnvyBoardMimicCard(state)
 			else
 				enemyCard = createEnvyBoardMimicCard(state)
 			end
@@ -1104,9 +1184,8 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 			text = `Oponente preparou {enemyCard.name} na coluna {chosenLane}.`,
 		})
 
-		-- In Envy Phase 1, if a WaterMirror card was queued AND the player already has creatures on the board,
-		-- also prepare a board-copied creature in a second arrow slot when capacity permits
-		if state.isBoss and state.bossSinId == "Envy" and state.bossPhase == 1 and next(state.playerLanes) ~= nil and enemyCard.permanentModifiers and table.find(enemyCard.permanentModifiers, "EnvyMirrored") ~= nil then
+		-- In Envy Phase 1, also pair the board-copied mimic with an Envy-map creature or vice versa when slots allow
+		if state.isBoss and state.bossSinId == "Envy" and state.bossPhase == 1 and next(state.playerLanes) ~= nil then
 			local remQueueLanes: { number } = {}
 			for _, ql in emptyQueueLanes do
 				if ql ~= chosenLane then
@@ -1115,13 +1194,14 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 			end
 			if #remQueueLanes > 0 and (totalEnemies + 1) < cap then
 				local mimicLane = remQueueLanes[math.random(1, #remQueueLanes)]
-				local mimicCard = createEnvyBoardMimicCard(state)
-				state.enemyQueue[mimicLane] = mimicCard
+				local isMirrored = enemyCard.permanentModifiers ~= nil and table.find(enemyCard.permanentModifiers, "EnvyMirrored") ~= nil
+				local extraCard = if isMirrored then createEnvyBoardMimicCard(state) else createEnemyCard(state, player)
+				state.enemyQueue[mimicLane] = extraCard
 				pushEvent(state, {
 					kind = "Turn",
 					side = "Enemy",
 					lane = mimicLane,
-					text = `Inveja observou seu campo e preparou {mimicCard.name} na coluna {mimicLane}.`,
+					text = `Inveja preparou {extraCard.name} na coluna {mimicLane}.`,
 				})
 			end
 		end
@@ -1460,6 +1540,7 @@ function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (bo
 		lane = lane,
 		text = `{card.name} entrou na coluna {lane}.`,
 	})
+	applyRivalidadeOnEnter(state, "Player", lane, card)
 
 	-- Selo Cópia (Fecundity): puts a copy into hand without the Cópia sigil (does not alter permanent deck)
 	if SigilSystem.HasSigil(card, "Cópia") then

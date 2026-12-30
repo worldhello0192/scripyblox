@@ -648,6 +648,89 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.64, 0.40), 0, Color3.fromRGB(192, 68, 255), true, 6)
 		add(UDim2.fromScale(0.18, 0.10), UDim2.fromScale(0.50, 0.56), 0, PARCHMENT_HIGHLIGHT, true, 5)
 
+	elseif motif == "Chameleon" then
+		-- Camaleão: curled spiral tail, crested head, protruding turret eye, grasping feet on branch
+		add(UDim2.fromScale(0.84, 0.05), UDim2.fromScale(0.50, 0.72), 0, SHADOW_INK, false, 2)
+		add(UDim2.fromScale(0.24, 0.24), UDim2.fromScale(0.24, 0.56), 0, INK, true, 3)
+		add(UDim2.fromScale(0.12, 0.12), UDim2.fromScale(0.24, 0.56), 0, PARCHMENT, true, 4)
+		add(UDim2.fromScale(0.46, 0.28), UDim2.fromScale(0.48, 0.52), -6, INK, true, 4)
+		add(UDim2.fromScale(0.38, 0.22), UDim2.fromScale(0.48, 0.52), -6, accent, true, 5)
+		add(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.70, 0.44), 0, INK, true, 5)
+		add(UDim2.fromScale(0.14, 0.14), UDim2.fromScale(0.74, 0.32), -24, INK, false, 4)
+		add(UDim2.fromScale(0.11, 0.11), UDim2.fromScale(0.71, 0.43), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.72, 0.43), 0, INK, true, 7)
+
+	elseif motif == "Owl" then
+		-- Coruja: tufted ear horns, wide concentric facial discs, piercing round eyes, tucked wings
+		add(UDim2.fromScale(0.46, 0.52), UDim2.fromScale(0.50, 0.58), 0, INK, true, 2)
+		add(UDim2.fromScale(0.32, 0.40), UDim2.fromScale(0.50, 0.62), 0, accent, true, 3)
+		add(UDim2.fromScale(0.12, 0.18), UDim2.fromScale(0.36, 0.24), -24, INK, false, 4)
+		add(UDim2.fromScale(0.12, 0.18), UDim2.fromScale(0.64, 0.24), 24, INK, false, 4)
+		add(UDim2.fromScale(0.40, 0.34), UDim2.fromScale(0.50, 0.38), 0, INK, true, 5)
+		add(UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.42, 0.38), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.58, 0.38), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.42, 0.38), 0, INK, true, 7)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.58, 0.38), 0, INK, true, 7)
+		add(UDim2.fromScale(0.07, 0.11), UDim2.fromScale(0.50, 0.46), 45, Color3.fromRGB(224, 178, 78), false, 7)
+
+	elseif motif == "GreyJackal" then
+		-- Chacal-cinzento: tall slender ears, narrow desert snout, alert profile
+		add(UDim2.fromScale(0.12, 0.30), UDim2.fromScale(0.42, 0.24), -12, INK, false, 3)
+		add(UDim2.fromScale(0.12, 0.30), UDim2.fromScale(0.56, 0.24), 10, INK, false, 3)
+		add(UDim2.fromScale(0.44, 0.36), UDim2.fromScale(0.44, 0.56), 0, accent, true, 3)
+		add(UDim2.fromScale(0.32, 0.28), UDim2.fromScale(0.54, 0.44), 0, INK, true, 4)
+		add(UDim2.fromScale(0.28, 0.14), UDim2.fromScale(0.72, 0.46), 4, INK, true, 5)
+		add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(0.58, 0.40), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.84, 0.45), 0, SHADOW_INK, true, 6)
+
+	elseif motif == "SpottedHyena" then
+		-- Hiena-pintada: sloping muscular back, rounded ears, heavy jaw, distinct dark spots
+		add(UDim2.fromScale(0.14, 0.16), UDim2.fromScale(0.46, 0.28), -10, INK, true, 3)
+		add(UDim2.fromScale(0.14, 0.16), UDim2.fromScale(0.62, 0.28), 10, INK, true, 3)
+		add(UDim2.fromScale(0.52, 0.38), UDim2.fromScale(0.44, 0.58), -14, accent, true, 3)
+		add(UDim2.fromScale(0.34, 0.32), UDim2.fromScale(0.60, 0.44), 0, INK, true, 4)
+		add(UDim2.fromScale(0.22, 0.18), UDim2.fromScale(0.74, 0.50), 0, SHADOW_INK, true, 5)
+		for _, sp in { { 0.32, 0.54 }, { 0.42, 0.62 }, { 0.48, 0.52 }, { 0.26, 0.64 } } do
+			add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(sp[1], sp[2]), 0, INK, true, 6)
+		end
+		add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(0.62, 0.40), 0, PARCHMENT_HIGHLIGHT, true, 6)
+
+	elseif motif == "CommonCuckoo" then
+		-- Cuco-comum: sleek barred bird perched sideways with long tail feathers
+		add(UDim2.fromScale(0.36, 0.10), UDim2.fromScale(0.26, 0.64), -26, INK, false, 2)
+		add(UDim2.fromScale(0.44, 0.26), UDim2.fromScale(0.48, 0.52), -14, INK, true, 3)
+		add(UDim2.fromScale(0.34, 0.18), UDim2.fromScale(0.48, 0.54), -14, accent, true, 4)
+		add(UDim2.fromScale(0.20, 0.20), UDim2.fromScale(0.64, 0.38), 0, INK, true, 5)
+		add(UDim2.fromScale(0.18, 0.07), UDim2.fromScale(0.78, 0.38), 6, Color3.fromRGB(218, 178, 86), false, 4)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.66, 0.36), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.72, 0.04), UDim2.fromScale(0.50, 0.72), 0, SHADOW_INK, false, 2)
+
+	elseif motif == "Raven" then
+		-- Corvo: pitch-black raven silhouette with heavy curved beak, ruffled throat feathers & sharp eye
+		add(UDim2.fromScale(0.44, 0.38), UDim2.fromScale(0.44, 0.58), -12, INK, true, 3)
+		add(UDim2.fromScale(0.24, 0.24), UDim2.fromScale(0.58, 0.36), 0, INK, true, 4)
+		add(UDim2.fromScale(0.24, 0.11), UDim2.fromScale(0.74, 0.37), 8, INK, true, 4)
+		add(UDim2.fromScale(0.14, 0.10), UDim2.fromScale(0.54, 0.48), 24, SHADOW_INK, false, 5)
+		add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(0.60, 0.34), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.03, 0.03), UDim2.fromScale(0.61, 0.34), 0, INK, true, 7)
+
+	elseif motif == "Peacock" then
+		-- Pavão-real: wide fanned iridescent blue-emerald tail crown with glowing eye-spots + regal crest
+		local plumeAngles = { -48, -28, -10, 10, 28, 48 }
+		for idx, ang in plumeAngles do
+			local rad = math.rad(ang)
+			local px = 0.50 + math.sin(rad) * 0.34
+			local py = 0.54 - math.cos(rad) * 0.34
+			add(UDim2.fromScale(0.12, 0.36), UDim2.fromScale(0.50 + math.sin(rad) * 0.20, 0.56 - math.cos(rad) * 0.20), ang, INK, true, 2)
+			add(UDim2.fromScale(0.13, 0.13), UDim2.fromScale(px, py), 0, accent, true, 3)
+			add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(px, py), 0, Color3.fromRGB(246, 212, 84), true, 4)
+			add(UDim2.fromScale(0.035, 0.035), UDim2.fromScale(px, py), 0, INK, true, 5)
+		end
+		add(UDim2.fromScale(0.24, 0.34), UDim2.fromScale(0.50, 0.62), 0, Color3.fromRGB(22, 88, 152), true, 6)
+		add(UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.50, 0.44), 0, Color3.fromRGB(28, 114, 188), true, 7)
+		add(UDim2.fromScale(0.09, 0.06), UDim2.fromScale(0.58, 0.45), 10, Color3.fromRGB(238, 194, 72), false, 8)
+		add(UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.52, 0.43), 0, PARCHMENT_HIGHLIGHT, true, 8)
+
 	else
 		-- Esquilo: classic Inscryption SQUIRREL side silhouette with S-curved upright bushy tail
 		add(UDim2.fromScale(0.24, 0.46), UDim2.fromScale(0.30, 0.46), -18, INK, true, 2)

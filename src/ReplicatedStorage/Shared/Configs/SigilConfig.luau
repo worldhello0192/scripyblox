@@ -124,6 +124,30 @@ SigilConfig.Definitions = {
 		incompatibleWith = {},
 		priority = 40,
 	},
+	Rivalidade = {
+		id = "Rivalidade",
+		name = "Rivalidade",
+		description = "Quando esta carta entra em campo, ganha +1 de ataque se você tiver menos cartas na mão ou no campo do que o oponente.",
+		stackable = false,
+		incompatibleWith = {},
+		priority = 21,
+	},
+	["Carniça"] = {
+		id = "Carniça",
+		name = "Carniça",
+		description = "Toda vez que uma carta inimiga morre no tabuleiro, ganha +1 de vida temporária até o fim da batalha.",
+		stackable = true,
+		incompatibleWith = {},
+		priority = 28,
+	},
+	["Perfuração Máxima"] = {
+		id = "Perfuração Máxima",
+		name = "Perfuração Máxima",
+		description = "Se o dano causado ultrapassar a vida restante da criatura à frente, o dano excedente atinge diretamente o oponente e afeta a balança.",
+		stackable = false,
+		incompatibleWith = {},
+		priority = 36,
+	},
 	-- Negative event sigils
 	["Frágil"] = {
 		id = "Frágil",

@@ -736,8 +736,6 @@ local function animate3DCardFlyIn(card: CardInstance, slotPart: BasePart)
 		sigils = card.sigils,
 		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 	})
-	CardView.Register3DCard(part, sgui, v.root)
-
 	local tw1 = TweenService:Create(ghost, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		CFrame = apexCF,
 	})

@@ -343,6 +343,115 @@ CardCatalog.GluttonyPool = {
 	},
 } :: { CardDefinition }
 
+-- Exclusive cards that ONLY appear in the Envy map (and used by Envy Boss / Envy Shop)
+CardCatalog.EnvyPool = {
+	{
+		id = "Chameleon",
+		name = "Camaleão",
+		species = "Camaleão",
+		race = "Inseto",
+		category = "Specialist",
+		illustrationId = "Chameleon",
+		attack = 1,
+		maxHealth = 2,
+		cost = 1,
+		resourceType = "Blood",
+		sigils = {},
+		rarity = "Common",
+		description = "Criatura sorrateira exclusiva das águas da Inveja.",
+	},
+	{
+		id = "Owl",
+		name = "Coruja",
+		species = "Coruja",
+		race = "Ave",
+		category = "Predator",
+		illustrationId = "Owl",
+		attack = 2,
+		maxHealth = 2,
+		cost = 2,
+		resourceType = "Blood",
+		sigils = {},
+		rarity = "Common",
+		description = "Ave silenciosa que observa tudo na escuridão.",
+	},
+	{
+		id = "GreyJackal",
+		name = "Chacal-cinzento",
+		species = "Chacal",
+		race = "Selvagem",
+		category = "Predator",
+		illustrationId = "GreyJackal",
+		attack = 2,
+		maxHealth = 1,
+		cost = 2,
+		resourceType = "Bones",
+		sigils = {},
+		rarity = "Common",
+		description = "Predador rápido das sombras alimentado por ossos.",
+	},
+	{
+		id = "SpottedHyena",
+		name = "Hiena-pintada",
+		species = "Hiena",
+		race = "Selvagem",
+		category = "Predator",
+		illustrationId = "SpottedHyena",
+		attack = 2,
+		maxHealth = 3,
+		cost = 3,
+		resourceType = "Bones",
+		sigils = {},
+		rarity = "Common",
+		description = "Fera resistente que espreita as margens escuras.",
+	},
+	{
+		id = "CommonCuckoo",
+		name = "Cuco-comum",
+		species = "Cuco",
+		race = "Ave",
+		category = "Specialist",
+		illustrationId = "CommonCuckoo",
+		attack = 1,
+		maxHealth = 1,
+		cost = 2,
+		resourceType = "Blood",
+		sigils = { "Rivalidade" },
+		rarity = "Common",
+		description = "Ao entrar em campo, ganha +1⚔ se você tiver menos cartas na mão ou no campo do que o oponente.",
+	},
+	{
+		id = "Raven",
+		name = "Corvo",
+		species = "Corvo",
+		race = "Ave",
+		category = "Predator",
+		illustrationId = "Raven",
+		attack = 2,
+		maxHealth = 2,
+		cost = 4,
+		resourceType = "Bones",
+		sigils = { "Carniça", "Aéreo" },
+		rarity = "Common",
+		description = "Ataca pelo ar e ganha +1♥ temporária até o fim da batalha sempre que uma carta inimiga morre.",
+	},
+	{
+		id = "Peacock",
+		name = "Pavão-real",
+		species = "Pavão",
+		race = "Rara",
+		category = "Predator",
+		illustrationId = "Peacock",
+		attack = 2,
+		maxHealth = 1,
+		cost = 2,
+		resourceType = "Blood",
+		sigils = { "Perfuração Máxima" },
+		rarity = "Rare",
+		description = "Carta rara da Inveja. O dano excedente além da vida do oponente à frente atinge diretamente a balança.",
+	},
+} :: { CardDefinition }
+
 -- Special Gluttony Phase 2 threat card (never obtainable by the player)
 CardCatalog.StarvationToken = {
 	id = "Starvation",
@@ -376,6 +485,10 @@ for _, def in CardCatalog.GluttonyPool do
 	CardCatalog.Definitions[def.id] = def
 end
 
+for _, def in CardCatalog.EnvyPool do
+	CardCatalog.Definitions[def.id] = def
+end
+
 function CardCatalog.Get(id: string): CardDefinition?
 	return CardCatalog.Definitions[id]
 end
@@ -393,6 +506,14 @@ function CardCatalog.GetPoolForMap(sinId: string?, includeRare: boolean?): { Car
 			end
 		end
 		return out
+	elseif sinId == "Envy" then
+		local out = {}
+		for _, def in CardCatalog.EnvyPool do
+			if includeRare or def.rarity ~= "Rare" then
+				table.insert(out, def)
+			end
+		end
+		return out
 	end
 	return CardCatalog.CommonPool
 end
@@ -400,6 +521,8 @@ end
 function CardCatalog.GetRareForMap(sinId: string?): CardDefinition?
 	if sinId == "Gluttony" then
 		return CardCatalog.Definitions["Pig"]
+	elseif sinId == "Envy" then
+		return CardCatalog.Definitions["Peacock"]
 	end
 	local list = { "Bear", "Lion", "Hawk", "Turtle" }
 	return CardCatalog.Definitions[list[math.random(1, #list)]]

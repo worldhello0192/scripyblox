@@ -168,6 +168,23 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 		part(UDim2.fromScale(0.56, 0.64), UDim2.fromScale(0.50, 0.54), 0, col, true)
 		part(UDim2.fromScale(0.16, 0.44), UDim2.fromScale(0.50, 0.56), 0, PATCH_REST_BG, false, 1, false)
 		part(UDim2.fromScale(0.40, 0.12), UDim2.fromScale(0.50, 0.38), 0, PATCH_REST_BG, false, 1, false)
+	elseif seloId == "Rivalidade" then
+		-- Short bar vs tall rival pillar (envy comparison)
+		part(UDim2.fromScale(0.18, 0.36), UDim2.fromScale(0.32, 0.62), 0, col)
+		part(UDim2.fromScale(0.18, 0.66), UDim2.fromScale(0.68, 0.47), 0, col)
+		part(UDim2.fromScale(0.24, 0.10), UDim2.fromScale(0.32, 0.34), -35, col)
+	elseif seloId == "Carniça" then
+		-- Dark feather & rising skull spark (temp HP on enemy death)
+		part(UDim2.fromScale(0.34, 0.28), UDim2.fromScale(0.44, 0.64), 0, col, true)
+		part(UDim2.fromScale(0.16, 0.58), UDim2.fromScale(0.62, 0.44), 22, col, true)
+		part(UDim2.fromScale(0.18, 0.18), UDim2.fromScale(0.34, 0.28), 0, Color3.fromRGB(255, 118, 134), true)
+	elseif seloId == "Perfuração Máxima" then
+		-- Piercing neon-blue lance punching straight through a split target bar
+		local pCol = NEON_WORTHY_LIGHT
+		part(UDim2.fromScale(0.28, 0.12), UDim2.fromScale(0.24, 0.50), 0, pCol)
+		part(UDim2.fromScale(0.28, 0.12), UDim2.fromScale(0.76, 0.50), 0, pCol)
+		part(UDim2.fromScale(0.14, 0.78), UDim2.fromScale(0.50, 0.50), 0, pCol)
+		part(UDim2.fromScale(0.26, 0.26), UDim2.fromScale(0.50, 0.22), 45, pCol)
 	elseif seloId == "Frágil" then
 		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), 42, ThemeConfig.Colors.BloodCrimson)
 		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), -42, ThemeConfig.Colors.BloodCrimson)
@@ -196,12 +213,13 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 	end
 
 	local pulse = 0.5 + 0.5 * math.sin(elapsed * 3.8 + phase)
+	local isDualBlue = (seloId == "Sacrifício Digno" or seloId == "Perfuração Máxima")
 	local worthyBlue = NEON_WORTHY_DARK:Lerp(NEON_WORTHY_LIGHT, 0.5 + 0.5 * math.sin(elapsed * 4.4 + phase))
 	local glyphTargetCol = if hovered
 		then NEON_HOVER_BLUE
 		elseif isNegativeSelo(seloId)
 		then NEON_REST_NEG
-		elseif seloId == "Sacrifício Digno"
+		elseif isDualBlue
 		then worthyBlue
 		elseif seloId == "Conforto"
 		then Color3.fromRGB(255, 118, 134)
@@ -224,14 +242,14 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 		if aura then
 			aura.BackgroundColor3 = if isNegativeSelo(seloId)
 				then NEON_REST_NEG
-				elseif seloId == "Sacrifício Digno"
+				elseif isDualBlue
 				then worthyBlue
 				else NEON_REST_CYANS
-			aura.BackgroundTransparency = if seloId == "Sacrifício Digno" then (0.36 + pulse * 0.34) else (0.68 + pulse * 0.14)
+			aura.BackgroundTransparency = if isDualBlue then (0.34 + pulse * 0.34) else (0.68 + pulse * 0.14)
 		end
 		if stroke then
-			stroke.Color = if seloId == "Sacrifício Digno" then worthyBlue else INK
-			stroke.Thickness = if seloId == "Sacrifício Digno" then 2.0 else 1.6
+			stroke.Color = if isDualBlue then worthyBlue else INK
+			stroke.Thickness = if isDualBlue then 2.1 else 1.6
 		end
 		badge.Rotation = 0
 		(scale :: UIScale).Scale = 1 + pulse * 0.03
