@@ -209,11 +209,112 @@ CardCatalog.CommonPool = {
 	},
 } :: { CardDefinition }
 
+-- Exclusive cards that ONLY appear in the Gluttony map (never in Sloth or other sins)
+CardCatalog.GluttonyPool = {
+	{
+		id = "Pig",
+		name = "Porco",
+		species = "Porco",
+		race = "Raro",
+		category = "Predator",
+		illustrationId = "Pig",
+		attack = 2,
+		maxHealth = 3,
+		cost = 2,
+		resourceType = "Blood",
+		sigils = { "Fome" },
+		rarity = "Rare",
+		description = "Criatura rara da Gula. Quando mata a carta à sua frente, recupera toda a vida perdida.",
+	},
+	{
+		id = "Wolverine",
+		name = "Carcaju",
+		species = "Carcaju",
+		race = "Selvagem",
+		category = "Predator",
+		illustrationId = "Wolverine",
+		attack = 3,
+		maxHealth = 1,
+		cost = 6,
+		resourceType = "Bones",
+		sigils = { "Arranhão" },
+		rarity = "Common",
+		description = "Fera feroz invocada com ossos. Seus golpes causam sangramento (-1♥ por turno).",
+	},
+	{
+		id = "Fly",
+		name = "Mosca",
+		species = "Mosca",
+		race = "Inseto",
+		category = "Sacrifice",
+		illustrationId = "Fly",
+		attack = 0,
+		maxHealth = 1,
+		cost = 1,
+		resourceType = "Bones",
+		sigils = {},
+		rarity = "Common",
+		description = "Inseto do deserto barato e descartável.",
+	},
+	{
+		id = "Grasshopper",
+		name = "Gafanhoto",
+		species = "Gafanhoto",
+		race = "Inseto",
+		category = "Predator",
+		illustrationId = "Grasshopper",
+		attack = 1,
+		maxHealth = 1,
+		cost = 1,
+		resourceType = "Blood",
+		sigils = { "Ataque Duplo" },
+		rarity = "Common",
+		description = "Ataca duas vezes por turno os espaços opostos à esquerda e à direita à frente.",
+	},
+	{
+		id = "Frog",
+		name = "Sapo",
+		species = "Sapo",
+		race = "Anfíbio",
+		category = "Defender",
+		illustrationId = "Frog",
+		attack = 1,
+		maxHealth = 2,
+		cost = 1,
+		resourceType = "Blood",
+		sigils = { "Bloqueio Aéreo" },
+		rarity = "Common",
+		description = "Anfíbio atento que bloqueia ataques aéreos inimigos à sua frente.",
+	},
+} :: { CardDefinition }
+
+-- Special Gluttony Phase 2 threat card (never obtainable by the player)
+CardCatalog.StarvationToken = {
+	id = "Starvation",
+	name = "Fome",
+	species = "Fome",
+	race = "Fome",
+	category = "Predator",
+	illustrationId = "Starvation",
+	attack = 1,
+	maxHealth = 1,
+	cost = 0,
+	resourceType = "Free",
+	sigils = {},
+	rarity = "BossToken",
+	description = "Ameaça faminta da Gula. Ganha +1 de ataque a cada turno que passa.",
+} :: CardDefinition
+
 CardCatalog.Definitions = {
 	Squirrel = CardCatalog.SquirrelToken,
+	Starvation = CardCatalog.StarvationToken,
 } :: { [string]: CardDefinition }
 
 for _, def in CardCatalog.CommonPool do
+	CardCatalog.Definitions[def.id] = def
+end
+
+for _, def in CardCatalog.GluttonyPool do
 	CardCatalog.Definitions[def.id] = def
 end
 
@@ -223,6 +324,27 @@ end
 
 function CardCatalog.GetCommonPool(): { CardDefinition }
 	return CardCatalog.CommonPool
+end
+
+function CardCatalog.GetPoolForMap(sinId: string?, includeRare: boolean?): { CardDefinition }
+	if sinId == "Gluttony" then
+		local out = {}
+		for _, def in CardCatalog.GluttonyPool do
+			if includeRare or def.rarity ~= "Rare" then
+				table.insert(out, def)
+			end
+		end
+		return out
+	end
+	return CardCatalog.CommonPool
+end
+
+function CardCatalog.GetRareForMap(sinId: string?): CardDefinition?
+	if sinId == "Gluttony" then
+		return CardCatalog.Definitions["Pig"]
+	end
+	local list = { "Bear", "Lion", "Hawk", "Turtle" }
+	return CardCatalog.Definitions[list[math.random(1, #list)]]
 end
 
 return table.freeze(CardCatalog)

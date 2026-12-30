@@ -80,9 +80,10 @@ function AdminService.HandleAction(player: Player, payload: any): { [string]: an
 	elseif action == "StartCombat" then
 		local state = MapService.GetState(player)
 		local mapIdx = if state then state.currentMapIndex else 1
+		local sinId = if state then state.currentMap.sinId else nil
 		local candles = if state then state.candles else 2
 		local maxC = if state then state.maxCandles else 2
-		local ok, res = CombatService.StartCombat(player, false, nil, mapIdx, candles, maxC)
+		local ok, res = CombatService.StartCombat(player, false, sinId, mapIdx, candles, maxC)
 		if ok then
 			return { ok = true, kind = "Combat", snapshot = res }
 		end
@@ -107,12 +108,9 @@ function AdminService.HandleAction(player: Player, payload: any): { [string]: an
 		end
 		return { ok = false, reason = "Sem run ativa." }
 	elseif action == "AddRandomCard" then
-		local pool = {}
-		for _, def in CardCatalog.Definitions do
-			if def.id ~= "Squirrel" then
-				table.insert(pool, def)
-			end
-		end
+		local state = MapService.GetState(player)
+		local sinId = if state then state.currentMap.sinId else nil
+		local pool = CardCatalog.GetPoolForMap(sinId, true)
 		if #pool > 0 then
 			local picked = pool[math.random(1, #pool)]
 			local added = DeckService.AddCardFromDef(player, picked)

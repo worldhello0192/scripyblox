@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local AudioController = require(script.Parent.AudioController)
+local DesertSceneryController = require(script.Parent.DesertSceneryController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 local MenuController = {}
@@ -209,6 +210,7 @@ function MenuController.Init(callbacks: { onPlay: () -> (), onTutorial: () -> ()
 end
 
 function MenuController.Show()
+	DesertSceneryController.SetActive(false)
 	if not _gui or not _root then
 		return
 	end

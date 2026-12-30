@@ -45,13 +45,14 @@ BossConfig.Definitions = {
 		name = "A Gula",
 		title = "A Fome Sem Fundo",
 		color = ThemeConfig.SinColors.Gluttony,
-		mechanicSummary = "Sacrifica suas próprias criaturas para recuperar a balança e fortalecer o bando.",
+		mechanicSummary = "Usa apenas cartas do deserto da Gula. Na Fase 1 devora criaturas próprias para puxar a balança ou fortalecer aliadas. Na Fase 2 consome recursos e invoca ameaças de Fome (+1 ATQ por turno) se o combate se arrastar.",
 		introLines = {
 			"Que cheiro apetitoso tem o seu pequeno baralho...",
 			"Traga mais carne à mesa. Nunca é o bastante.",
 		},
 		phase2Lines = {
-			"A fome cresceu! Tudo sobre a mesa será devorado.",
+			"Chega de aperitivos... minha fome acaba de rasgar a mesa!",
+			"Cada turno em que você não ferir minha balança alimentará meus ossos — e a própria Fome sentará diante de você. Termine rápido.",
 		},
 		defeatLines = {
 			"Ainda... vazio...",

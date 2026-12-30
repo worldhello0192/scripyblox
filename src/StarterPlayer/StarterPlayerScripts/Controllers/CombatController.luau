@@ -17,6 +17,7 @@ local AudioController = require(script.Parent.AudioController)
 local BossVisualController = require(script.Parent.BossVisualController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
+local DesertSceneryController = require(script.Parent.DesertSceneryController)
 local DialogueController = require(script.Parent.DialogueController)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
@@ -415,7 +416,8 @@ local function render3DCardAtSlot(
 	slotPart: BasePart?,
 	card: CardInstance?,
 	isQueue: boolean,
-	isSleeping: boolean?
+	isSleeping: boolean?,
+	isBleeding: boolean?
 )
 	local prev = store[lane]
 	if prev and prev.part.Parent then
@@ -472,8 +474,25 @@ local function render3DCardAtSlot(
 		cost = card.cost,
 		resourceType = card.resourceType,
 		sigils = card.sigils,
+		unobtainable = (card.definitionId == "Starvation" or card.race == "Fome"),
 	})
 	CardView.Register3DCard(part, sgui, v.root)
+	if card.definitionId == "Starvation" then
+		v.root.BackgroundColor3 = Color3.fromRGB(168, 134, 92)
+		local starvTag = Instance.new("TextLabel")
+		starvTag.Name = "StarvationTag"
+		starvTag.Size = UDim2.new(0.92, 0, 0, 20)
+		starvTag.Position = UDim2.new(0.5, 0, 0.16, 0)
+		starvTag.AnchorPoint = Vector2.new(0.5, 0)
+		starvTag.BackgroundColor3 = Color3.fromRGB(22, 12, 10)
+		starvTag.BackgroundTransparency = 0.15
+		starvTag.Font = ThemeConfig.Fonts.Mono
+		starvTag.Text = "FOME (+1⚔/TURNO)"
+		starvTag.TextColor3 = ThemeConfig.SinColors.Gluttony
+		starvTag.TextScaled = true
+		starvTag.ZIndex = 11
+		starvTag.Parent = v.root
+	end
 	if isQueue then
 		v.root.BackgroundTransparency = 0.15
 		local previewTag = Instance.new("TextLabel")
@@ -502,6 +521,21 @@ local function render3DCardAtSlot(
 		sleepTag.ZIndex = 12
 		sleepTag.Parent = v.root
 		Instance.new("UICorner", sleepTag).CornerRadius = UDim.new(0, 4)
+	elseif isBleeding then
+		local bleedTag = Instance.new("TextLabel")
+		bleedTag.Name = "BleedTag"
+		bleedTag.Size = UDim2.new(0.92, 0, 0, 22)
+		bleedTag.Position = UDim2.new(0.5, 0, 0.52, 0)
+		bleedTag.AnchorPoint = Vector2.new(0.5, 0.5)
+		bleedTag.BackgroundColor3 = Color3.fromRGB(58, 10, 12)
+		bleedTag.BackgroundTransparency = 0.15
+		bleedTag.Font = ThemeConfig.Fonts.Title
+		bleedTag.Text = "🩸 SANGRANDO"
+		bleedTag.TextColor3 = Color3.fromRGB(255, 118, 118)
+		bleedTag.TextScaled = true
+		bleedTag.ZIndex = 12
+		bleedTag.Parent = v.root
+		Instance.new("UICorner", bleedTag).CornerRadius = UDim.new(0, 4)
 	end
 
 	store[lane] = {
@@ -726,10 +760,13 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 
 	for lane = 1, 4 do
 		local pCard = getLaneCard(snap.playerLanes, lane)
+		local eCard = getLaneCard(snap.enemyLanes, lane)
 		local isSleeping = pCard ~= nil and snap.sleepingUids ~= nil and snap.sleepingUids[pCard.uid] == true
-		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true, false)
-		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], getLaneCard(snap.enemyLanes, lane), false, false)
-		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], pCard, false, isSleeping)
+		local pBleeding = pCard ~= nil and snap.bleedingUids ~= nil and snap.bleedingUids[pCard.uid] == true
+		local eBleeding = eCard ~= nil and snap.bleedingUids ~= nil and snap.bleedingUids[eCard.uid] == true
+		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true, false, false)
+		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], eCard, false, false, eBleeding)
+		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], pCard, false, isSleeping, pBleeding)
 	end
 	refreshPlayerLaneHighlights()
 
@@ -1140,9 +1177,14 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 				end
 			elseif ev.kind == "BossDialogue" and ev.text then
 				if ev.lane then
-					local c3d = _playerCards3D[ev.lane]
+					local isSloth = (nextSnap.bossSinId == "Sloth")
+					local c3d = if isSloth then _playerCards3D[ev.lane] else _enemyCards3D[ev.lane]
 					if c3d and c3d.part.Parent then
-						spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.34, 0), "💤 Dormiu!", ThemeConfig.SinColors.Sloth)
+						spawn3DFloatingPopup(
+							c3d.part.Position + Vector3.new(0, 0.34, 0),
+							if isSloth then "💤 Dormiu!" else "🍖 Banquete!",
+							if isSloth then ThemeConfig.SinColors.Sloth else ThemeConfig.SinColors.Gluttony
+						)
 					end
 				end
 				if nextSnap.bossSinId then
@@ -1714,6 +1756,7 @@ function CombatController.Show(snapshot: CombatSnapshot)
 		_camToggleLabel.Text = "[W] Visão Tabuleiro  •  [S] Visão Mão (Ativa)"
 	end
 	_gui.Enabled = true
+	DesertSceneryController.SetActive((snapshot.mapSinId or snapshot.bossSinId) == "Gluttony")
 	applySnapshotToUI(snapshot)
 
 	if snapshot.isBoss and snapshot.bossSinId then

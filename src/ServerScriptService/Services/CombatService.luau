@@ -39,8 +39,13 @@ export type CombatState = {
 	isBoss: boolean,
 	bossSinId: string?,
 	bossPhase: number,
+	mapSinId: string?,
 	sleepingPlayerUids: { [string]: boolean },
 	sleepingPlayerTurns: { [string]: number },
+	bleedingUids: { [string]: boolean },
+	gluttonyFirstDevourSpoken: boolean,
+	gluttonyReserveBones: number,
+	gluttonyLastBalance: number,
 	boardTurns: { [string]: number },
 	evolvedUids: { [string]: boolean },
 	rewardGranted: boolean,
@@ -77,8 +82,7 @@ local function grantVictoryRewardsIfNeeded(state: CombatState, player: Player?)
 	if player then
 		state.currentGold = DeckService.AddGold(player, state.goldAwarded)
 		if state.isBoss then
-			local strongList = { "Bear", "Lion", "Hawk", "Turtle" }
-			local rDef = CardCatalog.Get(strongList[math.random(1, #strongList)])
+			local rDef = CardCatalog.GetRareForMap(state.bossSinId or state.mapSinId)
 			if rDef then
 				DeckService.AddCardFromDef(player, rDef)
 			end
@@ -116,9 +120,35 @@ local function cloneCard(card: CardInstance): CardInstance
 	}
 end
 
+local function createStarvationCard(state: CombatState): CardInstance
+	local st = CardCatalog.StarvationToken
+	local bonus = if state.bossPhase >= 2 then 0 else 0
+	return {
+		uid = HttpService:GenerateGUID(false),
+		definitionId = st.id,
+		name = st.name,
+		species = st.species,
+		race = st.race,
+		category = st.category,
+		illustrationId = st.illustrationId,
+		attack = st.attack + bonus,
+		maxHealth = st.maxHealth,
+		currentHealth = st.maxHealth,
+		cost = st.cost,
+		resourceType = st.resourceType,
+		sigils = {},
+		rarity = st.rarity,
+		description = st.description,
+		permanentModifiers = {},
+		temporaryModifiers = {},
+	}
+end
+
 local function createEnemyCard(state: CombatState, player: Player?): CardInstance
-	-- Occasionally deploy a stolen trophy card back against the player!
-	if player then
+	local sinFilter = state.bossSinId or state.mapSinId
+
+	-- Gluttony Boss strictly uses ONLY Gluttony map cards (skip generic trophies)
+	if player and not (state.isBoss and sinFilter == "Gluttony") then
 		local deck = DeckService.GetDeckState(player)
 		if deck and #deck.trophyCards > 0 and math.random() < 0.25 then
 			local trophy = deck.trophyCards[math.random(1, #deck.trophyCards)]
@@ -128,14 +158,19 @@ local function createEnemyCard(state: CombatState, player: Player?): CardInstanc
 		end
 	end
 
+	local rawPool = EnemyCatalog.GetPoolForMap(sinFilter)
 	local filtered = {}
-	for _, entry in EnemyCatalog.Pool do
-		-- Keep Map 1 normal encounters fair by avoiding heavy Bear/Lion/Hawk early
-		if not (state.mapIndex <= 1 and not state.isBoss and (entry.id == "Enemy_Bear" or entry.id == "Enemy_Lion" or entry.id == "Enemy_Hawk")) then
+	for _, entry in rawPool do
+		-- Keep normal early encounters fair by avoiding heavy rare/apex predators outside boss fights
+		if sinFilter == "Gluttony" then
+			if state.isBoss or entry.id ~= "Enemy_Pig" then
+				table.insert(filtered, entry)
+			end
+		elseif not (state.mapIndex <= 1 and not state.isBoss and (entry.id == "Enemy_Bear" or entry.id == "Enemy_Lion" or entry.id == "Enemy_Hawk")) then
 			table.insert(filtered, entry)
 		end
 	end
-	local pool = if #filtered > 0 then filtered else EnemyCatalog.Pool
+	local pool = if #filtered > 0 then filtered else rawPool
 	local def = pool[math.random(1, #pool)]
 	local mapScale = 0.78 + (math.max(1, state.mapIndex) - 1) * 0.05
 	local hp = math.max(1, math.round(def.maxHealth * state.enemyHealthMult * mapScale))
@@ -231,7 +266,9 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		bossSinId = state.bossSinId,
 		bossName = if bossDef then bossDef.name else nil,
 		bossPhase = state.bossPhase,
+		mapSinId = state.mapSinId,
 		sleepingUids = table.clone(state.sleepingPlayerUids),
+		bleedingUids = table.clone(state.bleedingUids),
 		gold = state.currentGold,
 		goldAwarded = state.goldAwarded,
 		events = state.events,
@@ -276,6 +313,7 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 	lanes[lane] = nil
 	state.sleepingPlayerUids[card.uid] = nil
 	state.sleepingPlayerTurns[card.uid] = nil
+	state.bleedingUids[card.uid] = nil
 	pushEvent(state, {
 		kind = "Death",
 		side = side,
@@ -285,6 +323,43 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 
 	if side == "Player" then
 		state.bones += 1
+	end
+
+	-- Gluttony consumes fallen creatures' remains (bones + Phase 1 opportunistic feast on fallen enemy)
+	if state.isBoss and state.bossSinId == "Gluttony" then
+		state.gluttonyReserveBones += 1
+		if side == "Enemy" and depth == 1 then
+			local recipientLane: number? = nil
+			local recipient: CardInstance? = nil
+			for l = 1, LANE_COUNT do
+				local ally = state.enemyLanes[l]
+				if ally and (not recipient or ally.attack > recipient.attack) then
+					recipient = ally
+					recipientLane = l
+				end
+			end
+			if recipient and recipientLane then
+				recipient.attack += 1
+				recipient.maxHealth += 1
+				recipient.currentHealth += 1
+				pushEvent(state, {
+					kind = "Sigil",
+					side = "Enemy",
+					lane = recipientLane,
+					sigil = "Fome",
+					text = `Gula absorveu os restos de {card.name} em {recipient.name} (+1⚔/+1♥)!`,
+				})
+				if not state.gluttonyFirstDevourSpoken then
+					state.gluttonyFirstDevourSpoken = true
+					pushEvent(state, {
+						kind = "BossDialogue",
+						side = "Enemy",
+						lane = recipientLane,
+						text = "Ah... sentiu esse gosto? Nada se perde na minha mesa! Quando minhas criaturas tombam ou sobram, eu devoro a carne para engordar as sobreviventes — ou puxar a balança para o meu prato.",
+					})
+				end
+			end
+		end
 	end
 
 	-- Maldita: deals 1 damage to own scale on death
@@ -344,8 +419,20 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 			continue
 		end
 
-		local defender = if isFlying then nil else defLanes[tLane]
+		local rawDef = defLanes[tLane]
+		local blockedByAntiAir = (isFlying and rawDef ~= nil and SigilSystem.HasSigil(rawDef, "Bloqueio Aéreo"))
+		local defender = if (isFlying and not blockedByAntiAir) then nil else rawDef
 		local actualTargetLane: number? = if defender then tLane else nil
+
+		if blockedByAntiAir and actualTargetLane then
+			pushEvent(state, {
+				kind = "Sigil",
+				side = defSide,
+				lane = actualTargetLane,
+				sigil = "Bloqueio Aéreo",
+				text = `{rawDef.name} bloqueou o ataque aéreo!`,
+			})
+		end
 
 		pushEvent(state, {
 			kind = "Attack",
@@ -367,6 +454,18 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 				remainingHealth = math.max(0, defender.currentHealth),
 			})
 
+			-- Arranhão (Wolverine): inflicts bleeding (-1 HP/turn until death or end of battle)
+			if defender.currentHealth > 0 and dmgAmount > 0 and SigilSystem.HasSigil(attacker, "Arranhão") then
+				state.bleedingUids[defender.uid] = true
+				pushEvent(state, {
+					kind = "Sigil",
+					side = defSide,
+					lane = actualTargetLane,
+					sigil = "Arranhão",
+					text = `{defender.name} sofreu Arranhão e está sangrando (-1♥/turno)!`,
+				})
+			end
+
 			if defSide == "Enemy" and state.isBoss and state.bossSinId == "Wrath" and defender.currentHealth > 0 and dmgAmount > 0 then
 				local rageGain = if state.bossPhase >= 2 then 2 else 1
 				defender.attack += rageGain
@@ -380,6 +479,17 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 
 			if defender.currentHealth <= 0 then
 				handleDeath(state, defSide, actualTargetLane, depth + 1)
+				-- Fome (Pig): heals all lost HP when killing the creature in front
+				if atkLanes[lane] == attacker and SigilSystem.HasSigil(attacker, "Fome") and attacker.currentHealth < attacker.maxHealth then
+					attacker.currentHealth = attacker.maxHealth
+					pushEvent(state, {
+						kind = "Sigil",
+						side = attackerSide,
+						lane = lane,
+						sigil = "Fome",
+						text = `{attacker.name} devorou o abatido e recuperou toda a vida!`,
+					})
+				end
 			end
 		else
 			applyBalanceDamage(state, defSide, dmgAmount)
@@ -448,6 +558,37 @@ local function applyTurnStartBoardSigils(state: CombatState, side: "Player" | "E
 					text = `{card.name} ganhou +{comfortStacks}♥ (Conforto)!`,
 				})
 			end
+
+			-- Starvation (Fome): grows +1 attack each turn it stays on the board
+			if side == "Enemy" and card.definitionId == "Starvation" then
+				card.attack += 1
+				pushEvent(state, {
+					kind = "Sigil",
+					side = "Enemy",
+					lane = lane,
+					sigil = "Fome",
+					text = `A Fome cresceu (+1⚔)!`,
+				})
+			end
+
+			-- Arranhão bleeding tick: -1 HP per turn until death or combat end
+			if state.bleedingUids[card.uid] and ownLanes[lane] == card then
+				card.currentHealth -= 1
+				pushEvent(state, {
+					kind = "Damage",
+					side = side,
+					lane = lane,
+					amount = 1,
+					remainingHealth = math.max(0, card.currentHealth),
+					text = `{card.name} perdeu 1♥ por sangramento!`,
+				})
+				if card.currentHealth <= 0 then
+					handleDeath(state, side, lane, 1)
+					if checkVictoryOrDefeat(state) then
+						return
+					end
+				end
+			end
 		end
 	end
 end
@@ -458,12 +599,12 @@ local function applyBossTurnMechanics(state: CombatState)
 	end
 
 	local sin = state.bossSinId
-	local justEnteredSlothPhase2 = false
+	local justEnteredPhase2 = false
 
-	-- Only Sloth has Phase 2 implemented for now: starts as a normal battle in Phase 1
-	if sin == "Sloth" and state.bossPhase == 1 and (state.turn >= 3 or state.balance >= 2) then
+	-- Sloth and Gluttony have Phase 2 active
+	if (sin == "Sloth" or sin == "Gluttony") and state.bossPhase == 1 and (state.turn >= 3 or state.balance >= 2) then
 		state.bossPhase = 2
-		justEnteredSlothPhase2 = true
+		justEnteredPhase2 = true
 		pushEvent(state, {
 			kind = "Turn",
 			side = "Enemy",
@@ -472,7 +613,7 @@ local function applyBossTurnMechanics(state: CombatState)
 	end
 
 	if sin == "Sloth" then
-		if justEnteredSlothPhase2 then
+		if justEnteredPhase2 then
 			table.clear(state.sleepingPlayerTurns)
 			table.clear(state.sleepingPlayerUids)
 			for l = 1, LANE_COUNT do
@@ -509,22 +650,142 @@ local function applyBossTurnMechanics(state: CombatState)
 	table.clear(state.sleepingPlayerTurns)
 
 	if sin == "Gluttony" then
+		-- Phase 1 & ongoing Feast: Boss devours one of its own board cards to transfer ATK/HP to another ally OR pull scale
+		local mealLane: number? = nil
+		local mealCard: CardInstance? = nil
+		local allyCount = 0
 		for l = 1, LANE_COUNT do
 			local ec = state.enemyLanes[l]
-			if ec and ec.currentHealth <= 2 then
-				state.enemyLanes[l] = nil
-				applyBalanceDamage(state, "Player", 1)
-				pushEvent(state, { kind = "Sacrifice", side = "Enemy", lane = l, text = `Gula devorou {ec.name} (-1 balança)!` })
-				if state.bossPhase >= 2 then
-					for al = 1, LANE_COUNT do
-						if state.enemyLanes[al] then
-							state.enemyLanes[al].attack += 1
-						end
-					end
+			if ec and ec.definitionId ~= "Starvation" then
+				allyCount += 1
+				if not mealCard or ec.currentHealth < mealCard.currentHealth then
+					mealCard = ec
+					mealLane = l
 				end
-				break
 			end
 		end
+
+		if mealCard and mealLane and (allyCount >= 2 or mealCard.currentHealth <= 2) then
+			state.enemyLanes[mealLane] = nil
+			state.bleedingUids[mealCard.uid] = nil
+			state.gluttonyReserveBones += 1
+
+			local bestAllyLane: number? = nil
+			local bestAlly: CardInstance? = nil
+			for al = 1, LANE_COUNT do
+				local ally = state.enemyLanes[al]
+				if ally and (not bestAlly or ally.attack > bestAlly.attack) then
+					bestAlly = ally
+					bestAllyLane = al
+				end
+			end
+
+			if bestAlly and bestAllyLane then
+				local atkGain = math.max(1, math.floor(mealCard.attack * 0.5))
+				local hpGain = math.max(1, math.ceil(mealCard.currentHealth * 0.5))
+				bestAlly.attack += atkGain
+				bestAlly.maxHealth += hpGain
+				bestAlly.currentHealth += hpGain
+				pushEvent(state, {
+					kind = "Sacrifice",
+					side = "Enemy",
+					lane = mealLane,
+					text = `Gula devorou {mealCard.name} para fortalecer {bestAlly.name} (+{atkGain}⚔/+{hpGain}♥)!`,
+				})
+				pushEvent(state, {
+					kind = "Sigil",
+					side = "Enemy",
+					lane = bestAllyLane,
+					sigil = "Fome",
+					text = `{bestAlly.name} devorou os restos (+{atkGain}⚔/+{hpGain}♥)!`,
+				})
+			else
+				applyBalanceDamage(state, "Player", 1)
+				pushEvent(state, {
+					kind = "Sacrifice",
+					side = "Enemy",
+					lane = mealLane,
+					text = `Gula devorou {mealCard.name} e puxou a balança (-1)!`,
+				})
+			end
+
+			if not state.gluttonyFirstDevourSpoken then
+				state.gluttonyFirstDevourSpoken = true
+				pushEvent(state, {
+					kind = "BossDialogue",
+					side = "Enemy",
+					lane = bestAllyLane or mealLane,
+					text = "Ah... sentiu esse gosto? Nada se perde na minha mesa! Quando minhas criaturas tombam ou sobram, eu devoro a carne para engordar as outras — ou para puxar a balança para o meu prato.",
+				})
+			end
+		end
+
+		-- Phase 2: Consume bones/reserves every turn to spawn Starvation threats + punish passive stalling without direct scale damage
+		if state.bossPhase >= 2 then
+			state.gluttonyReserveBones += 1
+
+			local starvationSlot: number? = nil
+			local intoQueue = false
+			for l = 1, LANE_COUNT do
+				if state.enemyLanes[l] == nil then
+					starvationSlot = l
+					break
+				end
+			end
+			if not starvationSlot then
+				for l = 1, LANE_COUNT do
+					if state.enemyQueue[l] == nil then
+						starvationSlot = l
+						intoQueue = true
+						break
+					end
+				end
+			end
+
+			if starvationSlot then
+				local starv = createStarvationCard(state)
+				if intoQueue then
+					state.enemyQueue[starvationSlot] = starv
+					pushEvent(state, {
+						kind = "Turn",
+						side = "Enemy",
+						lane = starvationSlot,
+						text = `A Gula convocou Fome na preparação (coluna {starvationSlot})!`,
+					})
+				else
+					state.enemyLanes[starvationSlot] = starv
+					state.boardTurns[starv.uid] = 0
+					pushEvent(state, {
+						kind = "Play",
+						side = "Enemy",
+						lane = starvationSlot,
+						text = `Uma ameaça de Fome rastejou para a coluna {starvationSlot}!`,
+					})
+				end
+			end
+
+			local playerPushedScale = (state.balance > state.gluttonyLastBalance)
+			if not playerPushedScale and state.gluttonyReserveBones >= 1 then
+				state.gluttonyReserveBones -= 1
+				for al = 1, LANE_COUNT do
+					local ec = state.enemyLanes[al]
+					if ec then
+						ec.attack += 1
+						ec.maxHealth += 1
+						ec.currentHealth += 1
+						pushEvent(state, {
+							kind = "Sigil",
+							side = "Enemy",
+							lane = al,
+							sigil = "Fome",
+							text = `Luta arrastada alimentou {ec.name} (+1⚔/+1♥)!`,
+						})
+					end
+				end
+			end
+		end
+
+		state.gluttonyLastBalance = state.balance
 	elseif sin == "Envy" then
 		local strongest: CardInstance? = nil
 		for l = 1, LANE_COUNT do
@@ -712,10 +973,15 @@ function CombatService.StartCombat(
 		candles = candles or 2,
 		maxCandles = maxCandles or 2,
 		isBoss = if isBoss then true else false,
-		bossSinId = bossSinId,
+		bossSinId = if isBoss then bossSinId else nil,
 		bossPhase = 1,
+		mapSinId = bossSinId,
 		sleepingPlayerUids = {},
 		sleepingPlayerTurns = {},
+		bleedingUids = {},
+		gluttonyFirstDevourSpoken = false,
+		gluttonyReserveBones = 0,
+		gluttonyLastBalance = 0,
 		boardTurns = {},
 		evolvedUids = {},
 		rewardGranted = false,

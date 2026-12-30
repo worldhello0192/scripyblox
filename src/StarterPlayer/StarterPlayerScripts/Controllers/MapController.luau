@@ -11,6 +11,7 @@ local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
+local DesertSceneryController = require(script.Parent.DesertSceneryController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type MapNode = GameTypes.MapNode
@@ -315,6 +316,91 @@ local function drawInkMountain(parent: Frame, cx: number, cy: number, widthScale
 	registerRevealItem(mFrame, rowVal)
 end
 
+-- Hand-drawn desert dunes, cacti & bone skulls for Gluttony's desert map
+local function drawInkSandDune(parent: Frame, cx: number, cy: number, widthScale: number, heightScale: number, rowVal: number)
+	local dFrame = Instance.new("Frame")
+	dFrame.Name = "InkSandDune"
+	dFrame.Size = UDim2.fromScale(widthScale, heightScale / _canvasScaleY)
+	dFrame.Position = UDim2.fromScale(cx, cy)
+	dFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	dFrame.BackgroundTransparency = 1
+	dFrame.ZIndex = 2
+	dFrame.Parent = parent
+
+	for i, step in {
+		{ x = 0.34, y = 0.52, w = 0.58, r = -14 },
+		{ x = 0.66, y = 0.52, w = 0.54, r = 16 },
+		{ x = 0.50, y = 0.72, w = 0.76, r = 2 },
+	} do
+		local ridge = Instance.new("Frame")
+		ridge.Size = UDim2.fromScale(step.w, if i == 3 then 0.04 else 0.055)
+		ridge.Position = UDim2.fromScale(step.x, step.y)
+		ridge.AnchorPoint = Vector2.new(0.5, 0.5)
+		ridge.Rotation = step.r
+		ridge.BackgroundColor3 = INK_COLOR
+		ridge.BackgroundTransparency = if i == 3 then 0.25 else 0.05
+		ridge.BorderSizePixel = 0
+		ridge.ZIndex = 2
+		ridge.Parent = dFrame
+	end
+	registerRevealItem(dFrame, rowVal)
+end
+
+local function drawInkDesertProp(parent: Frame, x: number, y: number, scale: number, rowVal: number, isSkull: boolean)
+	local holder = Instance.new("Frame")
+	holder.Name = if isSkull then "InkDesertSkull" else "InkCactus"
+	holder.Size = UDim2.fromScale(0.042 * scale, (0.068 * scale) / _canvasScaleY)
+	holder.Position = UDim2.fromScale(x, y)
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.BackgroundTransparency = 1
+	holder.ZIndex = 2
+	holder.Parent = parent
+
+	if isSkull then
+		local bone = Instance.new("Frame")
+		bone.Size = UDim2.fromScale(0.76, 0.14)
+		bone.Position = UDim2.fromScale(0.5, 0.60)
+		bone.AnchorPoint = Vector2.new(0.5, 0.5)
+		bone.Rotation = -18
+		bone.BackgroundColor3 = INK_COLOR
+		bone.BorderSizePixel = 0
+		bone.ZIndex = 2
+		bone.Parent = holder
+
+		local skull = Instance.new("Frame")
+		skull.Size = UDim2.fromScale(0.42, 0.40)
+		skull.Position = UDim2.fromScale(0.52, 0.38)
+		skull.AnchorPoint = Vector2.new(0.5, 0.5)
+		skull.BackgroundColor3 = INK_COLOR
+		skull.BorderSizePixel = 0
+		skull.ZIndex = 3
+		skull.Parent = holder
+		Instance.new("UICorner", skull).CornerRadius = UDim.new(1, 0)
+	else
+		local stem = Instance.new("Frame")
+		stem.Size = UDim2.fromScale(0.18, 0.85)
+		stem.Position = UDim2.fromScale(0.5, 0.55)
+		stem.AnchorPoint = Vector2.new(0.5, 0.5)
+		stem.BackgroundColor3 = INK_COLOR
+		stem.BorderSizePixel = 0
+		stem.ZIndex = 2
+		stem.Parent = holder
+		Instance.new("UICorner", stem).CornerRadius = UDim.new(1, 0)
+
+		for _, side in { { x = 0.28, y = 0.46, w = 0.28 }, { x = 0.72, y = 0.38, w = 0.28 } } do
+			local armH = Instance.new("Frame")
+			armH.Size = UDim2.fromScale(side.w, 0.12)
+			armH.Position = UDim2.fromScale(side.x, side.y)
+			armH.AnchorPoint = Vector2.new(0.5, 0.5)
+			armH.BackgroundColor3 = INK_COLOR
+			armH.BorderSizePixel = 0
+			armH.ZIndex = 2
+			armH.Parent = holder
+		end
+	end
+	registerRevealItem(holder, rowVal)
+end
+
 local function isTooCloseToPath(pt: Vector2, nodePositions: { Vector2 }, segments: { { a: Vector2, b: Vector2 } }): boolean
 	for _, np in nodePositions do
 		if (pt - np).Magnitude < 0.095 then
@@ -548,6 +634,11 @@ local function renderMap(state: RunMapState)
 	end
 
 	_titleLabel.Text = map.title
+	local isDesert = (map.sinId == "Gluttony")
+	DesertSceneryController.SetActive(isDesert)
+	if _parchment then
+		_parchment.BackgroundColor3 = if isDesert then Color3.fromRGB(210, 172, 106) else PARCHMENT_BG
+	end
 	if _candlesBadge then
 		local c = state.candles or 2
 		local mc = state.maxCandles or c
@@ -599,7 +690,8 @@ local function renderMap(state: RunMapState)
 	end
 	updateTrailGeometry()
 
-	-- Hand-drawn Mountain Ranges in margins across the taller map
+	-- Hand-drawn Terrain Ranges in margins across the taller map
+	local isDesertMap = (map.sinId == "Gluttony")
 	local mountainSpots = {
 		{ x = 0.20, y = 0.22, w = 0.30, h = 0.16 },
 		{ x = 0.19, y = 0.48, w = 0.28, h = 0.15 },
@@ -609,11 +701,15 @@ local function renderMap(state: RunMapState)
 	for _, ms in mountainSpots do
 		if not isTooCloseToPath(Vector2.new(ms.x, ms.y), nodePositions, segments) then
 			local rowVal = 1 + ((1 - ms.y) * (map.totalRows - 1))
-			drawInkMountain(_artLayer, ms.x, ms.y, ms.w, ms.h, rowVal)
+			if isDesertMap then
+				drawInkSandDune(_artLayer, ms.x, ms.y, ms.w, ms.h, rowVal)
+			else
+				drawInkMountain(_artLayer, ms.x, ms.y, ms.w, ms.h, rowVal)
+			end
 		end
 	end
 
-	-- Dense Hand-Drawn Ink Pine Forest filling left & right flanks around the extended trail
+	-- Dense Hand-Drawn Ink Environment Props (Desert Cacti/Skulls in Gluttony vs Ink Pine Forest elsewhere)
 	local rng = Random.new(map.mapIndex * 7919)
 	local gyCount = math.round(10 * _canvasScaleY)
 	for gx = 1, 11 do
@@ -624,7 +720,7 @@ local function renderMap(state: RunMapState)
 			ty = math.clamp(ty, 0.04, 0.96)
 			local pt = Vector2.new(tx, ty)
 
-			-- Skip mountain cores so trees frame the mountains cleanly
+			-- Skip terrain ridge cores so props frame them cleanly
 			local onMountain = false
 			for _, ms in mountainSpots do
 				if math.abs(tx - ms.x) < ms.w * 0.36 and math.abs(ty - ms.y) < (ms.h / _canvasScaleY) * 0.45 then
@@ -634,10 +730,15 @@ local function renderMap(state: RunMapState)
 			end
 
 			if not onMountain and not isTooCloseToPath(pt, nodePositions, segments) then
-				if rng:NextNumber() < 0.78 then
+				local density = if isDesertMap then 0.52 else 0.78
+				if rng:NextNumber() < density then
 					local sc = 0.78 + rng:NextNumber() * 0.44
 					local rowVal = 1 + ((1 - ty) * (map.totalRows - 1))
-					drawInkPineTree(_artLayer, tx, ty, sc, rowVal)
+					if isDesertMap then
+						drawInkDesertProp(_artLayer, tx, ty, sc, rowVal, rng:NextNumber() < 0.42)
+					else
+						drawInkPineTree(_artLayer, tx, ty, sc, rowVal)
+					end
 				end
 			end
 		end

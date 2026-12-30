@@ -189,6 +189,7 @@ export type CardViewData = {
 	cost: number?,
 	resourceType: string?,
 	sigils: { string }?,
+	unobtainable: boolean?,
 }
 
 export type CardViewHandle = {
@@ -449,6 +450,103 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		add(UDim2.fromScale(0.06, 0.10), UDim2.fromScale(0.68, 0.34), 18, PARCHMENT_HIGHLIGHT, false, 6)
 		add(UDim2.fromScale(0.06, 0.05), UDim2.fromScale(0.52, 0.28), -12, ThemeConfig.Colors.CandleAmber, true, 7)
 
+	elseif motif == "Pig" then
+		-- Porco: stout pig head/snout with flat disc nose, nostrils, floppy ears, curved tusks
+		add(UDim2.fromScale(0.22, 0.28), UDim2.fromScale(0.26, 0.26), -36, INK, true, 2)
+		add(UDim2.fromScale(0.22, 0.28), UDim2.fromScale(0.74, 0.26), 36, INK, true, 2)
+		add(UDim2.fromScale(0.70, 0.58), UDim2.fromScale(0.50, 0.54), 0, INK, true, 3)
+		add(UDim2.fromScale(0.60, 0.48), UDim2.fromScale(0.50, 0.54), 0, accent, true, 4)
+		-- Round snout & twin nostrils
+		add(UDim2.fromScale(0.32, 0.24), UDim2.fromScale(0.50, 0.62), 0, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.07, 0.10), UDim2.fromScale(0.43, 0.62), 0, INK, true, 6)
+		add(UDim2.fromScale(0.07, 0.10), UDim2.fromScale(0.57, 0.62), 0, INK, true, 6)
+		-- Small fierce eyes & tusks
+		add(UDim2.fromScale(0.07, 0.06), UDim2.fromScale(0.36, 0.42), 12, INK, true, 6)
+		add(UDim2.fromScale(0.07, 0.06), UDim2.fromScale(0.64, 0.42), -12, INK, true, 6)
+		add(UDim2.fromScale(0.06, 0.14), UDim2.fromScale(0.32, 0.69), -24, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.06, 0.14), UDim2.fromScale(0.68, 0.69), 24, PARCHMENT_HIGHLIGHT, false, 6)
+
+	elseif motif == "Wolverine" then
+		-- Carcaju: low muscular predator with pale dorsal stripe, fierce jaws, and huge front claws
+		add(UDim2.fromScale(0.62, 0.34), UDim2.fromScale(0.46, 0.58), -6, INK, true, 2)
+		add(UDim2.fromScale(0.48, 0.14), UDim2.fromScale(0.44, 0.48), -8, accent, true, 3)
+		add(UDim2.fromScale(0.30, 0.28), UDim2.fromScale(0.68, 0.46), 0, INK, true, 4)
+		add(UDim2.fromScale(0.10, 0.14), UDim2.fromScale(0.62, 0.30), 0, INK, true, 4)
+		add(UDim2.fromScale(0.14, 0.10), UDim2.fromScale(0.80, 0.48), 8, PARCHMENT, true, 5)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.70, 0.42), 0, ThemeConfig.Colors.BloodCrimson, true, 6)
+		-- Iconic slashing foreclaws
+		for cx = 1, 3 do
+			add(UDim2.fromScale(0.04, 0.22), UDim2.fromScale(0.66 + (cx - 1) * 0.07, 0.78), 22, PARCHMENT_HIGHLIGHT, false, 6)
+		end
+
+	elseif motif == "Fly" then
+		-- Mosca: bulbous segmented thorax/abdomen, large veined wings, oversized compound eyes
+		add(UDim2.fromScale(0.40, 0.24), UDim2.fromScale(0.28, 0.34), -34, PARCHMENT_HIGHLIGHT, true, 2)
+		add(UDim2.fromScale(0.40, 0.24), UDim2.fromScale(0.72, 0.34), 34, PARCHMENT_HIGHLIGHT, true, 2)
+		add(UDim2.fromScale(0.34, 0.16), UDim2.fromScale(0.29, 0.34), -34, SHADOW_INK, true, 3)
+		add(UDim2.fromScale(0.34, 0.16), UDim2.fromScale(0.71, 0.34), 34, SHADOW_INK, true, 3)
+		add(UDim2.fromScale(0.26, 0.34), UDim2.fromScale(0.50, 0.62), 0, INK, true, 4)
+		add(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.50, 0.42), 0, INK, true, 5)
+		add(UDim2.fromScale(0.11, 0.13), UDim2.fromScale(0.43, 0.36), 0, accent, true, 6)
+		add(UDim2.fromScale(0.11, 0.13), UDim2.fromScale(0.57, 0.36), 0, accent, true, 6)
+		for _, ly in { 0.48, 0.60, 0.72 } do
+			add(UDim2.fromScale(0.22, 0.04), UDim2.fromScale(0.32, ly), 24, INK, false, 3)
+			add(UDim2.fromScale(0.22, 0.04), UDim2.fromScale(0.68, ly), -24, INK, false, 3)
+		end
+
+	elseif motif == "Grasshopper" then
+		-- Gafanhoto: elongated insect body facing right, long Z-folded jumping hind leg, antennae
+		add(UDim2.fromScale(0.56, 0.18), UDim2.fromScale(0.48, 0.56), -10, INK, true, 3)
+		add(UDim2.fromScale(0.44, 0.11), UDim2.fromScale(0.46, 0.55), -10, accent, true, 4)
+		add(UDim2.fromScale(0.18, 0.22), UDim2.fromScale(0.74, 0.46), 12, INK, true, 5)
+		-- Long jumping hind leg
+		add(UDim2.fromScale(0.08, 0.42), UDim2.fromScale(0.34, 0.44), 28, INK, false, 5)
+		add(UDim2.fromScale(0.06, 0.40), UDim2.fromScale(0.24, 0.66), -18, INK, false, 5)
+		-- Long curved antennae
+		add(UDim2.fromScale(0.26, 0.03), UDim2.fromScale(0.84, 0.28), -32, INK, false, 4)
+		add(UDim2.fromScale(0.22, 0.03), UDim2.fromScale(0.84, 0.36), -18, INK, false, 4)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.77, 0.43), 0, PARCHMENT_HIGHLIGHT, true, 6)
+
+	elseif motif == "Frog" then
+		-- Sapo: wide crouched amphibian body, twin bulging eyes on top, webbed hind legs
+		add(UDim2.fromScale(0.22, 0.32), UDim2.fromScale(0.24, 0.66), -34, INK, true, 2)
+		add(UDim2.fromScale(0.22, 0.32), UDim2.fromScale(0.76, 0.66), 34, INK, true, 2)
+		add(UDim2.fromScale(0.56, 0.44), UDim2.fromScale(0.50, 0.58), 0, INK, true, 3)
+		add(UDim2.fromScale(0.46, 0.34), UDim2.fromScale(0.50, 0.60), 0, accent, true, 4)
+		-- Bulging frog eyes
+		add(UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.37, 0.34), 0, INK, true, 5)
+		add(UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.63, 0.34), 0, INK, true, 5)
+		add(UDim2.fromScale(0.10, 0.10), UDim2.fromScale(0.37, 0.34), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.10, 0.10), UDim2.fromScale(0.63, 0.34), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.06, 0.03), UDim2.fromScale(0.37, 0.34), 0, INK, false, 7)
+		add(UDim2.fromScale(0.06, 0.03), UDim2.fromScale(0.63, 0.34), 0, INK, false, 7)
+		-- Wide toad grin
+		add(UDim2.fromScale(0.36, 0.04), UDim2.fromScale(0.50, 0.54), 0, INK, true, 6)
+
+	elseif motif == "Starvation" then
+		-- Fome (Starvation): faithful hand-drawn silhouette matching user's reference image!
+		-- Ground ink line
+		add(UDim2.fromScale(0.84, 0.04), UDim2.fromScale(0.50, 0.86), 0, INK, false, 2)
+		-- Back shaded leg (brownish)
+		add(UDim2.fromScale(0.24, 0.10), UDim2.fromScale(0.52, 0.66), 0, SHADOW_INK, false, 2)
+		add(UDim2.fromScale(0.10, 0.22), UDim2.fromScale(0.62, 0.76), 0, SHADOW_INK, false, 2)
+		-- Front kneeling black leg
+		add(UDim2.fromScale(0.12, 0.28), UDim2.fromScale(0.41, 0.72), -24, INK, true, 3)
+		add(UDim2.fromScale(0.14, 0.24), UDim2.fromScale(0.33, 0.78), 32, INK, true, 3)
+		-- Hunched torso gripping belly
+		add(UDim2.fromScale(0.26, 0.40), UDim2.fromScale(0.45, 0.50), 26, INK, true, 4)
+		-- Brown hollow stomach cavity inside torso
+		add(UDim2.fromScale(0.14, 0.20), UDim2.fromScale(0.44, 0.52), 18, Color3.fromRGB(142, 102, 62), true, 5)
+		add(UDim2.fromScale(0.06, 0.10), UDim2.fromScale(0.45, 0.53), -12, INK, true, 6)
+		-- Clutching arm behind back + reaching arm forward
+		add(UDim2.fromScale(0.10, 0.24), UDim2.fromScale(0.28, 0.42), -36, INK, true, 5)
+		add(UDim2.fromScale(0.10, 0.24), UDim2.fromScale(0.36, 0.52), 52, INK, true, 6)
+		add(UDim2.fromScale(0.22, 0.09), UDim2.fromScale(0.60, 0.52), 26, INK, true, 5)
+		-- Elongated dark head + wide white oval eye + black pupil
+		add(UDim2.fromScale(0.28, 0.22), UDim2.fromScale(0.58, 0.27), -8, INK, true, 6)
+		add(UDim2.fromScale(0.16, 0.10), UDim2.fromScale(0.60, 0.27), -4, PARCHMENT_HIGHLIGHT, true, 7)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.61, 0.27), 0, INK, true, 8)
+
 	else
 		-- Esquilo: classic Inscryption SQUIRREL side silhouette with S-curved upright bushy tail
 		add(UDim2.fromScale(0.24, 0.46), UDim2.fromScale(0.30, 0.46), -18, INK, true, 2)
@@ -674,6 +772,25 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			costLabel.Text = `{data.cost}{symbol}`
 		else
 			costLabel.Visible = false
+		end
+
+		local existingBan = root:FindFirstChild("UnobtainableSymbol")
+		if existingBan then
+			existingBan:Destroy()
+		end
+		if data.unobtainable or data.race == "Fome" then
+			local banLbl = Instance.new("TextLabel")
+			banLbl.Name = "UnobtainableSymbol"
+			banLbl.Size = UDim2.new(0.26, 0, 0, 34)
+			banLbl.Position = UDim2.new(0.5, 0, 0.94, 0)
+			banLbl.AnchorPoint = Vector2.new(0.5, 1)
+			banLbl.BackgroundTransparency = 1
+			banLbl.Font = ThemeConfig.Fonts.Title
+			banLbl.Text = "⊘"
+			banLbl.TextColor3 = INK
+			banLbl.TextScaled = true
+			banLbl.ZIndex = 12
+			banLbl.Parent = root
 		end
 
 		if data.illustrationId then

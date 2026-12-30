@@ -118,6 +118,25 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 		part(UDim2.fromScale(0.68, 0.32), UDim2.fromScale(0.50, 0.46), 0, col, true)
 		part(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.50, 0.46), 0, Color3.fromRGB(235, 65, 65), true, 1, false)
 		part(UDim2.fromScale(0.72, 0.10), UDim2.fromScale(0.50, 0.46), -28, PATCH_REST_BG, false, 2, false)
+	elseif seloId == "Fome" then
+		-- Voracious open jaws with jagged teeth
+		part(UDim2.fromScale(0.68, 0.16), UDim2.fromScale(0.50, 0.26), 0, Color3.fromRGB(255, 166, 92), true)
+		part(UDim2.fromScale(0.68, 0.16), UDim2.fromScale(0.50, 0.74), 0, Color3.fromRGB(255, 166, 92), true)
+		for _, fx in { 0.30, 0.50, 0.70 } do
+			part(UDim2.fromScale(0.11, 0.20), UDim2.fromScale(fx, 0.38), 0, Color3.fromRGB(255, 224, 178))
+			part(UDim2.fromScale(0.11, 0.20), UDim2.fromScale(fx, 0.62), 0, Color3.fromRGB(255, 224, 178))
+		end
+	elseif seloId == "Arranhão" then
+		-- Three jagged bleeding claw slashes
+		local clawCol = Color3.fromRGB(246, 86, 86)
+		part(UDim2.fromScale(0.13, 0.72), UDim2.fromScale(0.28, 0.50), -28, clawCol)
+		part(UDim2.fromScale(0.14, 0.78), UDim2.fromScale(0.50, 0.50), -28, clawCol)
+		part(UDim2.fromScale(0.13, 0.72), UDim2.fromScale(0.72, 0.50), -28, clawCol)
+	elseif seloId == "Bloqueio Aéreo" then
+		-- Shield & upward intercept arrow blocking flying strikes
+		part(UDim2.fromScale(0.56, 0.64), UDim2.fromScale(0.50, 0.54), 0, col, true)
+		part(UDim2.fromScale(0.16, 0.44), UDim2.fromScale(0.50, 0.56), 0, PATCH_REST_BG, false, 1, false)
+		part(UDim2.fromScale(0.40, 0.12), UDim2.fromScale(0.50, 0.38), 0, PATCH_REST_BG, false, 1, false)
 	elseif seloId == "Frágil" then
 		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), 42, ThemeConfig.Colors.BloodCrimson)
 		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), -42, ThemeConfig.Colors.BloodCrimson)

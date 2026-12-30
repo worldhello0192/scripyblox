@@ -116,8 +116,8 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 	}
 end
 
-local function generateShopOffers(mapIndex: number, resourceMult: number): { ShopOffer }
-	local pool = table.clone(CardCatalog.GetCommonPool())
+local function generateShopOffers(mapIndex: number, resourceMult: number, sinId: string?): { ShopOffer }
+	local pool = table.clone(CardCatalog.GetPoolForMap(sinId, true))
 	for i = #pool, 2, -1 do
 		local j = math.random(1, i)
 		pool[i], pool[j] = pool[j], pool[i]
@@ -222,6 +222,7 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 
 	local mapState = MapService.GetState(player)
 	local mapIndex = if mapState then mapState.currentMapIndex else 1
+	local activeSinId = sinId or (if mapState then mapState.currentMap.sinId else nil)
 	local diffSession = DifficultyService.GetSession(player)
 	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
 	local resMult = if diffDef then diffDef.modifiers.resourceMultiplier else 1.0
@@ -233,7 +234,7 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 		description = meta.description,
 		campfireAttempt = 0,
 		campfireCardUid = nil,
-		shopOffers = if kind == "Shop" then generateShopOffers(mapIndex, resMult) else {},
+		shopOffers = if kind == "Shop" then generateShopOffers(mapIndex, resMult, activeSinId) else {},
 		completed = false,
 		resultMessage = nil,
 	}
@@ -249,6 +250,7 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 	end
 	local mapState = MapService.GetState(player)
 	local mapIndex = if mapState then mapState.currentMapIndex else 1
+	local activeSinId = if mapState then mapState.currentMap.sinId else nil
 	local diffSession = DifficultyService.GetSession(player)
 	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
 	local resMult = if diffDef then diffDef.modifiers.resourceMultiplier else 1.0
@@ -259,7 +261,7 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 		description = meta.description,
 		campfireAttempt = 0,
 		campfireCardUid = nil,
-		shopOffers = if exactKind == "Shop" then generateShopOffers(mapIndex, resMult) else {},
+		shopOffers = if exactKind == "Shop" then generateShopOffers(mapIndex, resMult, activeSinId) else {},
 		completed = false,
 		resultMessage = nil,
 	}
@@ -547,7 +549,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 		if action == "PickHidden" then
 			local winningSlot = math.random(1, 3)
 			if payload.slot == winningSlot then
-				local rareDef = CardCatalog.Get("Bear") or CardCatalog.Get("Lion") or CardCatalog.Get("Hawk")
+				local mapState = MapService.GetState(player)
+				local activeSinId = if mapState then mapState.currentMap.sinId else nil
+				local rareDef = CardCatalog.GetRareForMap(activeSinId)
 				if rareDef then
 					DeckService.AddCardFromDef(player, rareDef)
 					state.resultMessage = `Sorte! Você revelou a carta forte: {rareDef.name}!`

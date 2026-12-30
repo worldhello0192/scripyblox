@@ -191,4 +191,90 @@ EnemyCatalog.Pool = {
 	},
 } :: { CardDefinition }
 
+-- Exclusive enemies for Mapa II — Gula (both normal encounters & Gluttony Boss use ONLY these)
+EnemyCatalog.GluttonyPool = {
+	{
+		id = "Enemy_Fly",
+		name = "Mosca",
+		species = "Mosca",
+		race = "Inseto",
+		category = "Sacrifice",
+		illustrationId = "Fly",
+		attack = 0,
+		maxHealth = 1,
+		cost = 1,
+		resourceType = "Bones",
+		sigils = {},
+		rarity = "Common",
+		description = "Inseto seco do deserto.",
+	},
+	{
+		id = "Enemy_Grasshopper",
+		name = "Gafanhoto",
+		species = "Gafanhoto",
+		race = "Inseto",
+		category = "Predator",
+		illustrationId = "Grasshopper",
+		attack = 1,
+		maxHealth = 1,
+		cost = 1,
+		resourceType = "Blood",
+		sigils = { "Ataque Duplo" },
+		rarity = "Common",
+		description = "Ataca os dois flancos opostos.",
+	},
+	{
+		id = "Enemy_Frog",
+		name = "Sapo",
+		species = "Sapo",
+		race = "Anfíbio",
+		category = "Defender",
+		illustrationId = "Frog",
+		attack = 1,
+		maxHealth = 2,
+		cost = 1,
+		resourceType = "Blood",
+		sigils = { "Bloqueio Aéreo" },
+		rarity = "Common",
+		description = "Intercepta criaturas aéreas.",
+	},
+	{
+		id = "Enemy_Wolverine",
+		name = "Carcaju",
+		species = "Carcaju",
+		race = "Selvagem",
+		category = "Predator",
+		illustrationId = "Wolverine",
+		attack = 3,
+		maxHealth = 1,
+		cost = 6,
+		resourceType = "Bones",
+		sigils = { "Arranhão" },
+		rarity = "Common",
+		description = "Fere com garras sangrentas.",
+	},
+	{
+		id = "Enemy_Pig",
+		name = "Porco",
+		species = "Porco",
+		race = "Raro",
+		category = "Predator",
+		illustrationId = "Pig",
+		attack = 2,
+		maxHealth = 3,
+		cost = 2,
+		resourceType = "Blood",
+		sigils = { "Fome" },
+		rarity = "Rare",
+		description = "Recupera toda a vida ao abater o oponente à frente.",
+	},
+} :: { CardDefinition }
+
+function EnemyCatalog.GetPoolForMap(sinId: string?): { CardDefinition }
+	if sinId == "Gluttony" then
+		return EnemyCatalog.GluttonyPool
+	end
+	return EnemyCatalog.Pool
+end
+
 return table.freeze(EnemyCatalog)
