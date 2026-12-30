@@ -199,6 +199,43 @@ IllustrationCatalog.Options = {
 		accentColor = Color3.fromRGB(162, 118, 74),
 		motif = "Starvation",
 	},
+	-- Envy Phase 2 Amalgam Anomaly Variants (randomized grotesque forms)
+	EnvyAmalgam1 = {
+		id = "EnvyAmalgam1",
+		name = "Amálgama",
+		species = "Anomalia",
+		race = "Anomalia",
+		category = "Predator",
+		accentColor = Color3.fromRGB(84, 152, 108),
+		motif = "EnvyAmalgam1",
+	},
+	EnvyAmalgam2 = {
+		id = "EnvyAmalgam2",
+		name = "Quimera",
+		species = "Anomalia",
+		race = "Anomalia",
+		category = "Predator",
+		accentColor = Color3.fromRGB(124, 92, 168),
+		motif = "EnvyAmalgam2",
+	},
+	EnvyAmalgam3 = {
+		id = "EnvyAmalgam3",
+		name = "Distorção",
+		species = "Anomalia",
+		race = "Anomalia",
+		category = "Predator",
+		accentColor = Color3.fromRGB(68, 168, 134),
+		motif = "EnvyAmalgam3",
+	},
+	EnvyAmalgam4 = {
+		id = "EnvyAmalgam4",
+		name = "Aberração",
+		species = "Anomalia",
+		race = "Anomalia",
+		category = "Predator",
+		accentColor = Color3.fromRGB(142, 74, 138),
+		motif = "EnvyAmalgam4",
+	},
 } :: { [string]: IllustrationOption }
 
 IllustrationCatalog.StarterPool = {

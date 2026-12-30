@@ -549,7 +549,44 @@ local function render3DCardAtSlot(
 		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 	})
 	CardView.Register3DCard(part, sgui, v.root)
-	if card.permanentModifiers and table.find(card.permanentModifiers, "EnvyMirrored") ~= nil then
+	if card.permanentModifiers and table.find(card.permanentModifiers, "EnvyAnomaly") ~= nil then
+		part.Color = Color3.fromRGB(96, 128, 108)
+		local anomGlow = Instance.new("Frame")
+		anomGlow.Name = "EnvyAnomalyGlow"
+		anomGlow.Size = UDim2.new(1, 10, 1, 10)
+		anomGlow.Position = UDim2.fromScale(0.5, 0.5)
+		anomGlow.AnchorPoint = Vector2.new(0.5, 0.5)
+		anomGlow.BackgroundTransparency = 1
+		anomGlow.BorderSizePixel = 0
+		anomGlow.ZIndex = 1
+		anomGlow.Parent = v.root
+		Instance.new("UICorner", anomGlow).CornerRadius = UDim.new(0, 8)
+		local agStroke = Instance.new("UIStroke")
+		agStroke.Color = Color3.fromRGB(92, 238, 162)
+		agStroke.Thickness = 4.5
+		agStroke.Transparency = 0.22
+		agStroke.Parent = anomGlow
+
+		local rootStroke = v.root:FindFirstChildOfClass("UIStroke")
+		if rootStroke then
+			rootStroke.Color = Color3.fromRGB(162, 62, 255)
+			rootStroke.Thickness = 3.2
+		end
+
+		local anomTag = Instance.new("TextLabel")
+		anomTag.Name = "EnvyAnomalyTag"
+		anomTag.Size = UDim2.new(0.86, 0, 0, 20)
+		anomTag.Position = UDim2.new(0.5, 0, 0.16, 0)
+		anomTag.AnchorPoint = Vector2.new(0.5, 0)
+		anomTag.BackgroundColor3 = Color3.fromRGB(18, 36, 28)
+		anomTag.BackgroundTransparency = 0.10
+		anomTag.Font = ThemeConfig.Fonts.Mono
+		anomTag.Text = "👁 ANOMALIA"
+		anomTag.TextColor3 = Color3.fromRGB(128, 255, 184)
+		anomTag.TextScaled = true
+		anomTag.ZIndex = 12
+		anomTag.Parent = v.root
+	elseif card.permanentModifiers and table.find(card.permanentModifiers, "EnvyMirrored") ~= nil then
 		part.Color = Color3.fromRGB(148, 106, 182)
 		local envyGlow = Instance.new("Frame")
 		envyGlow.Name = "EnvyMirroredGlow"
@@ -1388,7 +1425,15 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 		BossVisualController.TriggerPhase2()
 		local bDef = BossConfig.Get(nextSnap.bossSinId)
 		if bDef then
-			DialogueController.PlaySequence(bDef.name, bDef.color, bDef.phase2Lines)
+			if nextSnap.bossSinId == "Envy" then
+				DialogueController.PlaySequence(bDef.name, bDef.color, bDef.phase2Lines, {
+					angryShakeFromLine = 2,
+					cameraShake = true,
+					voicePitch = 0.58,
+				})
+			else
+				DialogueController.PlaySequence(bDef.name, bDef.color, bDef.phase2Lines)
+			end
 		end
 	end
 
@@ -2069,6 +2114,14 @@ function CombatController.ApplyTutorialSnapshot(snapshot: CombatSnapshot, animat
 		end)
 	else
 		applySnapshotToUI(snapshot)
+	end
+end
+
+function CombatController.PlayAdminSnapshot(snapshot: CombatSnapshot)
+	if not _animating then
+		task.spawn(function()
+			playTurnResolutionSequence(snapshot)
+		end)
 	end
 end
 

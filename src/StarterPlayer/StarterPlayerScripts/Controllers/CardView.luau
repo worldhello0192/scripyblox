@@ -593,6 +593,61 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		add(UDim2.fromScale(0.03, 0.04), UDim2.fromScale(0.60, 0.48), 0, INK, true, 8)
 		add(UDim2.fromScale(0.03, 0.04), UDim2.fromScale(0.71, 0.48), 0, INK, true, 8)
 
+	elseif motif == "EnvyAmalgam1" then
+		-- Amálgama: insect head + antennae + gaping toothy maw + oversized beast paw + furry shoulder
+		local glowEye = Color3.fromRGB(162, 78, 255)
+		add(UDim2.fromScale(0.04, 0.24), UDim2.fromScale(0.42, 0.16), -26, INK, false, 3)
+		add(UDim2.fromScale(0.04, 0.24), UDim2.fromScale(0.56, 0.16), 24, INK, false, 3)
+		add(UDim2.fromScale(0.52, 0.42), UDim2.fromScale(0.52, 0.56), -8, accent, true, 2)
+		add(UDim2.fromScale(0.30, 0.28), UDim2.fromScale(0.46, 0.36), 0, INK, true, 4)
+		add(UDim2.fromScale(0.24, 0.20), UDim2.fromScale(0.22, 0.44), -32, INK, true, 5)
+		add(UDim2.fromScale(0.05, 0.12), UDim2.fromScale(0.14, 0.34), -18, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.05, 0.12), UDim2.fromScale(0.20, 0.31), -6, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.36, 0.30), UDim2.fromScale(0.68, 0.62), 14, SHADOW_INK, true, 5)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.40, 0.34), 0, glowEye, true, 7)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.52, 0.34), 0, glowEye, true, 7)
+		add(UDim2.fromScale(0.16, 0.08), UDim2.fromScale(0.46, 0.45), 0, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.56, 0.03), UDim2.fromScale(0.50, 0.54), 12, INK, false, 7)
+
+	elseif motif == "EnvyAmalgam2" then
+		-- Quimera: asymmetric goat horn + jagged bird beak + spider limbs + stitched body
+		local glowEye = Color3.fromRGB(92, 238, 168)
+		add(UDim2.fromScale(0.10, 0.32), UDim2.fromScale(0.34, 0.22), -36, INK, true, 3)
+		add(UDim2.fromScale(0.46, 0.44), UDim2.fromScale(0.50, 0.56), 6, SHADOW_INK, true, 2)
+		add(UDim2.fromScale(0.28, 0.28), UDim2.fromScale(0.48, 0.42), 0, accent, true, 4)
+		add(UDim2.fromScale(0.26, 0.10), UDim2.fromScale(0.68, 0.42), 10, INK, false, 5)
+		add(UDim2.fromScale(0.06, 0.34), UDim2.fromScale(0.22, 0.62), 28, INK, false, 5)
+		add(UDim2.fromScale(0.06, 0.34), UDim2.fromScale(0.76, 0.62), -28, INK, false, 5)
+		add(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.42, 0.38), 0, glowEye, true, 7)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.55, 0.35), 0, Color3.fromRGB(188, 72, 255), true, 7)
+		add(UDim2.fromScale(0.04, 0.38), UDim2.fromScale(0.50, 0.56), 0, INK, false, 6)
+
+	elseif motif == "EnvyAmalgam3" then
+		-- Distorção: ragged bat wing + lion mane + triple cluster of staring eyes + spiked claw
+		local glowEye = Color3.fromRGB(178, 86, 255)
+		add(UDim2.fromScale(0.42, 0.28), UDim2.fromScale(0.24, 0.34), -24, INK, false, 2)
+		add(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.54, 0.48), 0, SHADOW_INK, true, 3)
+		add(UDim2.fromScale(0.30, 0.30), UDim2.fromScale(0.54, 0.48), 0, accent, true, 4)
+		add(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.46, 0.42), 0, glowEye, true, 6)
+		add(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.60, 0.42), 0, glowEye, true, 6)
+		add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(0.53, 0.32), 0, Color3.fromRGB(112, 245, 178), true, 6)
+		add(UDim2.fromScale(0.24, 0.14), UDim2.fromScale(0.54, 0.58), 0, INK, true, 5)
+		add(UDim2.fromScale(0.08, 0.26), UDim2.fromScale(0.76, 0.68), 18, INK, false, 5)
+		add(UDim2.fromScale(0.08, 0.26), UDim2.fromScale(0.34, 0.72), -14, INK, false, 5)
+
+	elseif motif == "EnvyAmalgam4" then
+		-- Aberração: twin fused beast heads + serpent tail coil + pincer jaws
+		local glowEye = Color3.fromRGB(132, 248, 172)
+		add(UDim2.fromScale(0.48, 0.28), UDim2.fromScale(0.50, 0.68), 8, SHADOW_INK, true, 2)
+		add(UDim2.fromScale(0.26, 0.26), UDim2.fromScale(0.36, 0.44), -12, accent, true, 4)
+		add(UDim2.fromScale(0.26, 0.26), UDim2.fromScale(0.64, 0.42), 14, INK, true, 4)
+		add(UDim2.fromScale(0.10, 0.18), UDim2.fromScale(0.24, 0.28), -22, INK, false, 3)
+		add(UDim2.fromScale(0.10, 0.18), UDim2.fromScale(0.76, 0.28), 22, INK, false, 3)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.34, 0.42), 0, glowEye, true, 6)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.44, 0.42), 0, glowEye, true, 6)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.64, 0.40), 0, Color3.fromRGB(192, 68, 255), true, 6)
+		add(UDim2.fromScale(0.18, 0.10), UDim2.fromScale(0.50, 0.56), 0, PARCHMENT_HIGHLIGHT, true, 5)
+
 	else
 		-- Esquilo: classic Inscryption SQUIRREL side silhouette with S-curved upright bushy tail
 		add(UDim2.fromScale(0.24, 0.46), UDim2.fromScale(0.30, 0.46), -18, INK, true, 2)

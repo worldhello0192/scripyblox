@@ -125,6 +125,12 @@ function AdminService.HandleAction(player: Player, payload: any): { [string]: an
 			return { ok = true, kind = "Combat", snapshot = res }
 		end
 		return { ok = false, reason = res }
+	elseif action == "BossPhase2" then
+		local ok, res = CombatService.AdminTriggerBossPhase2(player)
+		if ok then
+			return { ok = true, kind = "CombatTransition", snapshot = res }
+		end
+		return { ok = false, reason = res }
 	end
 
 	return { ok = false, reason = "Ação desconhecida." }

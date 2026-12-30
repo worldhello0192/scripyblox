@@ -82,6 +82,9 @@ local function invokeAdmin(payload: { [string]: any })
 		hideAllGameScreens()
 		if _panel then _panel.Visible = false end
 		CombatController.Show(res.snapshot)
+	elseif res.kind == "CombatTransition" and res.snapshot then
+		if _panel then _panel.Visible = false end
+		CombatController.PlayAdminSnapshot(res.snapshot)
 	elseif res.kind == "Event" and res.event then
 		hideAllGameScreens()
 		if _panel then _panel.Visible = false end
@@ -241,6 +244,7 @@ function AdminController.Init()
 		{ label = "Combate Normal", onClick = function() invokeAdmin({ action = "StartCombat", isModified = false }) end },
 		{ label = "Emboscada", onClick = function() invokeAdmin({ action = "StartCombat", isModified = true }) end },
 		{ label = "Vencer Luta Atual", onClick = function() invokeAdmin({ action = "WinCombat" }) end },
+		{ label = "Fase 2 do Chefe", onClick = function() invokeAdmin({ action = "BossPhase2" }) end },
 		{ label = "+50 Ouro", onClick = function() invokeAdmin({ action = "AddGold", amount = 50 }) end },
 		{ label = "+1 Vela", onClick = function() invokeAdmin({ action = "AddCandle" }) end },
 		{ label = "+Carta Aleatória", onClick = function() invokeAdmin({ action = "AddRandomCard" }) end },

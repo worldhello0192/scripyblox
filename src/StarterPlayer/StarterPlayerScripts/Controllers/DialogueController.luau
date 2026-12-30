@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 
 local AudioController = require(script.Parent.AudioController)
+local CameraController = require(script.Parent.CameraController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 local DialogueController = {}
@@ -253,6 +254,9 @@ export type DialogueOptions = {
 	voicePitch: number?,
 	darkGradient: boolean?,
 	textStrokeColor: Color3?,
+	angryShake: boolean?,
+	angryShakeFromLine: number?,
+	cameraShake: boolean?,
 }
 
 function DialogueController.PlaySequence(speakerName: string, accentColor: Color3, lines: { string }, options: DialogueOptions?)
@@ -266,6 +270,7 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 	local isDarkGrad = options ~= nil and options.darkGradient == true
 	local voicePitchBase = if options and options.voicePitch then options.voicePitch else 0.72
 	local strokeCol = if options and options.textStrokeColor then options.textStrokeColor elseif isDarkGrad then Color3.fromRGB(72, 72, 78) else nil
+	local currentRageAmount = 0
 
 	_speakerLabel.Text = string.upper(speakerName)
 	_speakerLabel.TextColor3 = if isDarkGrad then Color3.fromRGB(145, 145, 152) else accentColor:Lerp(Color3.new(1, 1, 1), 0.25)
@@ -275,30 +280,67 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 	end
 	_gui.Enabled = true
 
-	if not _floatConn then
-		_floatConn = RunService.RenderStepped:Connect(function(dt: number)
-			_elapsed += dt
-			for _, fc in _floatingChars do
-				if fc.label.Parent then
+	if _floatConn then
+		_floatConn:Disconnect()
+		_floatConn = nil
+	end
+	_floatConn = RunService.RenderStepped:Connect(function(dt: number)
+		_elapsed += dt
+		for _, fc in _floatingChars do
+			if fc.label.Parent then
+				if currentRageAmount > 0 then
+					local jitter = currentRageAmount * 5.2
+					local dx = (math.random() - 0.5) * jitter * 2
+					local dy = (math.random() - 0.5) * jitter * 2
+					local rot = (math.random() - 0.5) * (currentRageAmount * 14)
+					fc.label.Position = UDim2.new(fc.basePos.X.Scale, fc.basePos.X.Offset + dx, fc.basePos.Y.Scale, dy)
+					fc.label.Rotation = rot
+				else
 					local dy = math.sin(_elapsed * 3.1 + fc.phase) * 3.2
 					local rot = math.cos(_elapsed * 2.3 + fc.phase * 0.8) * 1.4
 					fc.label.Position = UDim2.new(fc.basePos.X.Scale, fc.basePos.X.Offset, fc.basePos.Y.Scale, dy)
 					fc.label.Rotation = rot
 				end
 			end
-		end)
-	end
+		end
+	end)
 
 	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
 	if cc then
 		TweenService:Create(cc, TweenInfo.new(0.3), { TintColor = accentColor }):Play()
 	end
 
-	for _, line in lines do
+	for lineIdx, line in lines do
 		_waitingAdvance = false
 		_skipTypewriter = false
 		if _hintLabel then
 			_hintLabel.Visible = false
+		end
+
+		if options and options.angryShake then
+			currentRageAmount = 1
+		elseif options and options.angryShakeFromLine then
+			if lineIdx >= options.angryShakeFromLine then
+				currentRageAmount = 1
+			else
+				currentRageAmount = 0.28
+			end
+		else
+			currentRageAmount = 0
+		end
+
+		local lineAlive = true
+		if currentRageAmount > 0 and options and options.cameraShake then
+			local camInt = if currentRageAmount >= 0.8 then 0.11 else 0.045
+			CameraController.Shake(camInt, 0.45)
+			task.spawn(function()
+				while lineAlive do
+					task.wait(0.36)
+					if lineAlive and currentRageAmount >= 0.8 then
+						CameraController.Shake(0.085, 0.28)
+					end
+				end
+			end)
 		end
 
 		local charLabels = buildFloatingWordContainers(line, accentColor, isDarkGrad, strokeCol)
@@ -323,6 +365,7 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 			_hintLabel.Visible = true
 		end
 		_advanceSignal.Event:Wait()
+		lineAlive = false
 		AudioController.PlaySFX("Confirm", 0.95, 0.25)
 	end
 

@@ -266,6 +266,151 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 	}
 end
 
+local ENVY_AMALGAM_VARIANTS = {
+	{ id = "EnvyAmalgam1", name = "Amálgama" },
+	{ id = "EnvyAmalgam2", name = "Quimera" },
+	{ id = "EnvyAmalgam3", name = "Distorção" },
+	{ id = "EnvyAmalgam4", name = "Aberração" },
+}
+
+local function findStrongestBoardCardForEnvy(state: CombatState): CardInstance?
+	local bestAtkCard: CardInstance? = nil
+	local bestHpCard: CardInstance? = nil
+	for l = 1, LANE_COUNT do
+		local pc = state.playerLanes[l]
+		if pc then
+			if not bestAtkCard or pc.attack > bestAtkCard.attack then
+				bestAtkCard = pc
+			end
+			if not bestHpCard or pc.maxHealth > bestHpCard.maxHealth then
+				bestHpCard = pc
+			end
+		end
+	end
+	if not bestAtkCard and not bestHpCard then
+		return nil
+	end
+	if bestAtkCard and bestHpCard and bestAtkCard ~= bestHpCard then
+		return if math.random() < 0.5 then bestAtkCard else bestHpCard
+	end
+	return bestAtkCard or bestHpCard
+end
+
+local function createEnvyBoardMimicCard(state: CombatState): CardInstance
+	local strongest = findStrongestBoardCardForEnvy(state)
+	if strongest then
+		local hp = math.max(1, strongest.maxHealth)
+		return {
+			uid = HttpService:GenerateGUID(false),
+			definitionId = "Enemy_EnvyMimic",
+			name = `Reflexo de {strongest.name}`,
+			species = strongest.species,
+			race = strongest.race,
+			category = strongest.category,
+			illustrationId = strongest.illustrationId,
+			attack = math.max(0, strongest.attack),
+			maxHealth = hp,
+			currentHealth = hp,
+			cost = strongest.cost,
+			resourceType = strongest.resourceType,
+			sigils = {},
+			rarity = "Common",
+			description = "Cópia viva da sua carta mais forte em campo.",
+			permanentModifiers = {},
+			temporaryModifiers = {},
+		}
+	end
+
+	-- No player cards on board yet: Envy plays simple weak creatures to match
+	local simpleIds = { "Enemy_Fox", "Enemy_WolfCub", "Enemy_Sparrow", "Enemy_Raccoon" }
+	local pickId = simpleIds[math.random(1, #simpleIds)]
+	local rawPool = EnemyCatalog.GetPoolForMap(nil)
+	local chosen = rawPool[1]
+	for _, entry in rawPool do
+		if entry.id == pickId then
+			chosen = entry
+			break
+		end
+	end
+	local hp = math.clamp(chosen.maxHealth, 1, 2)
+	local atk = math.min(1, chosen.attack)
+	return {
+		uid = HttpService:GenerateGUID(false),
+		definitionId = chosen.id,
+		name = chosen.name,
+		species = chosen.species,
+		race = chosen.race,
+		category = chosen.category,
+		illustrationId = chosen.illustrationId,
+		attack = atk,
+		maxHealth = hp,
+		currentHealth = hp,
+		cost = chosen.cost,
+		resourceType = chosen.resourceType,
+		sigils = {},
+		rarity = chosen.rarity,
+		description = chosen.description,
+		permanentModifiers = {},
+		temporaryModifiers = {},
+	}
+end
+
+local function gatherEnvyPhase2StatsAndSigilPool(state: CombatState): (number, number, { { card: CardInstance, boardLane: number? } })
+	local maxAtk = 1
+	local maxHp = 1
+	local owners: { { card: CardInstance, boardLane: number? } } = {}
+
+	local function scanCard(c: CardInstance, boardLane: number?)
+		if c.attack > maxAtk then
+			maxAtk = c.attack
+		end
+		if c.maxHealth > maxHp then
+			maxHp = c.maxHealth
+		end
+		if #c.sigils > 0 then
+			table.insert(owners, { card = c, boardLane = boardLane })
+		end
+	end
+
+	for l = 1, LANE_COUNT do
+		local pc = state.playerLanes[l]
+		if pc then
+			scanCard(pc, l)
+		end
+	end
+	for _, hc in state.hand do
+		scanCard(hc, nil)
+	end
+	for _, dc in state.drawPile do
+		scanCard(dc, nil)
+	end
+
+	return maxAtk, maxHp, owners
+end
+
+local function createEnvyAnomalyCard(maxAtk: number, maxHp: number, stolenSigils: { string }, variantIdx: number): CardInstance
+	local variant = ENVY_AMALGAM_VARIANTS[((variantIdx - 1) % #ENVY_AMALGAM_VARIANTS) + 1]
+	return {
+		uid = HttpService:GenerateGUID(false),
+		definitionId = "Enemy_" .. variant.id,
+		name = variant.name,
+		species = "Anomalia",
+		race = "Anomalia",
+		category = "Predator",
+		illustrationId = variant.id,
+		attack = maxAtk,
+		maxHealth = maxHp,
+		currentHealth = maxHp,
+		cost = 2,
+		resourceType = "Blood",
+		sigils = stolenSigils,
+		rarity = "Rare",
+		description = "Anomalia invejosa moldada dos seus atributos mais altos e selos roubados.",
+		permanentModifiers = { "EnvyAnomaly" },
+		temporaryModifiers = {},
+	}
+end
+
 local function triggerBossPhase2(state: CombatState)
 	state.bossPhase = 2
 	state.balance = 0
@@ -296,6 +441,54 @@ local function triggerBossPhase2(state: CombatState)
 					lane = l,
 					sigil = "Sono",
 					text = `{pc.name} adormeceu por 2 turnos!`,
+				})
+			end
+		end
+	elseif state.bossSinId == "Envy" then
+		-- Envy Phase 2: fills ONLY empty frontline enemy lanes with randomized Amalgam Anomalies
+		-- copying highest ATK & highest HP across player's board/hand/deck and stealing random player sigils
+		local maxAtk, maxHp, owners = gatherEnvyPhase2StatsAndSigilPool(state)
+		local stolenBackup: { string } = {}
+		local variantOrder = { 1, 2, 3, 4 }
+		shuffleList(variantOrder)
+
+		for l = 1, LANE_COUNT do
+			if state.enemyLanes[l] == nil then
+				local cardSigils: { string } = {}
+				-- Try stealing 1 random sigil from player's remaining sigil-bearing cards
+				local validOwners: { number } = {}
+				for idx, o in owners do
+					if #o.card.sigils > 0 then
+						table.insert(validOwners, idx)
+					end
+				end
+				if #validOwners > 0 then
+					local pickOwner = owners[validOwners[math.random(1, #validOwners)]]
+					local sIdx = math.random(1, #pickOwner.card.sigils)
+					local stolen = table.remove(pickOwner.card.sigils, sIdx) :: string
+					table.insert(cardSigils, stolen)
+					table.insert(stolenBackup, stolen)
+					if pickOwner.boardLane then
+						pushEvent(state, {
+							kind = "Sigil",
+							side = "Player",
+							lane = pickOwner.boardLane,
+							sigil = "Selo Roubado",
+							text = `A Inveja arrancou o selo {stolen} de {pickOwner.card.name}!`,
+						})
+					end
+				elseif #stolenBackup > 0 then
+					table.insert(cardSigils, stolenBackup[math.random(1, #stolenBackup)])
+				end
+
+				local anom = createEnvyAnomalyCard(maxAtk, maxHp, cardSigils, variantOrder[l])
+				state.enemyLanes[l] = anom
+				state.boardTurns[anom.uid] = 0
+				pushEvent(state, {
+					kind = "Play",
+					side = "Enemy",
+					lane = l,
+					text = `A Inveja invocou {anom.name} ({maxAtk}⚔/{maxHp}♥) na coluna {l}!`,
 				})
 			end
 		end
@@ -786,25 +979,6 @@ local function applyBossTurnMechanics(state: CombatState)
 		end
 
 		state.gluttonyLastBalance = state.balance
-	elseif sin == "Envy" then
-		local strongest: CardInstance? = nil
-		for l = 1, LANE_COUNT do
-			local pc = state.playerLanes[l]
-			if pc and (not strongest or pc.attack > strongest.attack) then
-				strongest = pc
-			end
-		end
-		if strongest then
-			for l = 1, LANE_COUNT do
-				if state.enemyQueue[l] == nil then
-					local mirror = cloneCard(strongest)
-					mirror.name = `Reflexo de {strongest.name}`
-					state.enemyQueue[l] = mirror
-					pushEvent(state, { kind = "Play", side = "Enemy", lane = l, text = `Inveja espelhou {strongest.name}!` })
-					break
-				end
-			end
-		end
 	elseif sin == "Lust" then
 		-- Swap two adjacent player cards
 		for l = 1, LANE_COUNT - 1 do
@@ -902,8 +1076,23 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 	if #emptyQueueLanes > 0 and totalEnemies < cap and not skipSpawn then
 		local chosenLane = priorityBlockLane or emptyQueueLanes[math.random(1, #emptyQueueLanes)]
 		local enemyCard: CardInstance
-		if state.isBoss and state.bossSinId == "Envy" and #state.envyMirroredQueue > 0 then
-			enemyCard = table.remove(state.envyMirroredQueue, 1) :: CardInstance
+		if state.isBoss and state.bossSinId == "Envy" then
+			if state.bossPhase >= 2 then
+				local maxAtk, maxHp, owners = gatherEnvyPhase2StatsAndSigilPool(state)
+				local sigs: { string } = {}
+				if #owners > 0 then
+					local pickOwner = owners[math.random(1, #owners)]
+					local stolen = table.remove(pickOwner.card.sigils, math.random(1, #pickOwner.card.sigils))
+					if stolen then
+						table.insert(sigs, stolen)
+					end
+				end
+				enemyCard = createEnvyAnomalyCard(maxAtk, maxHp, sigs, math.random(1, #ENVY_AMALGAM_VARIANTS))
+			elseif #state.envyMirroredQueue > 0 and (next(state.playerLanes) == nil or state.turn % 2 == 1) then
+				enemyCard = table.remove(state.envyMirroredQueue, 1) :: CardInstance
+			else
+				enemyCard = createEnvyBoardMimicCard(state)
+			end
 		else
 			enemyCard = createEnemyCard(state, player)
 		end
@@ -914,6 +1103,28 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 			lane = chosenLane,
 			text = `Oponente preparou {enemyCard.name} na coluna {chosenLane}.`,
 		})
+
+		-- In Envy Phase 1, if a WaterMirror card was queued AND the player already has creatures on the board,
+		-- also prepare a board-copied creature in a second arrow slot when capacity permits
+		if state.isBoss and state.bossSinId == "Envy" and state.bossPhase == 1 and next(state.playerLanes) ~= nil and enemyCard.permanentModifiers and table.find(enemyCard.permanentModifiers, "EnvyMirrored") ~= nil then
+			local remQueueLanes: { number } = {}
+			for _, ql in emptyQueueLanes do
+				if ql ~= chosenLane then
+					table.insert(remQueueLanes, ql)
+				end
+			end
+			if #remQueueLanes > 0 and (totalEnemies + 1) < cap then
+				local mimicLane = remQueueLanes[math.random(1, #remQueueLanes)]
+				local mimicCard = createEnvyBoardMimicCard(state)
+				state.enemyQueue[mimicLane] = mimicCard
+				pushEvent(state, {
+					kind = "Turn",
+					side = "Enemy",
+					lane = mimicLane,
+					text = `Inveja observou seu campo e preparou {mimicCard.name} na coluna {mimicLane}.`,
+				})
+			end
+		end
 	end
 end
 
@@ -1027,14 +1238,19 @@ function CombatService.StartCombat(
 
 	-- Opening telegraphing: Easy/Medium normal fights start with 1 queued enemy so Turn 1 isn't overwhelming
 	local startLane = math.random(1, LANE_COUNT)
-	if state.isBoss or state.difficultyId == "Hard" or state.difficultyId == "Insane" then
-		state.enemyLanes[startLane] = createEnemyCard(state, player)
+	if state.isBoss and state.bossSinId == "Envy" then
+		-- Envy Phase 1 starts with simple presence + any WaterMirror reflection queued in preparation arrows
+		state.enemyLanes[startLane] = createEnvyBoardMimicCard(state)
 		local prepLane = (startLane % LANE_COUNT) + 1
-		if state.isBoss and state.bossSinId == "Envy" and #state.envyMirroredQueue > 0 then
+		if #state.envyMirroredQueue > 0 then
 			state.enemyQueue[prepLane] = table.remove(state.envyMirroredQueue, 1)
 		else
-			state.enemyQueue[prepLane] = createEnemyCard(state, player)
+			state.enemyQueue[prepLane] = createEnvyBoardMimicCard(state)
 		end
+	elseif state.isBoss or state.difficultyId == "Hard" or state.difficultyId == "Insane" then
+		state.enemyLanes[startLane] = createEnemyCard(state, player)
+		local prepLane = (startLane % LANE_COUNT) + 1
+		state.enemyQueue[prepLane] = createEnemyCard(state, player)
 	else
 		state.enemyQueue[startLane] = createEnemyCard(state, player)
 	end
@@ -1377,6 +1593,23 @@ function CombatService.AdminForceVictory(player: Player): (boolean, CombatSnapsh
 	if checkVictoryOrDefeat(state) then
 		grantVictoryRewardsIfNeeded(state, player)
 	end
+	return true, buildSnapshot(state)
+end
+
+function CombatService.AdminTriggerBossPhase2(player: Player): (boolean, CombatSnapshot | string)
+	local state = _combats[player.UserId]
+	if not state then
+		return false, "Nenhum combate ativo."
+	end
+	if not state.isBoss then
+		return false, "Apenas disponível em luta de chefe."
+	end
+	if state.bossPhase >= 2 then
+		return false, "Chefe já está na Fase 2."
+	end
+	state.balance = WIN_BALANCE
+	state.events = {}
+	checkVictoryOrDefeat(state)
 	return true, buildSnapshot(state)
 end
 
