@@ -16,6 +16,7 @@ export type PlayerDeckState = {
 	drawPile: { CardInstance },
 	gold: number,
 	trophyCards: { CardInstance },
+	envyMirroredCards: { CardInstance },
 	starterConfirmed: boolean,
 }
 
@@ -177,6 +178,7 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 		drawPile = drawPile,
 		gold = 10, -- small starting pouch + 5-15 per combat win
 		trophyCards = {},
+		envyMirroredCards = {},
 		starterConfirmed = true,
 	}
 	_playerDecks[player.UserId] = state

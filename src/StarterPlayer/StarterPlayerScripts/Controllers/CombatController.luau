@@ -549,6 +549,44 @@ local function render3DCardAtSlot(
 		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 	})
 	CardView.Register3DCard(part, sgui, v.root)
+	if card.permanentModifiers and table.find(card.permanentModifiers, "EnvyMirrored") ~= nil then
+		part.Color = Color3.fromRGB(148, 106, 182)
+		local envyGlow = Instance.new("Frame")
+		envyGlow.Name = "EnvyMirroredGlow"
+		envyGlow.Size = UDim2.new(1, 10, 1, 10)
+		envyGlow.Position = UDim2.fromScale(0.5, 0.5)
+		envyGlow.AnchorPoint = Vector2.new(0.5, 0.5)
+		envyGlow.BackgroundTransparency = 1
+		envyGlow.BorderSizePixel = 0
+		envyGlow.ZIndex = 1
+		envyGlow.Parent = v.root
+		Instance.new("UICorner", envyGlow).CornerRadius = UDim.new(0, 8)
+		local egStroke = Instance.new("UIStroke")
+		egStroke.Color = Color3.fromRGB(182, 54, 255)
+		egStroke.Thickness = 5
+		egStroke.Transparency = 0.20
+		egStroke.Parent = envyGlow
+
+		local rootStroke = v.root:FindFirstChildOfClass("UIStroke")
+		if rootStroke then
+			rootStroke.Color = Color3.fromRGB(188, 72, 255)
+			rootStroke.Thickness = 3.2
+		end
+
+		local mirrorTag = Instance.new("TextLabel")
+		mirrorTag.Name = "EnvyMirroredTag"
+		mirrorTag.Size = UDim2.new(0.84, 0, 0, 20)
+		mirrorTag.Position = UDim2.new(0.5, 0, 0.16, 0)
+		mirrorTag.AnchorPoint = Vector2.new(0.5, 0)
+		mirrorTag.BackgroundColor3 = Color3.fromRGB(36, 12, 54)
+		mirrorTag.BackgroundTransparency = 0.12
+		mirrorTag.Font = ThemeConfig.Fonts.Mono
+		mirrorTag.Text = "🪞 REFLEXO"
+		mirrorTag.TextColor3 = Color3.fromRGB(208, 118, 255)
+		mirrorTag.TextScaled = true
+		mirrorTag.ZIndex = 12
+		mirrorTag.Parent = v.root
+	end
 	if card.definitionId == "Starvation" then
 		v.root.BackgroundColor3 = Color3.fromRGB(168, 134, 92)
 		local starvTag = Instance.new("TextLabel")
@@ -1299,12 +1337,17 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 			elseif ev.kind == "BossDialogue" and ev.text then
 				if ev.lane then
 					local isSloth = (nextSnap.bossSinId == "Sloth")
+					local isEnvy = (nextSnap.bossSinId == "Envy")
 					local c3d = if isSloth then _playerCards3D[ev.lane] else _enemyCards3D[ev.lane]
 					if c3d and c3d.part.Parent then
 						spawn3DFloatingPopup(
 							c3d.part.Position + Vector3.new(0, 0.34, 0),
-							if isSloth then "💤 Dormiu!" else "🍖 Banquete!",
-							if isSloth then ThemeConfig.SinColors.Sloth else ThemeConfig.SinColors.Gluttony
+							if isSloth then "💤 Dormiu!" elseif isEnvy then "🪞 Reflexo!" else "🍖 Banquete!",
+							if isSloth
+								then ThemeConfig.SinColors.Sloth
+								elseif isEnvy
+								then Color3.fromRGB(186, 72, 255)
+								else ThemeConfig.SinColors.Gluttony
 						)
 					end
 				end

@@ -34,6 +34,7 @@ export type ActiveEventState = {
 	cursedSigilName: string?,
 	statLossCardUid: string?,
 	statLossDestroyed: boolean?,
+	waterMirrorChoices: { CardInstance }?,
 }
 
 local EventService = {}
@@ -121,6 +122,7 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 		cursedSigilName = state.cursedSigilName,
 		statLossCardUid = state.statLossCardUid,
 		statLossDestroyed = state.statLossDestroyed,
+		waterMirrorChoices = state.waterMirrorChoices,
 	}
 end
 
@@ -671,7 +673,33 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "WaterMirror" then
-		if action == "MirrorCard" then
+		if action == "DrawMirrorChoices" then
+			if not state.waterMirrorChoices or #state.waterMirrorChoices == 0 then
+				local creatures: { CardInstance } = {}
+				local fallback: { CardInstance } = {}
+				for _, c in deck.cards do
+					table.insert(fallback, c)
+					if c.definitionId ~= "Squirrel" and c.definitionId ~= "CopySquirrel" and c.definitionId ~= "Stone" and c.definitionId ~= "GreedStone" then
+						table.insert(creatures, c)
+					end
+				end
+				local source = if #creatures >= 3 then table.clone(creatures) else table.clone(fallback)
+				for i = #source, 2, -1 do
+					local j = math.random(1, i)
+					source[i], source[j] = source[j], source[i]
+				end
+				local chosen3: { CardInstance } = {}
+				for i = 1, math.min(3, #source) do
+					table.insert(chosen3, source[i])
+				end
+				state.waterMirrorChoices = chosen3
+			end
+			return true, buildSnapshot(player, state)
+		elseif action == "NoMirrorTargets" then
+			state.completed = true
+			state.resultMessage = "Nenhuma carta para refletir no espelho."
+			return true, buildSnapshot(player, state)
+		elseif action == "MirrorCard" then
 			local card = DeckService.FindCard(player, tostring(payload.cardUid))
 			if not card then
 				return false, "Carta não encontrada."
@@ -681,6 +709,7 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 				definitionId = card.definitionId,
 				name = card.name .. " (Reflexo)",
 				species = card.species,
+				race = card.race,
 				category = card.category,
 				illustrationId = card.illustrationId,
 				attack = card.attack,
@@ -695,10 +724,38 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 				temporaryModifiers = {},
 			}
 			table.insert(deck.cards, copy)
-			table.insert(deck.trophyCards, copy)
+
+			-- Also save a separate mirrored copy for A Inveja to deploy during the Envy Boss fight!
+			local envyMods = table.clone(card.permanentModifiers)
+			if not table.find(envyMods, "EnvyMirrored") then
+				table.insert(envyMods, "EnvyMirrored")
+			end
+			local envyCopy = {
+				uid = HttpService:GenerateGUID(false),
+				definitionId = card.definitionId,
+				name = card.name,
+				species = card.species,
+				race = card.race,
+				category = card.category,
+				illustrationId = card.illustrationId,
+				attack = card.attack,
+				maxHealth = card.maxHealth,
+				currentHealth = card.maxHealth,
+				cost = card.cost,
+				resourceType = card.resourceType,
+				sigils = table.clone(card.sigils),
+				rarity = card.rarity,
+				description = card.description,
+				permanentModifiers = envyMods,
+				temporaryModifiers = {},
+			}
+			table.insert(deck.envyMirroredCards, envyCopy)
+
 			DeckService.RebuildHandAndDrawPile(deck)
 			state.completed = true
-			state.resultMessage = `O Espelho duplicou {card.name} para você e para o chefe.`
+			state.rewardCard = copy
+			state.rewardCardName = copy.name
+			state.resultMessage = `O Espelho refletiu {card.name} — e a Inveja guardou um reflexo para si.`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "MinerAuction" then

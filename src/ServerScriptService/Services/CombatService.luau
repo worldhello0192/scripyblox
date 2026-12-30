@@ -48,6 +48,8 @@ export type CombatState = {
 	gluttonyLastBalance: number,
 	boardTurns: { [string]: number },
 	evolvedUids: { [string]: boolean },
+	envyMirroredQueue: { CardInstance },
+	envyQuoteCounter: number,
 	rewardGranted: boolean,
 	goldAwarded: number,
 	currentGold: number,
@@ -144,19 +146,8 @@ local function createStarvationCard(state: CombatState): CardInstance
 	}
 end
 
-local function createEnemyCard(state: CombatState, player: Player?): CardInstance
+local function createEnemyCard(state: CombatState, _player: Player?): CardInstance
 	local sinFilter = state.bossSinId or state.mapSinId
-
-	-- Gluttony Boss strictly uses ONLY Gluttony map cards (skip generic trophies)
-	if player and not (state.isBoss and sinFilter == "Gluttony") then
-		local deck = DeckService.GetDeckState(player)
-		if deck and #deck.trophyCards > 0 and math.random() < 0.25 then
-			local trophy = deck.trophyCards[math.random(1, #deck.trophyCards)]
-			local copy = cloneCard(trophy)
-			copy.name = trophy.name .. " (Troféu)"
-			return copy
-		end
-	end
 
 	local rawPool = EnemyCatalog.GetPoolForMap(sinFilter)
 	local filtered = {}
@@ -833,6 +824,13 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 	applyBossTurnMechanics(state)
 
 	-- 1. Advance queued cards into active enemyLanes if the lane is free
+	local ENVY_MIRROR_QUOTES = {
+		"Lembra dessa %s que você me emprestou no espelho? Agora ela obedece apenas a mim...",
+		"Que criatura familiar! Sua querida %s brilha muito melhor lutando contra você.",
+		"Não me olhe assim... você mesmo deixou o reflexo de %s escapar pelo espelho d'água.",
+		"Dói ver a própria %s voltar as garras contra seu dono? Que delícia de ironia.",
+		"Guardei este reflexo só para este momento... diga olá à minha %s!",
+	}
 	for lane = 1, LANE_COUNT do
 		local queued = state.enemyQueue[lane]
 		if queued and state.enemyLanes[lane] == nil then
@@ -845,6 +843,16 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 				lane = lane,
 				text = `{queued.name} avançou para a coluna {lane}!`,
 			})
+			if state.isBoss and state.bossSinId == "Envy" and queued.permanentModifiers and table.find(queued.permanentModifiers, "EnvyMirrored") ~= nil then
+				state.envyQuoteCounter += 1
+				local quoteFmt = ENVY_MIRROR_QUOTES[((state.envyQuoteCounter - 1) % #ENVY_MIRROR_QUOTES) + 1]
+				pushEvent(state, {
+					kind = "BossDialogue",
+					side = "Enemy",
+					lane = lane,
+					text = string.format(quoteFmt, queued.name),
+				})
+			end
 		end
 	end
 
@@ -893,7 +901,12 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 
 	if #emptyQueueLanes > 0 and totalEnemies < cap and not skipSpawn then
 		local chosenLane = priorityBlockLane or emptyQueueLanes[math.random(1, #emptyQueueLanes)]
-		local enemyCard = createEnemyCard(state, player)
+		local enemyCard: CardInstance
+		if state.isBoss and state.bossSinId == "Envy" and #state.envyMirroredQueue > 0 then
+			enemyCard = table.remove(state.envyMirroredQueue, 1) :: CardInstance
+		else
+			enemyCard = createEnemyCard(state, player)
+		end
 		state.enemyQueue[chosenLane] = enemyCard
 		pushEvent(state, {
 			kind = "Turn",
@@ -963,6 +976,17 @@ function CombatService.StartCombat(
 		end
 	end
 
+	local mirroredPool: { CardInstance } = {}
+	if isBoss and bossSinId == "Envy" and deck.envyMirroredCards then
+		for _, mc in deck.envyMirroredCards do
+			local cCopy = cloneCard(mc)
+			if not table.find(cCopy.permanentModifiers, "EnvyMirrored") then
+				table.insert(cCopy.permanentModifiers, "EnvyMirrored")
+			end
+			table.insert(mirroredPool, cCopy)
+		end
+	end
+
 	local state: CombatState = {
 		turn = 1,
 		phase = "Action", -- Turn 1 starts with randomized 4 cards already in hand
@@ -993,6 +1017,8 @@ function CombatService.StartCombat(
 		gluttonyLastBalance = 0,
 		boardTurns = {},
 		evolvedUids = {},
+		envyMirroredQueue = mirroredPool,
+		envyQuoteCounter = 0,
 		rewardGranted = false,
 		goldAwarded = 0,
 		currentGold = deck.gold,
@@ -1004,7 +1030,11 @@ function CombatService.StartCombat(
 	if state.isBoss or state.difficultyId == "Hard" or state.difficultyId == "Insane" then
 		state.enemyLanes[startLane] = createEnemyCard(state, player)
 		local prepLane = (startLane % LANE_COUNT) + 1
-		state.enemyQueue[prepLane] = createEnemyCard(state, player)
+		if state.isBoss and state.bossSinId == "Envy" and #state.envyMirroredQueue > 0 then
+			state.enemyQueue[prepLane] = table.remove(state.envyMirroredQueue, 1)
+		else
+			state.enemyQueue[prepLane] = createEnemyCard(state, player)
+		end
 	else
 		state.enemyQueue[startLane] = createEnemyCard(state, player)
 	end

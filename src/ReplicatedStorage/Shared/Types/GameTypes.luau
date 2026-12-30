@@ -98,6 +98,7 @@ export type ActiveEventSnapshot = {
 	cursedSigilName: string?,
 	statLossCardUid: string?,
 	statLossDestroyed: boolean?,
+	waterMirrorChoices: { CardInstance }?,
 }
 
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"
