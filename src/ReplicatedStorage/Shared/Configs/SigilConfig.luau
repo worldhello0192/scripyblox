@@ -12,76 +12,69 @@ export type SigilDefinition = {
 local SigilConfig = {}
 
 SigilConfig.Definitions = {
-	Voo = {
-		id = "Voo",
-		name = "Voo",
-		description = "Ignora bloqueadores terrestres e ataca diretamente a balança.",
-		stackable = false,
-		incompatibleWith = { "Escavação" },
+	Conforto = {
+		id = "Conforto",
+		name = "Conforto",
+		description = "Se não houver nenhuma carta à frente, ganha +1 de vida temporária na batalha.",
+		stackable = true,
+		incompatibleWith = {},
 		priority = 10,
 	},
-	Investida = {
-		id = "Investida",
-		name = "Investida",
-		description = "Ataca imediatamente ao entrar em campo.",
+	["Evolução"] = {
+		id = "Evolução",
+		name = "Evolução",
+		description = "Após sobreviver 2 turnos no tabuleiro, evolui (+1 ataque, +2 vida) até o fim da batalha.",
 		stackable = false,
 		incompatibleWith = {},
 		priority = 15,
 	},
-	Espinhos = {
-		id = "Espinhos",
-		name = "Espinhos",
-		description = "Devolve 1 de dano ao atacante quando recebe ataque.",
-		stackable = true,
+	["Ataque Duplo"] = {
+		id = "Ataque Duplo",
+		name = "Ataque Duplo",
+		description = "Ataca os dois espaços adjacentes à frente, estejam vazios ou ocupados.",
+		stackable = false,
 		incompatibleWith = {},
 		priority = 20,
 	},
-	["Regeneração"] = {
-		id = "Regeneração",
-		name = "Regeneração",
-		description = "Recupera 1 de vida no início do turno do dono.",
+	["Quebra Ossos"] = {
+		id = "Quebra Ossos",
+		name = "Quebra Ossos",
+		description = "Gera +1 Osso adicional ao final do turno.",
 		stackable = true,
 		incompatibleWith = {},
 		priority = 25,
 	},
-	["Escavação"] = {
-		id = "Escavação",
-		name = "Escavação",
-		description = "Move-se para uma coluna adjacente livre após atacar.",
-		stackable = false,
-		incompatibleWith = { "Voo" },
+	Coragem = {
+		id = "Coragem",
+		name = "Coragem",
+		description = "Aumenta em +1 o ataque dos aliados em espaços adjacentes enquanto permanecer vivo.",
+		stackable = true,
+		incompatibleWith = {},
 		priority = 30,
 	},
-	["Caçador"] = {
-		id = "Caçador",
-		name = "Caçador",
-		description = "Pode atacar uma coluna adjacente se a coluna oposta estiver vazia.",
+	["Aéreo"] = {
+		id = "Aéreo",
+		name = "Aéreo",
+		description = "Ataca diretamente o oponente, ignorando cartas à frente.",
 		stackable = false,
 		incompatibleWith = {},
 		priority = 35,
 	},
-	Devorador = {
-		id = "Devorador",
-		name = "Devorador",
-		description = "Ganha +1 de ataque e +1 de vida ao abater uma criatura.",
-		stackable = false,
+	Medo = {
+		id = "Medo",
+		name = "Medo",
+		description = "A carta do oponente à frente perde -1 de ataque enquanto esta permanecer diante dela.",
+		stackable = true,
 		incompatibleWith = {},
 		priority = 40,
 	},
-	["Multiplicação"] = {
-		id = "Multiplicação",
-		name = "Multiplicação",
-		description = "Gera uma cópia ao morrer.",
-		stackable = false,
-		incompatibleWith = { "Frágil" },
-		priority = 45,
-	},
+	-- Negative event sigils
 	["Frágil"] = {
 		id = "Frágil",
 		name = "Frágil",
 		description = "Morre depois de realizar um ataque.",
 		stackable = false,
-		incompatibleWith = { "Multiplicação" },
+		incompatibleWith = {},
 		priority = 50,
 	},
 	Maldita = {

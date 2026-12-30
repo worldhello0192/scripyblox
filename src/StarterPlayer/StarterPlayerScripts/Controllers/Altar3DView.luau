@@ -106,6 +106,7 @@ local function renderAltar3DCards(donor: CardInstance?, target: CardInstance?)
 		v.setData({
 			name = donor.name,
 			species = donor.species,
+			race = donor.race,
 			illustrationId = donor.illustrationId,
 			attack = donor.attack,
 			health = donor.currentHealth,
@@ -166,6 +167,7 @@ local function renderAltar3DCards(donor: CardInstance?, target: CardInstance?)
 		v.setData({
 			name = target.name,
 			species = target.species,
+			race = target.race,
 			illustrationId = target.illustrationId,
 			attack = target.attack,
 			health = target.currentHealth,
@@ -339,6 +341,7 @@ function Altar3DView.Render(
 		v.setData({
 			name = card.name,
 			species = card.species,
+			race = card.race,
 			illustrationId = card.illustrationId,
 			attack = card.attack,
 			health = card.currentHealth,

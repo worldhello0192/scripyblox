@@ -91,9 +91,9 @@ local function ensureSigilShowcase(): Frame
 	layout.Parent = panel
 
 	local examples = {
-		{ name = "VOO", desc = "Ignora bloqueadores no chão", col = ThemeConfig.Colors.CandleAmber },
-		{ name = "ESPINHOS", desc = "Devolve dano ao atacante", col = Color3.fromRGB(185, 225, 130) },
-		{ name = "REGENERAÇÃO", desc = "Cura 1♥ por turno", col = Color3.fromRGB(110, 220, 145) },
+		{ name = "AÉREO", desc = "Ataca direto ignorando oponente", col = ThemeConfig.Colors.CandleAmber },
+		{ name = "CONFORTO", desc = "+1♥ se o espaço à frente está livre", col = Color3.fromRGB(220, 120, 120) },
+		{ name = "CORAGEM", desc = "+1⚔ aos aliados adjacentes", col = Color3.fromRGB(235, 195, 105) },
 	}
 	for _, ex in examples do
 		local cell = Instance.new("Frame")
@@ -165,7 +165,7 @@ function TutorialPresentation.SetHighlight(targetKey: string?)
 	clearPulseHighlights()
 	_activeTarget = targetKey
 	local sc = ensureSigilShowcase()
-	sc.Visible = (targetKey == "EagleAndBell")
+	sc.Visible = (targetKey == "CurioAndBell")
 
 	if not targetKey then
 		return
@@ -185,25 +185,23 @@ function TutorialPresentation.SetHighlight(targetKey: string?)
 		end
 	elseif targetKey == "HandFirstCard" and refs.handVisuals[1] then
 		attachPulseStroke(refs.handVisuals[1].cardRoot)
-	elseif targetKey == "HandWolfCard" or targetKey == "HandRabbitAndLane1" or targetKey == "HandRavenAndLane1" or targetKey == "HandSquirrelAndLane2" or targetKey == "HandRatCard" or targetKey == "EagleAndBell" then
+	elseif targetKey == "HandWolfCard" or targetKey == "HandSquirrelAndLane1" or targetKey == "HandSparrowAndLane1" or targetKey == "HandSquirrelAndLane2" or targetKey == "HandFoxCard" or targetKey == "CurioAndBell" then
 		local wantedName = if targetKey == "HandWolfCard"
 			then "Lobo"
-			elseif targetKey == "HandRabbitAndLane1"
-			then "Coelho"
-			elseif targetKey == "HandRavenAndLane1"
-			then "Corvo"
-			elseif targetKey == "HandSquirrelAndLane2"
+			elseif targetKey == "HandSquirrelAndLane1" or targetKey == "HandSquirrelAndLane2"
 			then "Esquilo"
-			elseif targetKey == "HandRatCard"
-			then "Rato"
-			else "Águia"
+			elseif targetKey == "HandSparrowAndLane1"
+			then "Pardal"
+			elseif targetKey == "HandFoxCard"
+			then "Raposa"
+			else "Curió"
 		for _, hv in refs.handVisuals do
 			local nLbl = hv.cardRoot:FindFirstChild("CardName", true)
 			if nLbl and nLbl:IsA("TextLabel") and string.find(nLbl.Text, wantedName, 1, true) then
 				attachPulseStroke(hv.cardRoot)
 			end
 		end
-		if targetKey == "HandRabbitAndLane1" or targetKey == "HandRavenAndLane1" then
+		if targetKey == "HandSquirrelAndLane1" or targetKey == "HandSparrowAndLane1" then
 			if refs.playerSlotParts[1] then
 				refs.setSlotHighlight(refs.playerSlotParts[1], "PlaceHover")
 			end
@@ -211,7 +209,7 @@ function TutorialPresentation.SetHighlight(targetKey: string?)
 			if refs.playerSlotParts[2] then
 				refs.setSlotHighlight(refs.playerSlotParts[2], "PlaceHover")
 			end
-		elseif targetKey == "EagleAndBell" then
+		elseif targetKey == "CurioAndBell" then
 			if refs.playerSlotParts[4] then
 				refs.setSlotHighlight(refs.playerSlotParts[4], "PlaceHover")
 			end

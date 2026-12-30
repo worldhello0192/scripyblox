@@ -57,10 +57,10 @@ function TutorialValidation.ValidateStepAction(
 
 	if stepId == "RecursosESacrificios" then
 		if subPhase == 1 then
-			-- Must select Rabbit or play Rabbit onto Lane 1
+			-- Must select Squirrel or play Squirrel onto Lane 1
 			if actionType == "SelectHandCard" then
 				for _, c in hand do
-					if c.uid == payload.cardUid and c.definitionId == "Rabbit" then
+					if c.uid == payload.cardUid and c.definitionId == "Squirrel" then
 						return { allowed = true }
 					end
 				end
@@ -68,14 +68,14 @@ function TutorialValidation.ValidateStepAction(
 			elseif actionType == "PlayCard" then
 				local lane = payload.lane
 				local cardUid = payload.cardUid
-				local isRabbit = false
+				local isSquirrel = false
 				for _, c in hand do
-					if c.uid == cardUid and c.definitionId == "Rabbit" then
-						isRabbit = true
+					if c.uid == cardUid and c.definitionId == "Squirrel" then
+						isSquirrel = true
 						break
 					end
 				end
-				if isRabbit and lane == 1 then
+				if isSquirrel and lane == 1 then
 					return { allowed = true }
 				end
 				return { allowed = false, reason = def.errorLine }
@@ -89,20 +89,20 @@ function TutorialValidation.ValidateStepAction(
 		elseif subPhase == 3 then
 			if actionType == "SelectHandCard" then
 				for _, c in hand do
-					if c.uid == payload.cardUid and c.definitionId == "Raven" then
+					if c.uid == payload.cardUid and c.definitionId == "Sparrow" then
 						return { allowed = true }
 					end
 				end
 				return { allowed = false, reason = def.errorLine }
 			elseif actionType == "PlayCard" then
-				local isRaven = false
+				local isSparrow = false
 				for _, c in hand do
-					if c.uid == payload.cardUid and c.definitionId == "Raven" then
-						isRaven = true
+					if c.uid == payload.cardUid and c.definitionId == "Sparrow" then
+						isSparrow = true
 						break
 					end
 				end
-				if isRaven and payload.lane == 1 then
+				if isSparrow and payload.lane == 1 then
 					return { allowed = true }
 				end
 				return { allowed = false, reason = def.errorLine }
@@ -137,20 +137,20 @@ function TutorialValidation.ValidateStepAction(
 	if stepId == "MorteEOssos" then
 		if actionType == "SelectHandCard" then
 			for _, c in hand do
-				if c.uid == payload.cardUid and c.definitionId == "Rat" then
+				if c.uid == payload.cardUid and c.definitionId == "Fox" then
 					return { allowed = true }
 				end
 			end
 			return { allowed = false, reason = def.errorLine }
 		elseif actionType == "PlayCard" then
-			local isRat = false
+			local isFox = false
 			for _, c in hand do
-				if c.uid == payload.cardUid and c.definitionId == "Rat" then
-					isRat = true
+				if c.uid == payload.cardUid and c.definitionId == "Fox" then
+					isFox = true
 					break
 				end
 			end
-			if isRat then
+			if isFox then
 				return { allowed = true }
 			end
 			return { allowed = false, reason = def.errorLine }

@@ -92,7 +92,7 @@ function TutorialAI.PickNextQueuedEnemy(
 	end
 
 	local chosenLane = contestedLane or freeQueueLanes[math.random(1, #freeQueueLanes)]
-	local poolOrder = { "Enemy_Slug", "Enemy_Rat", "Enemy_Raven", "Enemy_Turtle", "Enemy_Wolf" }
+	local poolOrder = { "Enemy_WolfCub", "Enemy_Fox", "Enemy_Sparrow", "Enemy_Turtle", "Enemy_Wolf" }
 	local pickIdx = ((turn - 1) % #poolOrder) + 1
 	return chosenLane, cloneEnemyDef(poolOrder[pickIdx])
 end

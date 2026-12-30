@@ -29,19 +29,12 @@ function SigilSystem.CountSigil(card: CardInstance, sigilId: string): number
 end
 
 function SigilSystem.CloneAsSpawnedCopy(card: CardInstance): CardInstance
-	local filteredSigils: { string } = {}
-	for _, s in card.sigils do
-		-- Strip Multiplicação on spawned copies to prevent infinite death-spawn loops
-		if s ~= "Multiplicação" then
-			table.insert(filteredSigils, s)
-		end
-	end
-
 	return {
 		uid = HttpService:GenerateGUID(false),
 		definitionId = card.definitionId,
 		name = card.name .. " (Cria)",
 		species = card.species,
+		race = card.race,
 		category = card.category,
 		illustrationId = card.illustrationId,
 		attack = card.attack,
@@ -49,7 +42,7 @@ function SigilSystem.CloneAsSpawnedCopy(card: CardInstance): CardInstance
 		currentHealth = math.max(1, card.maxHealth),
 		cost = card.cost,
 		resourceType = card.resourceType,
-		sigils = filteredSigils,
+		sigils = table.clone(card.sigils),
 		rarity = card.rarity,
 		description = card.description,
 		permanentModifiers = table.clone(card.permanentModifiers),

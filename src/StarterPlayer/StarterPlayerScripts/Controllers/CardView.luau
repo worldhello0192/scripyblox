@@ -11,6 +11,7 @@ local CardView = {}
 export type CardViewData = {
 	name: string?,
 	species: string?,
+	race: string?,
 	illustrationId: string?,
 	attack: number,
 	health: number,
@@ -25,10 +26,28 @@ export type CardViewHandle = {
 	setData: (data: CardViewData) -> (),
 }
 
+local INK = Color3.fromRGB(18, 14, 12)
+local PARCHMENT = Color3.fromRGB(204, 170, 124)
+local PARCHMENT_HIGHLIGHT = Color3.fromRGB(228, 200, 156)
+local SHADOW_INK = Color3.fromRGB(48, 36, 26)
+
 local function drawMotif(container: Frame, motif: string, accent: Color3)
 	container:ClearAllChildren()
 
-	local function addShape(size: UDim2, pos: UDim2, rot: number, color: Color3, round: boolean?)
+	-- Subtle rustic woodcut cross-hatch ground lines behind every creature
+	for i = 1, 5 do
+		local line = Instance.new("Frame")
+		line.Size = UDim2.new(0.88, 0, 0, 1)
+		line.Position = UDim2.fromScale(0.5, 0.14 + (i - 1) * 0.18)
+		line.AnchorPoint = Vector2.new(0.5, 0.5)
+		line.BackgroundColor3 = SHADOW_INK
+		line.BackgroundTransparency = 0.78
+		line.BorderSizePixel = 0
+		line.ZIndex = 1
+		line.Parent = container
+	end
+
+	local function add(size: UDim2, pos: UDim2, rot: number, color: Color3, round: boolean?, z: number?)
 		local f = Instance.new("Frame")
 		f.Size = size
 		f.Position = pos
@@ -36,6 +55,7 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		f.Rotation = rot
 		f.BackgroundColor3 = color
 		f.BorderSizePixel = 0
+		f.ZIndex = z or 2
 		f.Parent = container
 		if round then
 			Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
@@ -43,50 +63,234 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		return f
 	end
 
-	if motif == "Wolf" or motif == "Boar" then
-		addShape(UDim2.fromScale(0.18, 0.34), UDim2.fromScale(0.36, 0.28), -16, accent)
-		addShape(UDim2.fromScale(0.18, 0.34), UDim2.fromScale(0.64, 0.28), 16, accent)
-		addShape(UDim2.fromScale(0.46, 0.44), UDim2.fromScale(0.5, 0.56), 0, accent, true)
-		addShape(UDim2.fromScale(0.09, 0.1), UDim2.fromScale(0.4, 0.52), 0, ThemeConfig.Colors.AbyssBlack, true)
-		addShape(UDim2.fromScale(0.09, 0.1), UDim2.fromScale(0.6, 0.52), 0, ThemeConfig.Colors.AbyssBlack, true)
-	elseif motif == "Raven" or motif == "Griffin" then
-		addShape(UDim2.fromScale(0.68, 0.24), UDim2.fromScale(0.5, 0.42), -12, accent, true)
-		addShape(UDim2.fromScale(0.32, 0.38), UDim2.fromScale(0.5, 0.58), 0, accent, true)
-		addShape(UDim2.fromScale(0.24, 0.1), UDim2.fromScale(0.68, 0.48), 8, ThemeConfig.Colors.CandleAmber)
-	elseif motif == "Serpent" then
-		addShape(UDim2.fromScale(0.52, 0.14), UDim2.fromScale(0.45, 0.35), -14, accent, true)
-		addShape(UDim2.fromScale(0.54, 0.14), UDim2.fromScale(0.55, 0.55), 14, accent, true)
-		addShape(UDim2.fromScale(0.42, 0.14), UDim2.fromScale(0.48, 0.74), -8, accent, true)
-	elseif motif == "Turtle" then
-		addShape(UDim2.fromScale(0.64, 0.46), UDim2.fromScale(0.5, 0.58), 0, accent, true)
-		addShape(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.78, 0.56), 0, ThemeConfig.Colors.AgedPaperDark, true)
-	elseif motif == "Spider" then
-		addShape(UDim2.fromScale(0.34, 0.34), UDim2.fromScale(0.5, 0.5), 0, accent, true)
-		for _, angle in { -40, -15, 15, 40 } do
-			addShape(UDim2.fromScale(0.76, 0.06), UDim2.fromScale(0.5, 0.5), angle, accent)
+	if motif == "Wolf" then
+		-- Lobo: pointed ears, heavy cheek ruff, fierce slanted eyes, long muzzle, snarling fangs
+		add(UDim2.fromScale(0.16, 0.34), UDim2.fromScale(0.32, 0.24), -16, INK, false, 2)
+		add(UDim2.fromScale(0.16, 0.34), UDim2.fromScale(0.68, 0.24), 16, INK, false, 2)
+		add(UDim2.fromScale(0.08, 0.20), UDim2.fromScale(0.32, 0.25), -16, PARCHMENT, false, 3)
+		add(UDim2.fromScale(0.08, 0.20), UDim2.fromScale(0.68, 0.25), 16, PARCHMENT, false, 3)
+		-- Shaggy cheek ruff + skull
+		add(UDim2.fromScale(0.66, 0.44), UDim2.fromScale(0.5, 0.52), 0, INK, true, 3)
+		add(UDim2.fromScale(0.50, 0.38), UDim2.fromScale(0.5, 0.50), 0, accent, true, 4)
+		-- Heavy brow & fierce slanted eyes
+		add(UDim2.fromScale(0.14, 0.06), UDim2.fromScale(0.38, 0.43), 18, INK, false, 6)
+		add(UDim2.fromScale(0.14, 0.06), UDim2.fromScale(0.62, 0.43), -18, INK, false, 6)
+		add(UDim2.fromScale(0.08, 0.07), UDim2.fromScale(0.39, 0.46), 14, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.08, 0.07), UDim2.fromScale(0.61, 0.46), -14, PARCHMENT_HIGHLIGHT, true, 5)
+		-- Long tapered snout + nose + fangs
+		add(UDim2.fromScale(0.24, 0.28), UDim2.fromScale(0.5, 0.62), 0, PARCHMENT, true, 5)
+		add(UDim2.fromScale(0.12, 0.09), UDim2.fromScale(0.5, 0.64), 0, INK, true, 6)
+		add(UDim2.fromScale(0.24, 0.12), UDim2.fromScale(0.5, 0.77), 0, INK, true, 5)
+		add(UDim2.fromScale(0.05, 0.09), UDim2.fromScale(0.43, 0.76), 6, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.05, 0.09), UDim2.fromScale(0.57, 0.76), -6, PARCHMENT_HIGHLIGHT, false, 6)
+
+	elseif motif == "Goat" then
+		-- Bode: sweeping curved horns, horizontal ears, rectangular eyes, beard goatee
+		add(UDim2.fromScale(0.12, 0.44), UDim2.fromScale(0.32, 0.24), -32, INK, true, 2)
+		add(UDim2.fromScale(0.12, 0.44), UDim2.fromScale(0.68, 0.24), 32, INK, true, 2)
+		add(UDim2.fromScale(0.09, 0.26), UDim2.fromScale(0.22, 0.18), -58, SHADOW_INK, true, 2)
+		add(UDim2.fromScale(0.09, 0.26), UDim2.fromScale(0.78, 0.18), 58, SHADOW_INK, true, 2)
+		-- Drooping side ears
+		add(UDim2.fromScale(0.24, 0.10), UDim2.fromScale(0.24, 0.44), -16, INK, true, 3)
+		add(UDim2.fromScale(0.24, 0.10), UDim2.fromScale(0.76, 0.44), 16, INK, true, 3)
+		-- Narrow goat head + muzzle + goatee beard
+		add(UDim2.fromScale(0.38, 0.48), UDim2.fromScale(0.5, 0.50), 0, accent, true, 4)
+		add(UDim2.fromScale(0.22, 0.30), UDim2.fromScale(0.5, 0.68), 0, PARCHMENT, true, 4)
+		add(UDim2.fromScale(0.14, 0.24), UDim2.fromScale(0.5, 0.86), 0, INK, false, 3)
+		-- Horizontal rectangular goat pupils
+		add(UDim2.fromScale(0.11, 0.08), UDim2.fromScale(0.40, 0.46), 0, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.11, 0.08), UDim2.fromScale(0.60, 0.46), 0, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.08, 0.03), UDim2.fromScale(0.40, 0.46), 0, INK, false, 6)
+		add(UDim2.fromScale(0.08, 0.03), UDim2.fromScale(0.60, 0.46), 0, INK, false, 6)
+		add(UDim2.fromScale(0.10, 0.06), UDim2.fromScale(0.5, 0.72), 0, INK, true, 6)
+
+	elseif motif == "WolfCub" then
+		-- Lobo filhote: compact wolf pup crouched facing right, small tufted ears, curious bright eye, tail
+		add(UDim2.fromScale(0.26, 0.12), UDim2.fromScale(0.22, 0.68), -32, INK, true, 2)
+		add(UDim2.fromScale(0.42, 0.34), UDim2.fromScale(0.42, 0.68), 0, INK, true, 3)
+		add(UDim2.fromScale(0.30, 0.26), UDim2.fromScale(0.44, 0.68), 0, accent, true, 4)
+		-- Small legs
+		add(UDim2.fromScale(0.08, 0.22), UDim2.fromScale(0.34, 0.82), 0, INK, false, 2)
+		add(UDim2.fromScale(0.08, 0.22), UDim2.fromScale(0.54, 0.82), 0, INK, false, 2)
+		-- Pup head + small triangular ears + stubby snout
+		add(UDim2.fromScale(0.11, 0.20), UDim2.fromScale(0.55, 0.28), -12, INK, false, 3)
+		add(UDim2.fromScale(0.11, 0.20), UDim2.fromScale(0.68, 0.28), 14, INK, false, 3)
+		add(UDim2.fromScale(0.28, 0.28), UDim2.fromScale(0.61, 0.44), 0, INK, true, 4)
+		add(UDim2.fromScale(0.18, 0.16), UDim2.fromScale(0.75, 0.47), 0, accent, true, 4)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.64, 0.41), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.06, 0.05), UDim2.fromScale(0.83, 0.46), 0, INK, true, 6)
+
+	elseif motif == "Fox" then
+		-- Raposa: tall sharp ears with black tips, very slender pointed snout, pale cheek ruffs, bushy tail
+		add(UDim2.fromScale(0.16, 0.38), UDim2.fromScale(0.31, 0.24), -18, accent, false, 2)
+		add(UDim2.fromScale(0.16, 0.38), UDim2.fromScale(0.69, 0.24), 18, accent, false, 2)
+		add(UDim2.fromScale(0.12, 0.14), UDim2.fromScale(0.27, 0.12), -18, INK, false, 3)
+		add(UDim2.fromScale(0.12, 0.14), UDim2.fromScale(0.73, 0.12), 18, INK, false, 3)
+		-- Fox face diamond + pale cheeks
+		add(UDim2.fromScale(0.46, 0.34), UDim2.fromScale(0.5, 0.50), 0, accent, true, 3)
+		add(UDim2.fromScale(0.20, 0.18), UDim2.fromScale(0.34, 0.56), 16, PARCHMENT_HIGHLIGHT, true, 4)
+		add(UDim2.fromScale(0.20, 0.18), UDim2.fromScale(0.66, 0.56), -16, PARCHMENT_HIGHLIGHT, true, 4)
+		-- Narrow pointed muzzle + small black nose + sly eyes
+		add(UDim2.fromScale(0.18, 0.26), UDim2.fromScale(0.5, 0.65), 0, accent, true, 5)
+		add(UDim2.fromScale(0.08, 0.07), UDim2.fromScale(0.5, 0.76), 0, INK, true, 6)
+		add(UDim2.fromScale(0.09, 0.05), UDim2.fromScale(0.40, 0.46), 14, INK, true, 6)
+		add(UDim2.fromScale(0.09, 0.05), UDim2.fromScale(0.60, 0.46), -14, INK, true, 6)
+		-- Curled fox tail hint at corner
+		add(UDim2.fromScale(0.28, 0.16), UDim2.fromScale(0.22, 0.80), -28, accent, true, 2)
+		add(UDim2.fromScale(0.12, 0.12), UDim2.fromScale(0.12, 0.74), 0, PARCHMENT_HIGHLIGHT, true, 3)
+
+	elseif motif == "Fennec" then
+		-- Feneco: HUGE wide triangular desert ears relative to tiny delicate face
+		add(UDim2.fromScale(0.28, 0.54), UDim2.fromScale(0.24, 0.34), -34, INK, false, 2)
+		add(UDim2.fromScale(0.28, 0.54), UDim2.fromScale(0.76, 0.34), 34, INK, false, 2)
+		add(UDim2.fromScale(0.18, 0.40), UDim2.fromScale(0.25, 0.36), -34, PARCHMENT_HIGHLIGHT, false, 3)
+		add(UDim2.fromScale(0.18, 0.40), UDim2.fromScale(0.75, 0.36), 34, PARCHMENT_HIGHLIGHT, false, 3)
+		-- Tiny triangular desert fox head & pointed snout
+		add(UDim2.fromScale(0.32, 0.28), UDim2.fromScale(0.5, 0.58), 0, accent, true, 4)
+		add(UDim2.fromScale(0.14, 0.18), UDim2.fromScale(0.5, 0.71), 0, PARCHMENT, true, 5)
+		add(UDim2.fromScale(0.08, 0.09), UDim2.fromScale(0.41, 0.56), 0, INK, true, 6)
+		add(UDim2.fromScale(0.08, 0.09), UDim2.fromScale(0.59, 0.56), 0, INK, true, 6)
+		add(UDim2.fromScale(0.06, 0.05), UDim2.fromScale(0.5, 0.78), 0, INK, true, 6)
+
+	elseif motif == "Raccoon" then
+		-- Guaxinim: round ears, iconic BLACK BANDIT MASK over eyes, white muzzle, ringed striped tail
+		add(UDim2.fromScale(0.14, 0.16), UDim2.fromScale(0.32, 0.28), -10, INK, true, 2)
+		add(UDim2.fromScale(0.14, 0.16), UDim2.fromScale(0.68, 0.28), 10, INK, true, 2)
+		-- Ringed tail curving up on left
+		add(UDim2.fromScale(0.22, 0.44), UDim2.fromScale(0.18, 0.62), -16, PARCHMENT, true, 2)
+		add(UDim2.fromScale(0.22, 0.09), UDim2.fromScale(0.16, 0.48), -16, INK, false, 3)
+		add(UDim2.fromScale(0.22, 0.09), UDim2.fromScale(0.19, 0.64), -16, INK, false, 3)
+		add(UDim2.fromScale(0.22, 0.09), UDim2.fromScale(0.22, 0.78), -16, INK, false, 3)
+		-- Round head & grey fur
+		add(UDim2.fromScale(0.52, 0.46), UDim2.fromScale(0.52, 0.52), 0, accent, true, 3)
+		-- Unmistakable black bandit mask
+		add(UDim2.fromScale(0.22, 0.14), UDim2.fromScale(0.41, 0.48), 10, INK, true, 4)
+		add(UDim2.fromScale(0.22, 0.14), UDim2.fromScale(0.63, 0.48), -10, INK, true, 4)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.41, 0.48), 0, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.63, 0.48), 0, PARCHMENT_HIGHLIGHT, true, 5)
+		-- Pale snout + dark nose
+		add(UDim2.fromScale(0.22, 0.16), UDim2.fromScale(0.52, 0.64), 0, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.08, 0.06), UDim2.fromScale(0.52, 0.64), 0, INK, true, 6)
+
+	elseif motif == "Bear" then
+		-- Urso: massive broad shoulders & skull, SMALL ROUND EARS high on sides, wide roaring jaws & fangs
+		add(UDim2.fromScale(0.84, 0.46), UDim2.fromScale(0.5, 0.78), 0, INK, true, 2)
+		add(UDim2.fromScale(0.16, 0.18), UDim2.fromScale(0.26, 0.24), 0, INK, true, 3)
+		add(UDim2.fromScale(0.16, 0.18), UDim2.fromScale(0.74, 0.24), 0, INK, true, 3)
+		add(UDim2.fromScale(0.08, 0.09), UDim2.fromScale(0.26, 0.25), 0, accent, true, 4)
+		add(UDim2.fromScale(0.08, 0.09), UDim2.fromScale(0.74, 0.25), 0, accent, true, 4)
+		-- Massive broad bear head
+		add(UDim2.fromScale(0.64, 0.56), UDim2.fromScale(0.5, 0.48), 0, INK, true, 3)
+		add(UDim2.fromScale(0.54, 0.46), UDim2.fromScale(0.5, 0.47), 0, accent, true, 4)
+		-- Tiny fierce eyes
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.38, 0.39), 0, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.62, 0.39), 0, PARCHMENT_HIGHLIGHT, true, 5)
+		-- Heavy snout & wide roaring jaw with fangs
+		add(UDim2.fromScale(0.28, 0.22), UDim2.fromScale(0.5, 0.56), 0, PARCHMENT, true, 5)
+		add(UDim2.fromScale(0.14, 0.09), UDim2.fromScale(0.5, 0.51), 0, INK, true, 6)
+		add(UDim2.fromScale(0.24, 0.20), UDim2.fromScale(0.5, 0.69), 0, INK, true, 6)
+		add(UDim2.fromScale(0.05, 0.09), UDim2.fromScale(0.42, 0.64), 0, PARCHMENT_HIGHLIGHT, false, 7)
+		add(UDim2.fromScale(0.05, 0.09), UDim2.fromScale(0.58, 0.64), 0, PARCHMENT_HIGHLIGHT, false, 7)
+
+	elseif motif == "Lion" then
+		-- Leão: unmistakable THICK RADIATING MANE framing proud feline muzzle & rounded ears
+		for a = 0, 7 do
+			local ang = math.rad(a * 45)
+			add(
+				UDim2.fromScale(0.30, 0.30),
+				UDim2.fromScale(0.5 + math.cos(ang) * 0.22, 0.50 + math.sin(ang) * 0.22),
+				a * 45,
+				INK,
+				true,
+				2
+			)
 		end
-	elseif motif == "Owl" then
-		addShape(UDim2.fromScale(0.48, 0.56), UDim2.fromScale(0.5, 0.56), 0, accent, true)
-		addShape(UDim2.fromScale(0.18, 0.22), UDim2.fromScale(0.4, 0.44), 0, ThemeConfig.Colors.BoneWhite, true)
-		addShape(UDim2.fromScale(0.18, 0.22), UDim2.fromScale(0.6, 0.44), 0, ThemeConfig.Colors.BoneWhite, true)
-		addShape(UDim2.fromScale(0.08, 0.1), UDim2.fromScale(0.4, 0.44), 0, ThemeConfig.Colors.AbyssBlack, true)
-		addShape(UDim2.fromScale(0.08, 0.1), UDim2.fromScale(0.6, 0.44), 0, ThemeConfig.Colors.AbyssBlack, true)
+		add(UDim2.fromScale(0.66, 0.70), UDim2.fromScale(0.5, 0.50), 0, SHADOW_INK, true, 3)
+		-- Rounded lion ears tucked inside upper mane
+		add(UDim2.fromScale(0.13, 0.14), UDim2.fromScale(0.30, 0.26), 0, accent, true, 4)
+		add(UDim2.fromScale(0.13, 0.14), UDim2.fromScale(0.70, 0.26), 0, accent, true, 4)
+		-- Inner feline face
+		add(UDim2.fromScale(0.42, 0.44), UDim2.fromScale(0.5, 0.50), 0, accent, true, 5)
+		-- Stern feline eyes & nose ridge
+		add(UDim2.fromScale(0.09, 0.06), UDim2.fromScale(0.39, 0.43), 10, INK, true, 6)
+		add(UDim2.fromScale(0.09, 0.06), UDim2.fromScale(0.61, 0.43), -10, INK, true, 6)
+		add(UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.39, 0.43), 0, PARCHMENT_HIGHLIGHT, true, 7)
+		add(UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.61, 0.43), 0, PARCHMENT_HIGHLIGHT, true, 7)
+		add(UDim2.fromScale(0.24, 0.18), UDim2.fromScale(0.5, 0.59), 0, PARCHMENT, true, 6)
+		add(UDim2.fromScale(0.12, 0.08), UDim2.fromScale(0.5, 0.55), 0, INK, true, 7)
+
+	elseif motif == "Turtle" then
+		-- Tartaruga: large domed patterned carapace + armored head right + sturdy legs
+		add(UDim2.fromScale(0.12, 0.20), UDim2.fromScale(0.26, 0.78), 10, INK, true, 2)
+		add(UDim2.fromScale(0.12, 0.20), UDim2.fromScale(0.56, 0.78), -10, INK, true, 2)
+		add(UDim2.fromScale(0.62, 0.46), UDim2.fromScale(0.42, 0.54), 0, INK, true, 3)
+		add(UDim2.fromScale(0.54, 0.36), UDim2.fromScale(0.42, 0.52), 0, accent, true, 4)
+		-- Shell scutes (hex grid lines)
+		add(UDim2.fromScale(0.18, 0.18), UDim2.fromScale(0.32, 0.46), 0, PARCHMENT, true, 5)
+		add(UDim2.fromScale(0.18, 0.18), UDim2.fromScale(0.50, 0.46), 0, PARCHMENT, true, 5)
+		add(UDim2.fromScale(0.16, 0.14), UDim2.fromScale(0.41, 0.62), 0, PARCHMENT, true, 5)
+		-- Extended turtle neck & beaked head
+		add(UDim2.fromScale(0.22, 0.16), UDim2.fromScale(0.75, 0.50), -8, INK, true, 4)
+		add(UDim2.fromScale(0.18, 0.16), UDim2.fromScale(0.84, 0.45), 0, accent, true, 5)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.86, 0.42), 0, INK, true, 6)
+
+	elseif motif == "Sparrow" then
+		-- Pardal: small plump songbird in flight, spread feathered wings, short conical beak, fanned tail
+		add(UDim2.fromScale(0.46, 0.20), UDim2.fromScale(0.28, 0.42), -24, INK, true, 2)
+		add(UDim2.fromScale(0.46, 0.20), UDim2.fromScale(0.72, 0.42), 24, INK, true, 2)
+		add(UDim2.fromScale(0.36, 0.12), UDim2.fromScale(0.30, 0.48), -14, accent, true, 3)
+		add(UDim2.fromScale(0.36, 0.12), UDim2.fromScale(0.70, 0.48), 14, accent, true, 3)
+		-- Compact round songbird breast + tail
+		add(UDim2.fromScale(0.14, 0.24), UDim2.fromScale(0.5, 0.78), 0, INK, false, 2)
+		add(UDim2.fromScale(0.26, 0.34), UDim2.fromScale(0.5, 0.54), 0, INK, true, 4)
+		add(UDim2.fromScale(0.18, 0.22), UDim2.fromScale(0.5, 0.56), 0, PARCHMENT, true, 5)
+		-- Songbird head & short conical beak
+		add(UDim2.fromScale(0.20, 0.20), UDim2.fromScale(0.5, 0.34), 0, INK, true, 5)
+		add(UDim2.fromScale(0.12, 0.08), UDim2.fromScale(0.62, 0.34), 6, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.53, 0.32), 0, PARCHMENT_HIGHLIGHT, true, 6)
+
+	elseif motif == "Curio" then
+		-- Curió: sleek black-capped finch with deep chestnut chest, short stout seed beak, perched on twig
+		add(UDim2.fromScale(0.72, 0.04), UDim2.fromScale(0.5, 0.74), -6, SHADOW_INK, false, 2)
+		add(UDim2.fromScale(0.10, 0.30), UDim2.fromScale(0.30, 0.74), 32, INK, false, 2)
+		-- Sleek body + chestnut chest patch
+		add(UDim2.fromScale(0.34, 0.38), UDim2.fromScale(0.46, 0.54), -18, INK, true, 3)
+		add(UDim2.fromScale(0.22, 0.24), UDim2.fromScale(0.52, 0.58), -10, accent, true, 4)
+		-- Dark finch head + thick short conical beak + bright eye
+		add(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.56, 0.32), 0, INK, true, 5)
+		add(UDim2.fromScale(0.14, 0.10), UDim2.fromScale(0.70, 0.33), 4, PARCHMENT, false, 6)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.59, 0.30), 0, PARCHMENT_HIGHLIGHT, true, 6)
+
+	elseif motif == "Hawk" then
+		-- Gavião: fierce diving raptor silhouette, sweeping pointed wings, sharp HOOKED beak, fierce brow
+		add(UDim2.fromScale(0.54, 0.22), UDim2.fromScale(0.24, 0.36), -30, INK, true, 2)
+		add(UDim2.fromScale(0.54, 0.22), UDim2.fromScale(0.76, 0.36), 30, INK, true, 2)
+		add(UDim2.fromScale(0.46, 0.14), UDim2.fromScale(0.28, 0.44), -20, accent, true, 3)
+		add(UDim2.fromScale(0.46, 0.14), UDim2.fromScale(0.72, 0.44), 20, accent, true, 3)
+		-- Raptor chest + talons
+		add(UDim2.fromScale(0.28, 0.40), UDim2.fromScale(0.5, 0.56), 0, INK, true, 4)
+		add(UDim2.fromScale(0.18, 0.24), UDim2.fromScale(0.5, 0.60), 0, PARCHMENT, true, 5)
+		add(UDim2.fromScale(0.07, 0.16), UDim2.fromScale(0.43, 0.80), -18, INK, false, 4)
+		add(UDim2.fromScale(0.07, 0.16), UDim2.fromScale(0.57, 0.80), 18, INK, false, 4)
+		-- Fierce head + sharp hooked raptor beak
+		add(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.48, 0.30), 0, INK, true, 5)
+		add(UDim2.fromScale(0.16, 0.09), UDim2.fromScale(0.62, 0.30), 8, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.06, 0.10), UDim2.fromScale(0.68, 0.34), 18, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.06, 0.05), UDim2.fromScale(0.52, 0.28), -12, ThemeConfig.Colors.CandleAmber, true, 7)
+
 	else
-		-- Squirrel / generic small creature
-		addShape(UDim2.fromScale(0.28, 0.46), UDim2.fromScale(0.32, 0.52), -20, accent, true)
-		addShape(UDim2.fromScale(0.34, 0.36), UDim2.fromScale(0.58, 0.58), 0, accent, true)
+		-- Esquilo: classic Inscryption SQUIRREL side silhouette with S-curved upright bushy tail
+		add(UDim2.fromScale(0.24, 0.46), UDim2.fromScale(0.30, 0.46), -18, INK, true, 2)
+		add(UDim2.fromScale(0.18, 0.22), UDim2.fromScale(0.22, 0.26), 24, INK, true, 2)
+		add(UDim2.fromScale(0.34, 0.30), UDim2.fromScale(0.52, 0.64), -8, INK, true, 3)
+		add(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.64, 0.42), 0, INK, true, 4)
+		add(UDim2.fromScale(0.09, 0.14), UDim2.fromScale(0.58, 0.28), -12, INK, false, 4)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.68, 0.40), 0, PARCHMENT_HIGHLIGHT, true, 5)
 	end
 end
 
 local function drawSigilIcon(badge: Frame, sigilId: string)
-	local ink = ThemeConfig.Colors.InkBlack
-	local accent = if sigilId == "Frágil" or sigilId == "Maldita"
-		then ThemeConfig.Colors.BloodCrimson
-		elseif sigilId == "Voo"
-		then Color3.fromRGB(24, 22, 20)
-		else ink
-
-	local function part(sz: UDim2, pos: UDim2, rot: number, col: Color3, round: boolean?)
+	local function part(sz: UDim2, pos: UDim2, rot: number, col: Color3, round: boolean?, z: number?)
 		local f = Instance.new("Frame")
 		f.Size = sz
 		f.Position = pos
@@ -94,6 +298,7 @@ local function drawSigilIcon(badge: Frame, sigilId: string)
 		f.Rotation = rot
 		f.BackgroundColor3 = col
 		f.BorderSizePixel = 0
+		f.ZIndex = z or 2
 		f.Parent = badge
 		if round then
 			Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
@@ -101,56 +306,53 @@ local function drawSigilIcon(badge: Frame, sigilId: string)
 		return f
 	end
 
-	if sigilId == "Voo" then
-		-- Bold sweeping wing silhouette (matching Kingfisher / Turkey Vulture)
-		part(UDim2.fromScale(0.76, 0.20), UDim2.fromScale(0.48, 0.34), -22, accent, true)
-		part(UDim2.fromScale(0.60, 0.16), UDim2.fromScale(0.46, 0.52), -14, accent, true)
-		part(UDim2.fromScale(0.42, 0.14), UDim2.fromScale(0.44, 0.68), -6, accent, true)
-	elseif sigilId == "Investida" then
-		-- Lightning bolt strike
-		part(UDim2.fromScale(0.22, 0.52), UDim2.fromScale(0.44, 0.34), 24, accent)
-		part(UDim2.fromScale(0.22, 0.52), UDim2.fromScale(0.56, 0.64), 24, accent)
-	elseif sigilId == "Espinhos" then
-		-- Radiating spikes
-		part(UDim2.fromScale(0.32, 0.32), UDim2.fromScale(0.5, 0.5), 45, accent)
-		part(UDim2.fromScale(0.82, 0.12), UDim2.fromScale(0.5, 0.5), 0, accent)
-		part(UDim2.fromScale(0.12, 0.82), UDim2.fromScale(0.5, 0.5), 0, accent)
-	elseif sigilId == "Regeneração" then
-		-- Cross / vitality emblem
-		part(UDim2.fromScale(0.62, 0.20), UDim2.fromScale(0.5, 0.5), 0, Color3.fromRGB(34, 96, 46))
-		part(UDim2.fromScale(0.20, 0.62), UDim2.fromScale(0.5, 0.5), 0, Color3.fromRGB(34, 96, 46))
-	elseif sigilId == "Escavação" then
-		-- Downward tunnel arrow
-		part(UDim2.fromScale(0.18, 0.54), UDim2.fromScale(0.5, 0.42), 0, accent)
-		part(UDim2.fromScale(0.46, 0.16), UDim2.fromScale(0.36, 0.64), 38, accent)
-		part(UDim2.fromScale(0.46, 0.16), UDim2.fromScale(0.64, 0.64), -38, accent)
-	elseif sigilId == "Caçador" then
-		-- Bifurcated / diagonal strike prongs
-		part(UDim2.fromScale(0.16, 0.62), UDim2.fromScale(0.32, 0.48), -32, accent)
-		part(UDim2.fromScale(0.16, 0.62), UDim2.fromScale(0.68, 0.48), 32, accent)
-		part(UDim2.fromScale(0.32, 0.16), UDim2.fromScale(0.5, 0.74), 0, accent)
-	elseif sigilId == "Devorador" then
-		-- Serrated jaws
-		part(UDim2.fromScale(0.68, 0.14), UDim2.fromScale(0.5, 0.28), 0, accent)
-		part(UDim2.fromScale(0.68, 0.14), UDim2.fromScale(0.5, 0.72), 0, accent)
-		part(UDim2.fromScale(0.14, 0.24), UDim2.fromScale(0.30, 0.42), 18, accent)
-		part(UDim2.fromScale(0.14, 0.24), UDim2.fromScale(0.50, 0.42), 0, accent)
-		part(UDim2.fromScale(0.14, 0.24), UDim2.fromScale(0.70, 0.42), -18, accent)
-	elseif sigilId == "Multiplicação" then
-		-- Twin overlapping infinity/cards
-		part(UDim2.fromScale(0.38, 0.48), UDim2.fromScale(0.36, 0.52), -8, accent)
-		part(UDim2.fromScale(0.38, 0.48), UDim2.fromScale(0.64, 0.48), 8, accent)
+	if sigilId == "Conforto" then
+		-- Ícone de coração (Conforto)
+		local heartCol = Color3.fromRGB(162, 28, 32)
+		part(UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.37, 0.38), 0, heartCol, true)
+		part(UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.63, 0.38), 0, heartCol, true)
+		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.50, 0.50), 45, heartCol)
+	elseif sigilId == "Evolução" then
+		-- Broto / asa crescente (Evolução)
+		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.50, 0.52), 0, INK)
+		part(UDim2.fromScale(0.38, 0.14), UDim2.fromScale(0.36, 0.34), -32, INK)
+		part(UDim2.fromScale(0.38, 0.14), UDim2.fromScale(0.64, 0.34), 32, INK)
+	elseif sigilId == "Ataque Duplo" then
+		-- Bifurcated double strike arrows (Feneco)
+		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.32, 0.44), -32, INK)
+		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.68, 0.44), 32, INK)
+		part(UDim2.fromScale(0.28, 0.16), UDim2.fromScale(0.50, 0.72), 0, INK)
+	elseif sigilId == "Quebra Ossos" then
+		-- Skull & bone (Guaxinim)
+		part(UDim2.fromScale(0.42, 0.36), UDim2.fromScale(0.50, 0.34), 0, INK, true)
+		part(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.42, 0.34), 0, PARCHMENT, true, 3)
+		part(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.58, 0.34), 0, PARCHMENT, true, 3)
+		part(UDim2.fromScale(0.64, 0.12), UDim2.fromScale(0.50, 0.66), 24, INK)
+		part(UDim2.fromScale(0.64, 0.12), UDim2.fromScale(0.50, 0.66), -24, INK)
+	elseif sigilId == "Coragem" then
+		-- Alpha crown / aura crest (Leão)
+		part(UDim2.fromScale(0.60, 0.18), UDim2.fromScale(0.50, 0.68), 0, Color3.fromRGB(168, 102, 18))
+		part(UDim2.fromScale(0.14, 0.44), UDim2.fromScale(0.28, 0.48), -16, Color3.fromRGB(168, 102, 18))
+		part(UDim2.fromScale(0.16, 0.54), UDim2.fromScale(0.50, 0.42), 0, INK)
+		part(UDim2.fromScale(0.14, 0.44), UDim2.fromScale(0.72, 0.48), 16, Color3.fromRGB(168, 102, 18))
+	elseif sigilId == "Aéreo" then
+		-- Sweeping winged flight glyph (Pardal / Curió / Gavião)
+		part(UDim2.fromScale(0.76, 0.18), UDim2.fromScale(0.48, 0.32), -22, INK, true)
+		part(UDim2.fromScale(0.60, 0.15), UDim2.fromScale(0.46, 0.50), -14, INK, true)
+		part(UDim2.fromScale(0.42, 0.13), UDim2.fromScale(0.44, 0.66), -6, INK, true)
+	elseif sigilId == "Medo" then
+		-- Menacing glaring eye + intimidation slash (Gavião)
+		part(UDim2.fromScale(0.68, 0.32), UDim2.fromScale(0.50, 0.46), 0, INK, true)
+		part(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.50, 0.46), 0, Color3.fromRGB(190, 42, 42), true, 3)
+		part(UDim2.fromScale(0.72, 0.10), UDim2.fromScale(0.50, 0.46), -28, PARCHMENT, false, 4)
 	elseif sigilId == "Frágil" then
-		-- Cracked bone / brittle X
-		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), 42, accent)
-		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), -42, accent)
-		part(UDim2.fromScale(0.24, 0.24), UDim2.fromScale(0.5, 0.5), 45, ThemeConfig.Colors.AgedPaper)
+		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), 42, ThemeConfig.Colors.BloodCrimson)
+		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), -42, ThemeConfig.Colors.BloodCrimson)
 	elseif sigilId == "Maldita" then
-		-- Cursed drop + inverted bar
-		part(UDim2.fromScale(0.24, 0.54), UDim2.fromScale(0.5, 0.52), 0, accent, true)
-		part(UDim2.fromScale(0.56, 0.14), UDim2.fromScale(0.5, 0.24), 0, accent)
+		part(UDim2.fromScale(0.24, 0.54), UDim2.fromScale(0.5, 0.52), 0, ThemeConfig.Colors.BloodCrimson, true)
+		part(UDim2.fromScale(0.56, 0.14), UDim2.fromScale(0.5, 0.24), 0, ThemeConfig.Colors.BloodCrimson)
 	else
-		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.5, 0.5), 45, accent)
+		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.5, 0.5), 45, INK)
 	end
 end
 
@@ -160,7 +362,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	root.Size = size
 	root.Position = position
 	root.AnchorPoint = Vector2.new(0.5, 0.5)
-	root.BackgroundColor3 = ThemeConfig.Colors.AgedPaper
+	root.BackgroundColor3 = PARCHMENT
 	root.BorderSizePixel = 0
 	root.Parent = parent
 
@@ -169,8 +371,8 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	corner.Parent = root
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = ThemeConfig.Colors.InkBlack
-	stroke.Thickness = 2.2
+	stroke.Color = INK
+	stroke.Thickness = 2.6
 	stroke.Parent = root
 
 	local scale = Instance.new("UIScale")
@@ -179,22 +381,22 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Name = "CardName"
-	nameLabel.Size = UDim2.new(0.72, 0, 0, 24)
-	nameLabel.Position = UDim2.new(0.06, 0, 0.04, 0)
+	nameLabel.Size = UDim2.new(0.68, 0, 0, 22)
+	nameLabel.Position = UDim2.new(0.06, 0, 0.035, 0)
 	nameLabel.BackgroundTransparency = 1
 	nameLabel.Font = ThemeConfig.Fonts.Title
 	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-	nameLabel.TextColor3 = ThemeConfig.Colors.InkBlack
+	nameLabel.TextColor3 = INK
 	nameLabel.TextScaled = true
 	nameLabel.Text = "Sem Nome"
 	nameLabel.Parent = root
 
 	local costLabel = Instance.new("TextLabel")
 	costLabel.Name = "CostLabel"
-	costLabel.Size = UDim2.new(0.22, 0, 0, 22)
-	costLabel.Position = UDim2.new(0.95, 0, 0.04, 0)
+	costLabel.Size = UDim2.new(0.24, 0, 0, 22)
+	costLabel.Position = UDim2.new(0.95, 0, 0.035, 0)
 	costLabel.AnchorPoint = Vector2.new(1, 0)
-	costLabel.BackgroundColor3 = ThemeConfig.Colors.InkBlack
+	costLabel.BackgroundColor3 = INK
 	costLabel.Font = ThemeConfig.Fonts.Mono
 	costLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
 	costLabel.TextScaled = true
@@ -202,13 +404,24 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	costLabel.Parent = root
 	Instance.new("UICorner", costLabel).CornerRadius = UDim.new(0, 3)
 
-	-- Use Frame when not interactive so child clicks on Hand/Deck cards bubble cleanly to their TextButton wrapper
+	local raceLabel = Instance.new("TextLabel")
+	raceLabel.Name = "RaceLabel"
+	raceLabel.Size = UDim2.new(0.88, 0, 0, 12)
+	raceLabel.Position = UDim2.new(0.06, 0, 0.145, 0)
+	raceLabel.BackgroundTransparency = 1
+	raceLabel.Font = ThemeConfig.Fonts.Mono
+	raceLabel.TextXAlignment = Enum.TextXAlignment.Left
+	raceLabel.TextColor3 = SHADOW_INK
+	raceLabel.Text = ""
+	raceLabel.TextScaled = true
+	raceLabel.Parent = root
+
 	local artButton: any = if artClickable then Instance.new("TextButton") else Instance.new("Frame")
 	artButton.Name = "ArtSlot"
-	artButton.Size = UDim2.new(0.86, 0, 0.44, 0)
-	artButton.Position = UDim2.new(0.5, 0, 0.4, 0)
+	artButton.Size = UDim2.new(0.86, 0, 0.43, 0)
+	artButton.Position = UDim2.new(0.5, 0, 0.43, 0)
 	artButton.AnchorPoint = Vector2.new(0.5, 0.5)
-	artButton.BackgroundColor3 = ThemeConfig.Colors.Obsidian
+	artButton.BackgroundColor3 = PARCHMENT_HIGHLIGHT
 	artButton.BorderSizePixel = 0
 	if artClickable then
 		artButton.Text = ""
@@ -220,8 +433,8 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	Instance.new("UICorner", artButton).CornerRadius = UDim.new(0, 4)
 
 	local artStroke = Instance.new("UIStroke")
-	artStroke.Color = ThemeConfig.Colors.InkBlack
-	artStroke.Thickness = 1.5
+	artStroke.Color = INK
+	artStroke.Thickness = 1.8
 	artStroke.Parent = artButton
 
 	local motifCanvas = Instance.new("Frame")
@@ -239,13 +452,13 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	blankHint.Font = ThemeConfig.Fonts.Body
 	blankHint.TextWrapped = true
 	blankHint.Text = "Clique para\nescolher gravura"
-	blankHint.TextColor3 = ThemeConfig.Colors.AgedPaper
+	blankHint.TextColor3 = INK
 	blankHint.TextScaled = true
 	blankHint.Parent = artButton
 
 	local sigilsRow = Instance.new("Frame")
 	sigilsRow.Name = "SigilsRow"
-	sigilsRow.Size = UDim2.new(0.42, 0, 0, 38)
+	sigilsRow.Size = UDim2.new(0.34, 0, 0, 34)
 	sigilsRow.Position = UDim2.new(0.5, 0, 0.94, 0)
 	sigilsRow.AnchorPoint = Vector2.new(0.5, 1)
 	sigilsRow.BackgroundTransparency = 1
@@ -263,7 +476,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	atkLabel.Size = UDim2.new(0.26, 0, 0, 34)
 	atkLabel.Position = UDim2.new(0.06, 0, 0.94, 0)
 	atkLabel.AnchorPoint = Vector2.new(0, 1)
-	atkLabel.BackgroundColor3 = ThemeConfig.Colors.InkBlack
+	atkLabel.BackgroundColor3 = INK
 	atkLabel.Font = ThemeConfig.Fonts.Title
 	atkLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
 	atkLabel.TextScaled = true
@@ -302,33 +515,22 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 		end
 		if data.sigils and #data.sigils > 0 then
 			local count = #data.sigils
-			local badgePx = if count <= 1 then 34 elseif count == 2 then 28 else 22
+			local badgePx = if count <= 1 then 30 elseif count == 2 then 24 else 19
 			for _, sigilId in data.sigils do
 				local badge = Instance.new("Frame")
 				badge.Name = "SigilBadge_" .. sigilId
 				badge.Size = UDim2.fromOffset(badgePx, badgePx)
-				badge.BackgroundColor3 = ThemeConfig.Colors.AgedPaperDark
-				badge.BackgroundTransparency = 0.25
+				badge.BackgroundColor3 = Color3.fromRGB(182, 146, 98)
+				badge.BackgroundTransparency = 0.15
 				badge.BorderSizePixel = 0
 				badge.Parent = sigilsRow
 				Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 4)
 				local bStroke = Instance.new("UIStroke")
-				bStroke.Color = ThemeConfig.Colors.InkBlack
-				bStroke.Thickness = 1.2
+				bStroke.Color = INK
+				bStroke.Thickness = 1.4
 				bStroke.Parent = badge
 
 				drawSigilIcon(badge, sigilId)
-
-				local tag = Instance.new("TextLabel")
-				tag.Size = UDim2.new(1, 0, 0.30, 0)
-				tag.Position = UDim2.new(0.5, 0, 1, 0)
-				tag.AnchorPoint = Vector2.new(0.5, 1)
-				tag.BackgroundTransparency = 1
-				tag.Font = ThemeConfig.Fonts.Mono
-				tag.Text = string.upper(string.sub(sigilId, 1, 4))
-				tag.TextColor3 = ThemeConfig.Colors.InkBlack
-				tag.TextScaled = true
-				tag.Parent = badge
 			end
 		end
 
@@ -344,6 +546,8 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			local ill = IllustrationCatalog.Get(data.illustrationId)
 			if ill then
 				nameLabel.Text = data.name or ill.name
+				local raceStr = data.race or ill.race or ""
+				raceLabel.Text = if raceStr ~= "" then `[{string.upper(raceStr)}]` else ""
 				blankHint.Visible = false
 				drawMotif(motifCanvas, ill.motif, ill.accentColor)
 				return
@@ -351,6 +555,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 		end
 
 		nameLabel.Text = data.name or "Carta em Branco"
+		raceLabel.Text = if data.race then `[{string.upper(data.race)}]` else ""
 		blankHint.Visible = true
 		motifCanvas:ClearAllChildren()
 	end
@@ -376,7 +581,6 @@ function CardView.AnimateTakeDamage(cardRoot: Frame, amount: number, newHealth: 
 	flash.Parent = cardRoot
 	Instance.new("UICorner", flash).CornerRadius = UDim.new(0, 6)
 
-	-- Floating -X damage number
 	local dmgText = Instance.new("TextLabel")
 	dmgText.Size = UDim2.new(0.9, 0, 0, 28)
 	dmgText.Position = UDim2.fromScale(0.5, 0.25)
@@ -396,7 +600,6 @@ function CardView.AnimateTakeDamage(cardRoot: Frame, amount: number, newHealth: 
 		{ Position = UDim2.fromScale(0.5, -0.18), TextTransparency = 1, TextStrokeTransparency = 1 }
 	):Play()
 
-	-- Fade out current health label, update to remaining HP, fade back in
 	local hpLabel = cardRoot:FindFirstChild("HealthLabel")
 	if hpLabel and hpLabel:IsA("TextLabel") then
 		local outTw = TweenService:Create(hpLabel, TweenInfo.new(0.12), { TextTransparency = 0.8 })
@@ -409,7 +612,6 @@ function CardView.AnimateTakeDamage(cardRoot: Frame, amount: number, newHealth: 
 		end)
 	end
 
-	-- Shudder/shake card
 	local origPos = cardRoot.Position
 	local origRot = cardRoot.Rotation
 	for idx, step in { { dx = -7, r = -6 }, { dx = 7, r = 6 }, { dx = -4, r = -3 }, { dx = 0, r = 0 } } do
@@ -449,7 +651,6 @@ function CardView.AnimateBurnDeath(cardRoot: Frame)
 	burnOverlay.Parent = cardRoot
 	Instance.new("UICorner", burnOverlay).CornerRadius = UDim.new(0, 6)
 
-	-- Ember sparks rising off the burning card
 	for i = 1, 6 do
 		local spark = Instance.new("Frame")
 		spark.Size = UDim2.fromOffset(6, 6)

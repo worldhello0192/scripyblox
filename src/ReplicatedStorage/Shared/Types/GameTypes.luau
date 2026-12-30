@@ -183,10 +183,13 @@ export type StatModifier = {
 	source: string,
 }
 
+export type CardRace = "Selvagem" | "Ave" | "Sacrifício"
+
 export type CardDefinition = {
 	id: string,
 	name: string,
 	species: string,
+	race: CardRace?,
 	category: CardCategory,
 	illustrationId: string,
 	attack: number,
@@ -203,6 +206,7 @@ export type CardInstance = {
 	definitionId: string,
 	name: string,
 	species: string,
+	race: CardRace?,
 	category: CardCategory,
 	illustrationId: string,
 	attack: number,
@@ -221,9 +225,10 @@ export type IllustrationOption = {
 	id: string,
 	name: string,
 	species: string,
+	race: CardRace?,
 	category: CardCategory,
 	accentColor: Color3,
-	motif: "Wolf" | "Raven" | "Serpent" | "Turtle" | "Spider" | "Owl" | "Boar" | "Squirrel" | "Griffin",
+	motif: "Wolf" | "Goat" | "WolfCub" | "Fox" | "Fennec" | "Raccoon" | "Bear" | "Lion" | "Turtle" | "Sparrow" | "Curio" | "Hawk" | "Squirrel",
 }
 
 export type TutorialStepId =

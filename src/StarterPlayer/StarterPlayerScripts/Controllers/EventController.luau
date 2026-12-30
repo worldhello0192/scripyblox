@@ -164,6 +164,7 @@ local function renderCardOn3DHearth(card: CardInstance?)
 	v.setData({
 		name = card.name,
 		species = card.species,
+		race = card.race,
 		illustrationId = card.illustrationId,
 		attack = card.attack,
 		health = card.currentHealth,
@@ -355,6 +356,7 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 		v.setData({
 			name = card.name,
 			species = card.species,
+			race = card.race,
 			illustrationId = card.illustrationId,
 			attack = card.attack,
 			health = card.currentHealth,

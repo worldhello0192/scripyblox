@@ -118,6 +118,7 @@ function HandDeckController.Show(hand: { CardInstance }, drawPileCount: number)
 		view.setData({
 			name = card.name,
 			species = card.species,
+			race = card.race,
 			illustrationId = card.illustrationId,
 			attack = card.attack,
 			health = card.currentHealth,

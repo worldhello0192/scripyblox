@@ -298,6 +298,7 @@ function Shop3DView.Render(
 				cardView.setData({
 					name = offer.card.name,
 					species = offer.card.species,
+					race = offer.card.race,
 					illustrationId = offer.card.illustrationId,
 					attack = offer.card.attack,
 					health = offer.card.maxHealth,

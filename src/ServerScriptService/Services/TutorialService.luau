@@ -53,6 +53,7 @@ local function cloneFromCatalog(cardId: string): CardInstance
 		definitionId = def.id,
 		name = def.name,
 		species = def.species,
+		race = def.race,
 		category = def.category,
 		illustrationId = def.illustrationId,
 		attack = def.attack,
@@ -123,19 +124,19 @@ local function buildTutorialStepState(
 
 	if session.stepId == "RecursosESacrificios" then
 		if session.subPhase == 1 then
-			instruction = "1/3: Selecione o Coelho grátis na mão e coloque-o na 1ª coluna."
-			highlight = "HandRabbitAndLane1"
-			reqCard = "Rabbit"
+			instruction = "1/3: Selecione o Esquilo grátis na mão e coloque-o na 1ª coluna."
+			highlight = "HandSquirrelAndLane1"
+			reqCard = "Squirrel"
 			reqLane = 1
 		elseif session.subPhase == 2 then
-			instruction = "2/3: Clique em SACRIFICAR e depois no Coelho na 1ª coluna para ganhar 1 Sangue."
+			instruction = "2/3: Clique em SACRIFICAR e depois no Esquilo na 1ª coluna para ganhar 1 Sangue."
 			highlight = "SacrificeLane1"
 			reqCard = nil
 			reqLane = 1
 		else
-			instruction = "3/3: Agora selecione o Corvo (1🩸) e invoque-o na 1ª coluna."
-			highlight = "HandRavenAndLane1"
-			reqCard = "Raven"
+			instruction = "3/3: Agora selecione o Pardal (1🩸) e invoque-o na 1ª coluna."
+			highlight = "HandSparrowAndLane1"
+			reqCard = "Sparrow"
 			reqLane = 1
 		end
 	end
@@ -194,79 +195,77 @@ local function resolveSingleAttack(session: TutorialSession, attackerSide: "Play
 	local defLanes = if defSide == "Player" then session.playerLanes else session.enemyLanes
 
 	local attacker = atkLanes[lane]
-	if not attacker or attacker.attack <= 0 then
+	if not attacker then
+		return false
+	end
+	local dmg = attacker.attack
+	for _, off in { -1, 1 } do
+		local adj = lane + off
+		if adj >= 1 and adj <= LANE_COUNT and atkLanes[adj] then
+			dmg += SigilSystem.CountSigil(atkLanes[adj] :: CardInstance, "Coragem")
+		end
+	end
+	if defLanes[lane] then
+		dmg -= SigilSystem.CountSigil(defLanes[lane] :: CardInstance, "Medo")
+	end
+	dmg = math.max(0, dmg)
+	if dmg <= 0 then
 		return false
 	end
 
-	local targetLane: number? = lane
-	local defender = defLanes[lane]
-	local isFlying = SigilSystem.HasSigil(attacker, "Voo")
+	local isFlying = SigilSystem.HasSigil(attacker, "Aéreo")
+	local targets: { number } = if SigilSystem.HasSigil(attacker, "Ataque Duplo") then { lane - 1, lane + 1 } else { lane }
 
-	if isFlying then
-		if not defender or not SigilSystem.HasSigil(defender, "Voo") then
-			if defender then
-				pushEvent(session, {
-					kind = "Sigil",
-					side = attackerSide,
-					lane = lane,
-					sigil = "Voo",
-					text = `{attacker.name} sobrevoou {defender.name}!`,
-				})
-			end
-			defender = nil
-			targetLane = nil
+	for _, tLane in targets do
+		if tLane < 1 or tLane > LANE_COUNT or atkLanes[lane] ~= attacker then
+			continue
 		end
-	end
-
-	local dmg = attacker.attack
-	pushEvent(session, {
-		kind = "Attack",
-		side = attackerSide,
-		lane = lane,
-		targetKind = if defender and targetLane then "Card" else "Direct",
-		targetLane = targetLane,
-		amount = dmg,
-		text = `{attacker.name} ataca ({dmg})`,
-	})
-
-	if defender and targetLane then
-		defender.currentHealth -= dmg
-		pushEvent(session, {
-			kind = "Damage",
-			side = defSide,
-			lane = targetLane,
-			amount = dmg,
-			remainingHealth = math.max(0, defender.currentHealth),
-		})
-		local thorns = SigilSystem.CountSigil(defender, "Espinhos")
-		if thorns > 0 then
-			attacker.currentHealth -= thorns
+		local defender = if isFlying then nil else defLanes[tLane]
+		local actualTarget: number? = if defender then tLane else nil
+		if isFlying and defLanes[tLane] then
 			pushEvent(session, {
 				kind = "Sigil",
-				side = defSide,
-				lane = targetLane,
-				sigil = "Espinhos",
-				amount = thorns,
-				text = `Espinhos devolveu {thorns} de dano!`,
+				side = attackerSide,
+				lane = lane,
+				sigil = "Aéreo",
+				text = `{attacker.name} sobrevoou {(defLanes[tLane] :: CardInstance).name}!`,
 			})
 		end
-		if defender.currentHealth <= 0 then
-			handleDeath(session, defSide, targetLane, 1)
-		end
-		if attacker.currentHealth <= 0 and atkLanes[lane] == attacker then
-			handleDeath(session, attackerSide, lane, 1)
-		end
-	else
-		if attackerSide == "Player" then
-			session.balance += dmg
-		else
-			session.balance -= dmg
-		end
+
 		pushEvent(session, {
-			kind = "Scale",
+			kind = "Attack",
 			side = attackerSide,
+			lane = lane,
+			targetKind = if defender and actualTarget then "Card" else "Direct",
+			targetLane = actualTarget,
 			amount = dmg,
+			text = `{attacker.name} ataca ({dmg})`,
 		})
+
+		if defender and actualTarget then
+			defender.currentHealth -= dmg
+			pushEvent(session, {
+				kind = "Damage",
+				side = defSide,
+				lane = actualTarget,
+				amount = dmg,
+				remainingHealth = math.max(0, defender.currentHealth),
+			})
+			if defender.currentHealth <= 0 then
+				handleDeath(session, defSide, actualTarget, 1)
+			end
+		else
+			if attackerSide == "Player" then
+				session.balance += dmg
+			else
+				session.balance -= dmg
+			end
+			pushEvent(session, {
+				kind = "Scale",
+				side = attackerSide,
+				amount = dmg,
+			})
+		end
 	end
 
 	if atkLanes[lane] == attacker and SigilSystem.HasSigil(attacker, "Frágil") then
@@ -294,19 +293,19 @@ local function setupFinalBattle(session: TutorialSession)
 	session.enemyQueue = {}
 	session.hand = {
 		cloneFromCatalog("Squirrel"),
-		cloneFromCatalog("Raven"),
+		cloneFromCatalog("Sparrow"),
 		cloneFromCatalog("Wolf"),
-		cloneFromCatalog("Rat"),
+		cloneFromCatalog("Fox"),
 	}
 	session.drawPile = {
-		cloneFromCatalog("Eagle"),
+		cloneFromCatalog("Curio"),
 		cloneFromCatalog("Turtle"),
-		cloneFromCatalog("Boar"),
-		cloneFromCatalog("Beetle"),
-		cloneFromCatalog("Fox"),
-		cloneFromCatalog("Wolf"),
+		cloneFromCatalog("Goat"),
+		cloneFromCatalog("Raccoon"),
+		cloneFromCatalog("WolfCub"),
+		cloneFromCatalog("Lion"),
 	}
-	session.enemyQueue[2] = TutorialAI.MakeEnemyCard("Enemy_Slug")
+	session.enemyQueue[2] = TutorialAI.MakeEnemyCard("Enemy_Fox")
 	session.events = {}
 end
 
@@ -325,39 +324,38 @@ local function advanceToNextStep(session: TutorialSession, player: Player)
 	if nextId == "CompraDeCartas" then
 		session.phase = "Draw"
 		session.hasDrawnThisTurn = false
-		table.insert(session.drawPile, 1, cloneFromCatalog("Raven"))
+		table.insert(session.drawPile, 1, cloneFromCatalog("Sparrow"))
 	elseif nextId == "RecursosESacrificios" then
 		session.phase = "Action"
-		ensureCardInHand(session, "Rabbit")
-		ensureCardInHand(session, "Raven")
+		ensureCardInHand(session, "Squirrel")
+		ensureCardInHand(session, "Sparrow")
 	elseif nextId == "ColocandoNoTabuleiro" then
 		session.phase = "Action"
 		ensureCardInHand(session, "Squirrel")
 	elseif nextId == "SistemaDeTurnos" then
 		session.phase = "Action"
 		if session.enemyQueue[3] == nil and session.enemyLanes[3] == nil then
-			session.enemyQueue[3] = TutorialAI.MakeEnemyCard("Enemy_Slug")
+			session.enemyQueue[3] = TutorialAI.MakeEnemyCard("Enemy_Fox")
 		end
 	elseif nextId == "SistemaDeAtaque" then
 		session.phase = "Action"
 		if session.enemyLanes[3] == nil then
-			session.enemyLanes[3] = TutorialAI.MakeEnemyCard("Enemy_Slug")
+			session.enemyLanes[3] = TutorialAI.MakeEnemyCard("Enemy_Fox")
 		end
-		ensureCardInHand(session, "Boar")
+		ensureCardInHand(session, "Wolf")
 		ensureCardInHand(session, "Squirrel")
 		session.blood = math.max(1, session.blood)
 	elseif nextId == "MorteEOssos" then
 		session.phase = "Action"
-		session.bones = math.max(1, session.bones)
-		ensureCardInHand(session, "Rat")
+		session.bones = math.max(2, session.bones)
+		ensureCardInHand(session, "Fox")
 	elseif nextId == "Sigilos" then
 		session.phase = "Action"
 		if session.enemyLanes[4] == nil then
 			session.enemyLanes[4] = TutorialAI.MakeEnemyCard("Enemy_Turtle")
 		end
-		ensureCardInHand(session, "Eagle")
+		ensureCardInHand(session, "Curio")
 		ensureCardInHand(session, "Squirrel")
-		-- Grant 1 Blood reserve so player can summon Eagle easily with a single sacrifice
 		session.blood = math.max(1, session.blood)
 	elseif nextId == "CombateFinal" then
 		setupFinalBattle(session)
@@ -381,21 +379,21 @@ function TutorialService.StartTutorial(player: Player): { snapshot: CombatSnapsh
 		maxCandles = 2,
 		hasDrawnThisTurn = true,
 		hand = {
-			cloneFromCatalog("Rabbit"),
+			cloneFromCatalog("WolfCub"),
 			cloneFromCatalog("Wolf"),
 			cloneFromCatalog("Squirrel"),
 		},
 		drawPile = {
-			cloneFromCatalog("Raven"),
-			cloneFromCatalog("Boar"),
-			cloneFromCatalog("Rat"),
-			cloneFromCatalog("Eagle"),
+			cloneFromCatalog("Sparrow"),
+			cloneFromCatalog("Goat"),
+			cloneFromCatalog("Fox"),
+			cloneFromCatalog("Curio"),
 			cloneFromCatalog("Turtle"),
-			cloneFromCatalog("Beetle"),
+			cloneFromCatalog("Raccoon"),
 		},
 		playerLanes = {},
 		enemyLanes = {
-			[2] = TutorialAI.MakeEnemyCard("Enemy_Rat"),
+			[2] = TutorialAI.MakeEnemyCard("Enemy_WolfCub"),
 		},
 		enemyQueue = {},
 		events = {},
@@ -575,14 +573,11 @@ function TutorialService.HandleAction(player: Player, rawPayload: any): { [strin
 		table.remove(session.hand, idx)
 		session.playerLanes[lane] = card
 		pushEvent(session, { kind = "Play", side = "Player", lane = lane })
-		if SigilSystem.HasSigil(card, "Investida") then
-			resolveSingleAttack(session, "Player", lane)
-		end
 
 		if session.stepId == "RecursosESacrificios" then
 			if session.subPhase == 1 then
 				session.subPhase = 2
-				reactionText = "Agora sacrifique esse Coelho usando SACRIFICAR na Coluna 1."
+				reactionText = "Agora sacrifique esse Esquilo usando SACRIFICAR na Coluna 1."
 				return {
 					ok = true,
 					accepted = true,
@@ -645,7 +640,7 @@ function TutorialService.HandleAction(player: Player, rawPayload: any): { [strin
 			local hasFlyerOnBlocker = false
 			for l = 1, LANE_COUNT do
 				local pc = session.playerLanes[l]
-				if pc and pc.attack > 0 and SigilSystem.HasSigil(pc, "Voo") and session.enemyLanes[l] ~= nil then
+				if pc and pc.attack > 0 and SigilSystem.HasSigil(pc, "Aéreo") and session.enemyLanes[l] ~= nil then
 					hasFlyerOnBlocker = true
 					break
 				end
@@ -655,7 +650,7 @@ function TutorialService.HandleAction(player: Player, rawPayload: any): { [strin
 					ok = true,
 					accepted = false,
 					snapshot = buildCombatSnapshot(session),
-					state = buildTutorialStepState(session, "Error", "Coloque uma criatura com Voo (Águia Cinzenta) na coluna 4 diante do inimigo antes de tocar o Sino."),
+					state = buildTutorialStepState(session, "Error", "Coloque uma criatura com Aéreo (Curió) na coluna 4 diante do inimigo antes de tocar o Sino."),
 				}
 			end
 		end
@@ -667,8 +662,17 @@ function TutorialService.HandleAction(player: Player, rawPayload: any): { [strin
 				resolveSingleAttack(session, "Player", lane)
 			end
 		end
+		for lane = 1, LANE_COUNT do
+			local pCard = session.playerLanes[lane]
+			if pCard then
+				local bd = SigilSystem.CountSigil(pCard, "Quebra Ossos")
+				if bd > 0 then
+					session.bones += bd
+				end
+			end
+		end
 
-		-- Enemy turn: advance queued enemies + regenerate + attack + queue next (in Step 11)
+		-- Enemy turn: advance queued enemies + attack + queue next (in Step 11)
 		for lane = 1, LANE_COUNT do
 			local q = session.enemyQueue[lane]
 			if q and session.enemyLanes[lane] == nil then
@@ -680,10 +684,6 @@ function TutorialService.HandleAction(player: Player, rawPayload: any): { [strin
 		for lane = 1, LANE_COUNT do
 			local eCard = session.enemyLanes[lane]
 			if eCard then
-				local regen = SigilSystem.CountSigil(eCard, "Regeneração")
-				if regen > 0 and eCard.currentHealth < eCard.maxHealth then
-					eCard.currentHealth = math.min(eCard.maxHealth, eCard.currentHealth + regen)
-				end
 				resolveSingleAttack(session, "Enemy", lane)
 			end
 		end

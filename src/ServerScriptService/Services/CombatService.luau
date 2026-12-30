@@ -40,6 +40,8 @@ export type CombatState = {
 	bossSinId: string?,
 	bossPhase: number,
 	sleepingPlayerUids: { [string]: boolean },
+	boardTurns: { [string]: number },
+	evolvedUids: { [string]: boolean },
 	rewardGranted: boolean,
 	goldAwarded: number,
 	currentGold: number,
@@ -74,8 +76,8 @@ local function grantVictoryRewardsIfNeeded(state: CombatState, player: Player?)
 	if player then
 		state.currentGold = DeckService.AddGold(player, state.goldAwarded)
 		if state.isBoss then
-			local rareList = { "Griffin", "Chimera", "SpectralOwl", "Golem" }
-			local rDef = CardCatalog.Get(rareList[math.random(1, #rareList)])
+			local strongList = { "Bear", "Lion", "Hawk", "Turtle" }
+			local rDef = CardCatalog.Get(strongList[math.random(1, #strongList)])
 			if rDef then
 				DeckService.AddCardFromDef(player, rDef)
 			end
@@ -97,6 +99,7 @@ local function cloneCard(card: CardInstance): CardInstance
 		definitionId = card.definitionId,
 		name = card.name,
 		species = card.species,
+		race = card.race,
 		category = card.category,
 		illustrationId = card.illustrationId,
 		attack = card.attack,
@@ -126,8 +129,8 @@ local function createEnemyCard(state: CombatState, player: Player?): CardInstanc
 
 	local filtered = {}
 	for _, entry in EnemyCatalog.Pool do
-		-- Keep Map 1 normal encounters fair by avoiding Thorns turtles early
-		if not (state.mapIndex <= 1 and not state.isBoss and entry.id == "Enemy_Turtle") then
+		-- Keep Map 1 normal encounters fair by avoiding heavy Bear/Lion/Hawk early
+		if not (state.mapIndex <= 1 and not state.isBoss and (entry.id == "Enemy_Bear" or entry.id == "Enemy_Lion" or entry.id == "Enemy_Hawk")) then
 			table.insert(filtered, entry)
 		end
 	end
@@ -142,6 +145,7 @@ local function createEnemyCard(state: CombatState, player: Player?): CardInstanc
 		definitionId = def.id,
 		name = def.name,
 		species = def.species,
+		race = def.race,
 		category = def.category,
 		illustrationId = def.illustrationId,
 		attack = atk,
@@ -157,14 +161,54 @@ local function createEnemyCard(state: CombatState, player: Player?): CardInstanc
 	}
 end
 
+-- Computes dynamic combat attack including Coragem (+1 from adjacent allies) and Medo (-1 from opposing enemy)
+local function getEffectiveAttack(state: CombatState, side: "Player" | "Enemy", lane: number): number
+	local ownLanes = if side == "Player" then state.playerLanes else state.enemyLanes
+	local oppLanes = if side == "Player" then state.enemyLanes else state.playerLanes
+	local card = ownLanes[lane]
+	if not card then
+		return 0
+	end
+
+	local atk = card.attack
+	for _, offset in { -1, 1 } do
+		local adj = lane + offset
+		if adj >= 1 and adj <= LANE_COUNT then
+			local ally = ownLanes[adj]
+			if ally then
+				atk += SigilSystem.CountSigil(ally, "Coragem")
+			end
+		end
+	end
+
+	local opp = oppLanes[lane]
+	if opp then
+		atk -= SigilSystem.CountSigil(opp, "Medo")
+	end
+
+	return math.max(0, atk)
+end
+
+local function cloneWithEffectiveAttack(card: CardInstance?, effectiveAtk: number): CardInstance?
+	if not card then
+		return nil
+	end
+	if card.attack == effectiveAtk then
+		return card
+	end
+	local copy = table.clone(card)
+	copy.attack = effectiveAtk
+	return copy
+end
+
 local function buildSnapshot(state: CombatState): CombatSnapshot
 	local pLanes: { [any]: CardInstance? } = {}
 	local eLanes: { [any]: CardInstance? } = {}
 	local eQueue: { [any]: CardInstance? } = {}
 	for i = 1, LANE_COUNT do
 		local key = tostring(i)
-		pLanes[key] = state.playerLanes[i]
-		eLanes[key] = state.enemyLanes[i]
+		pLanes[key] = cloneWithEffectiveAttack(state.playerLanes[i], getEffectiveAttack(state, "Player", i))
+		eLanes[key] = cloneWithEffectiveAttack(state.enemyLanes[i], getEffectiveAttack(state, "Enemy", i))
 		eQueue[key] = state.enemyQueue[i]
 	end
 	local bossDef = if state.isBoss and state.bossSinId then BossConfig.Get(state.bossSinId) else nil
@@ -251,29 +295,6 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 			text = `{card.name} ativou Maldita (-{cursedStacks} balança).`,
 		})
 	end
-
-	-- Multiplicação: spawns a copy without Multiplicação in an empty lane (bounded by depth)
-	if depth < MAX_TRIGGER_DEPTH and SigilSystem.HasSigil(card, "Multiplicação") then
-		local copy = SigilSystem.CloneAsSpawnedCopy(card)
-		lanes[lane] = copy
-		pushEvent(state, {
-			kind = "Sigil",
-			side = side,
-			lane = lane,
-			sigil = "Multiplicação",
-			text = `{card.name} gerou uma cópia!`,
-		})
-	end
-end
-
-local function findAdjacentTargetLane(opposingLanes: { [number]: CardInstance? }, lane: number): number?
-	for _, offset in { -1, 1 } do
-		local adj = lane + offset
-		if adj >= 1 and adj <= LANE_COUNT and opposingLanes[adj] ~= nil then
-			return adj
-		end
-	end
-	return nil
 end
 
 local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | "Enemy", lane: number, depth: number)
@@ -286,7 +307,7 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 	local defLanes = if defSide == "Player" then state.playerLanes else state.enemyLanes
 
 	local attacker = atkLanes[lane]
-	if not attacker or attacker.attack <= 0 then
+	if not attacker then
 		return
 	end
 	if attackerSide == "Player" and state.sleepingPlayerUids[attacker.uid] then
@@ -299,111 +320,70 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 		return
 	end
 
-	local targetLane: number? = lane
-	local defender = defLanes[lane]
-	local isFlying = SigilSystem.HasSigil(attacker, "Voo")
-
-	if isFlying then
-		-- Voo ignores ground blockers unless the blocker also has Voo
-		if not defender or not SigilSystem.HasSigil(defender, "Voo") then
-			defender = nil
-			targetLane = nil
-		end
-	elseif not defender and SigilSystem.HasSigil(attacker, "Caçador") then
-		local adj = findAdjacentTargetLane(defLanes, lane)
-		if adj then
-			targetLane = adj
-			defender = defLanes[adj]
-			pushEvent(state, {
-				kind = "Sigil",
-				side = attackerSide,
-				lane = lane,
-				sigil = "Caçador",
-				text = `{attacker.name} atacou a coluna {adj}!`,
-			})
-		end
+	local baseEffective = getEffectiveAttack(state, attackerSide, lane)
+	if baseEffective <= 0 then
+		return
 	end
 
-	local dmgAmount = attacker.attack
+	local dmgAmount = baseEffective
 	-- Pride boss mechanic: cost 0 or 1 cards deal reduced damage
 	if attackerSide == "Player" and state.isBoss and state.bossSinId == "Pride" and attacker.cost <= 1 then
-		if defender or state.bossPhase >= 2 then
-			dmgAmount = math.floor(dmgAmount * 0.5)
-		end
+		dmgAmount = math.max(1, math.floor(dmgAmount * 0.5))
 	end
 
-	pushEvent(state, {
-		kind = "Attack",
-		side = attackerSide,
-		lane = lane,
-		targetKind = if defender and targetLane then "Card" else "Direct",
-		targetLane = targetLane,
-		amount = dmgAmount,
-		text = `{attacker.name} ataca ({dmgAmount})`,
-	})
+	local isFlying = SigilSystem.HasSigil(attacker, "Aéreo")
+	local isDouble = SigilSystem.HasSigil(attacker, "Ataque Duplo")
+	local targets: { number } = if isDouble then { lane - 1, lane + 1 } else { lane }
 
-	if defender and targetLane then
-		defender.currentHealth -= dmgAmount
+	for _, tLane in targets do
+		if tLane < 1 or tLane > LANE_COUNT or atkLanes[lane] ~= attacker or state.phase == "Victory" or state.phase == "Defeat" then
+			continue
+		end
+
+		local defender = if isFlying then nil else defLanes[tLane]
+		local actualTargetLane: number? = if defender then tLane else nil
+
 		pushEvent(state, {
-			kind = "Damage",
-			side = defSide,
-			lane = targetLane,
+			kind = "Attack",
+			side = attackerSide,
+			lane = lane,
+			targetKind = if defender and actualTargetLane then "Card" else "Direct",
+			targetLane = actualTargetLane,
 			amount = dmgAmount,
-			remainingHealth = math.max(0, defender.currentHealth),
+			text = `{attacker.name} ataca ({dmgAmount})`,
 		})
 
-		-- Wrath boss mechanic: damaging boss's creatures boosts their attack!
-		if defSide == "Enemy" and state.isBoss and state.bossSinId == "Wrath" and defender.currentHealth > 0 and dmgAmount > 0 then
-			local rageGain = if state.bossPhase >= 2 then 2 else 1
-			defender.attack += rageGain
+		if defender and actualTargetLane then
+			defender.currentHealth -= dmgAmount
 			pushEvent(state, {
-				kind = "Sigil",
-				side = "Enemy",
-				lane = targetLane,
-				text = `Ira fortaleceu {defender.name} (+{rageGain} ATQ)!`,
-			})
-		end
-
-		-- Espinhos: reflects 1 damage per stack to the attacker
-		local thorns = SigilSystem.CountSigil(defender, "Espinhos")
-		if thorns > 0 then
-			attacker.currentHealth -= thorns
-			pushEvent(state, {
-				kind = "Sigil",
+				kind = "Damage",
 				side = defSide,
-				lane = targetLane,
-				sigil = "Espinhos",
-				amount = thorns,
-				text = `Espinhos devolveu {thorns} de dano!`,
+				lane = actualTargetLane,
+				amount = dmgAmount,
+				remainingHealth = math.max(0, defender.currentHealth),
 			})
-		end
 
-		if defender.currentHealth <= 0 then
-			handleDeath(state, defSide, targetLane, depth + 1)
-			-- Devorador: +1/+1 on kill
-			if attacker.currentHealth > 0 and SigilSystem.HasSigil(attacker, "Devorador") then
-				attacker.attack += 1
-				attacker.maxHealth += 1
-				attacker.currentHealth += 1
+			if defSide == "Enemy" and state.isBoss and state.bossSinId == "Wrath" and defender.currentHealth > 0 and dmgAmount > 0 then
+				local rageGain = if state.bossPhase >= 2 then 2 else 1
+				defender.attack += rageGain
 				pushEvent(state, {
 					kind = "Sigil",
-					side = attackerSide,
-					lane = lane,
-					sigil = "Devorador",
-					text = `{attacker.name} devorou a presa (+1/+1)!`,
+					side = "Enemy",
+					lane = actualTargetLane,
+					text = `Ira fortaleceu {defender.name} (+{rageGain} ATQ)!`,
 				})
 			end
+
+			if defender.currentHealth <= 0 then
+				handleDeath(state, defSide, actualTargetLane, depth + 1)
+			end
+		else
+			applyBalanceDamage(state, defSide, dmgAmount)
 		end
 
-		if attacker.currentHealth <= 0 and atkLanes[lane] == attacker then
-			handleDeath(state, attackerSide, lane, depth + 1)
+		if checkVictoryOrDefeat(state) then
+			return
 		end
-	else
-		applyBalanceDamage(state, defSide, dmgAmount)
-	end
-
-	if checkVictoryOrDefeat(state) then
-		return
 	end
 
 	-- Frágil: dies after performing an attack
@@ -417,41 +397,51 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 		})
 		handleDeath(state, attackerSide, lane, depth + 1)
 	end
-
-	-- Escavação: moves to an adjacent empty lane after attacking
-	if atkLanes[lane] == attacker and SigilSystem.HasSigil(attacker, "Escavação") then
-		for _, offset in { 1, -1 } do
-			local nextLane = lane + offset
-			if nextLane >= 1 and nextLane <= LANE_COUNT and atkLanes[nextLane] == nil then
-				atkLanes[lane] = nil
-				atkLanes[nextLane] = attacker
-				pushEvent(state, {
-					kind = "Sigil",
-					side = attackerSide,
-					lane = nextLane,
-					sigil = "Escavação",
-					text = `{attacker.name} escavou para coluna {nextLane}.`,
-				})
-				break
-			end
-		end
-	end
 end
 
-local function applyTurnStartRegen(state: CombatState, side: "Player" | "Enemy")
-	local lanes = if side == "Player" then state.playerLanes else state.enemyLanes
+local function applyTurnStartBoardSigils(state: CombatState, side: "Player" | "Enemy")
+	local ownLanes = if side == "Player" then state.playerLanes else state.enemyLanes
+	local oppLanes = if side == "Player" then state.enemyLanes else state.playerLanes
+
 	for lane = 1, LANE_COUNT do
-		local card = lanes[lane]
+		local card = ownLanes[lane]
 		if card then
-			local regen = SigilSystem.CountSigil(card, "Regeneração")
-			if regen > 0 and card.currentHealth < card.maxHealth then
-				card.currentHealth = math.min(card.maxHealth, card.currentHealth + regen)
+			-- Track board survival turns for Evolução (2 turns on board -> +1 ATK, +2 HP once)
+			state.boardTurns[card.uid] = (state.boardTurns[card.uid] or 0) + 1
+			if state.boardTurns[card.uid] >= 2 and SigilSystem.HasSigil(card, "Evolução") and not state.evolvedUids[card.uid] then
+				state.evolvedUids[card.uid] = true
+				card.attack += 1
+				card.maxHealth += 2
+				card.currentHealth += 2
+				for idx = #card.sigils, 1, -1 do
+					if card.sigils[idx] == "Evolução" then
+						table.remove(card.sigils, idx)
+					end
+				end
+				if card.definitionId == "WolfCub" or card.name == "Lobo filhote" then
+					card.name = "Lobo Crescido"
+				end
 				pushEvent(state, {
 					kind = "Sigil",
 					side = side,
 					lane = lane,
-					sigil = "Regeneração",
-					amount = regen,
+					sigil = "Evolução",
+					text = `{card.name} evoluiu (+1⚔ / +2♥)!`,
+				})
+			end
+
+			-- Conforto: if opposing lane has no card, gain +1 temporary HP in battle
+			local comfortStacks = SigilSystem.CountSigil(card, "Conforto")
+			if comfortStacks > 0 and oppLanes[lane] == nil then
+				card.maxHealth += comfortStacks
+				card.currentHealth += comfortStacks
+				pushEvent(state, {
+					kind = "Sigil",
+					side = side,
+					lane = lane,
+					sigil = "Conforto",
+					amount = comfortStacks,
+					text = `{card.name} ganhou +{comfortStacks}♥ (Conforto)!`,
 				})
 			end
 		end
@@ -538,7 +528,7 @@ local function applyBossTurnMechanics(state: CombatState)
 end
 
 local function runEnemyAITurn(state: CombatState, player: Player?)
-	applyTurnStartRegen(state, "Enemy")
+	applyTurnStartBoardSigils(state, "Enemy")
 	applyBossTurnMechanics(state)
 
 	-- 1. Advance queued cards into active enemyLanes if the lane is free
@@ -547,15 +537,13 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 		if queued and state.enemyLanes[lane] == nil then
 			state.enemyQueue[lane] = nil
 			state.enemyLanes[lane] = queued
+			state.boardTurns[queued.uid] = 0
 			pushEvent(state, {
 				kind = "Play",
 				side = "Enemy",
 				lane = lane,
 				text = `{queued.name} avançou para a coluna {lane}!`,
 			})
-			if SigilSystem.HasSigil(queued, "Investida") then
-				resolveSingleAttack(state, "Enemy", lane, 1)
-			end
 		end
 	end
 
@@ -696,6 +684,8 @@ function CombatService.StartCombat(
 		bossSinId = bossSinId,
 		bossPhase = 1,
 		sleepingPlayerUids = {},
+		boardTurns = {},
+		evolvedUids = {},
 		rewardGranted = false,
 		goldAwarded = 0,
 		currentGold = deck.gold,
@@ -872,12 +862,14 @@ function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (bo
 
 	table.remove(state.hand, handIndex)
 	state.playerLanes[lane] = card
+	state.boardTurns[card.uid] = 0
 	if greedPenaltyLane then
 		state.playerLanes[greedPenaltyLane] = {
 			uid = HttpService:GenerateGUID(false),
 			definitionId = "GreedStone",
 			name = "Pedra de Tributo",
 			species = "Pedra",
+			race = "Selvagem",
 			category = "Defender",
 			illustrationId = "Turtle",
 			attack = 0,
@@ -901,9 +893,6 @@ function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (bo
 		text = `{card.name} entrou na coluna {lane}.`,
 	})
 
-	if SigilSystem.HasSigil(card, "Investida") then
-		resolveSingleAttack(state, "Player", lane, 1)
-	end
 	if checkVictoryOrDefeat(state) then
 		grantVictoryRewardsIfNeeded(state, player)
 	end
@@ -935,6 +924,25 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 		end
 	end
 
+	-- Quebra Ossos: surviving player creatures with Bone Digger generate +1 Bone at end of turn
+	for lane = 1, LANE_COUNT do
+		local pCard = state.playerLanes[lane]
+		if pCard then
+			local bd = SigilSystem.CountSigil(pCard, "Quebra Ossos")
+			if bd > 0 then
+				state.bones += bd
+				pushEvent(state, {
+					kind = "Sigil",
+					side = "Player",
+					lane = lane,
+					sigil = "Quebra Ossos",
+					amount = bd,
+					text = `{pCard.name} gerou +{bd} Osso (Quebra Ossos)!`,
+				})
+			end
+		end
+	end
+
 	-- Enemy turn + AI
 	runEnemyAITurn(state, player)
 	if checkVictoryOrDefeat(state) then
@@ -946,7 +954,7 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 	state.turn += 1
 	state.hasDrawnThisTurn = false
 	state.phase = "Draw"
-	applyTurnStartRegen(state, "Player")
+	applyTurnStartBoardSigils(state, "Player")
 	pushEvent(state, {
 		kind = "Turn",
 		side = "Player",

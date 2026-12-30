@@ -117,12 +117,7 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 end
 
 local function generateShopOffers(mapIndex: number, resourceMult: number): { ShopOffer }
-	local pool: { CardDefinition } = {}
-	for _, def in CardCatalog.Definitions do
-		if def.id ~= "Squirrel" then
-			table.insert(pool, def)
-		end
-	end
+	local pool = table.clone(CardCatalog.GetCommonPool())
 	for i = #pool, 2, -1 do
 		local j = math.random(1, i)
 		pool[i], pool[j] = pool[j], pool[i]
@@ -443,7 +438,7 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 		if action == "AcceptShred" then
 			local pool: { CardInstance } = {}
 			for _, c in deck.cards do
-				if c.definitionId ~= "Squirrel" and c.definitionId ~= "Rabbit" then
+				if c.definitionId ~= "Squirrel" then
 					table.insert(pool, c)
 				end
 			end
@@ -452,13 +447,12 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			if #deck.cards > 1 then
 				DeckService.RemoveCard(player, victim.uid)
 			end
-			local rewardId = if math.random() < 0.5 then "Squirrel" else "Rabbit"
-			local rewardDef = CardCatalog.Get(rewardId)
+			local rewardDef = CardCatalog.Get("Squirrel")
 			if rewardDef then
 				DeckService.AddCardFromDef(player, rewardDef)
 			end
 			state.completed = true
-			state.resultMessage = `{victimName} foi triturado. Você recebeu 1 {if rewardId == "Squirrel" then "Esquilo" else "Coelho"}.`
+			state.resultMessage = `{victimName} foi triturado. Você recebeu 1 Esquilo.`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "StatLoss" then
@@ -553,16 +547,17 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 		if action == "PickHidden" then
 			local winningSlot = math.random(1, 3)
 			if payload.slot == winningSlot then
-				local rareDef = CardCatalog.Get("Griffin") or CardCatalog.Get("Golem")
+				local rareDef = CardCatalog.Get("Bear") or CardCatalog.Get("Lion") or CardCatalog.Get("Hawk")
 				if rareDef then
 					DeckService.AddCardFromDef(player, rareDef)
-					state.resultMessage = `Sorte! Você revelou a carta rara: {rareDef.name}!`
+					state.resultMessage = `Sorte! Você revelou a carta forte: {rareDef.name}!`
 				end
 			else
 				DeckService.AddCardFromDef(player, {
 					id = "MineStone",
 					name = "Pedra da Mina",
 					species = "Pedra",
+					race = "Selvagem",
 					category = "Defender",
 					illustrationId = "Turtle",
 					attack = 0,
@@ -603,9 +598,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 				return false, "Escolha duas cartas diferentes."
 			end
 			DeckService.RemoveCard(player, donor.uid)
-			table.insert(noble.sigils, "Voo")
+			table.insert(noble.sigils, "Aéreo")
 			state.completed = true
-			state.resultMessage = `{noble.name} recebeu o sigilo raro Voo no Altar!`
+			state.resultMessage = `{noble.name} recebeu o sigilo Aéreo no Altar!`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "EmberForge" then
@@ -615,10 +610,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 				return false, "Carta não encontrada."
 			end
 			card.attack += 2
-			table.insert(card.sigils, "Investida")
 			table.insert(card.sigils, "Frágil")
 			state.completed = true
-			state.resultMessage = `{card.name} foi forjada em brasas (+2 ATQ, Investida, Frágil)!`
+			state.resultMessage = `{card.name} foi forjada em brasas (+2 ATQ, Frágil)!`
 			return true, buildSnapshot(player, state)
 		end
 	end
