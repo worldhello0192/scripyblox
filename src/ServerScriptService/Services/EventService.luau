@@ -499,19 +499,25 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "BanquetTable" then
-		if action == "Devour" then
+		if action == "Leave" then
+			state.completed = true
+			state.resultMessage = "Você deixou a Mesa do Banquete com o prato vazio."
+			return true, buildSnapshot(player, state)
+		elseif action == "Devour" then
 			local eater = DeckService.FindCard(player, tostring(payload.eaterUid))
 			local food = DeckService.FindCard(player, tostring(payload.foodUid))
 			if not eater or not food or eater.uid == food.uid then
 				return false, "Escolha duas cartas diferentes."
 			end
-			eater.attack += math.floor(food.attack / 2)
-			eater.maxHealth += math.max(1, math.floor(food.maxHealth / 2))
+			local atkGain = math.floor(food.attack / 2)
+			local hpGain = math.max(1, math.floor(food.maxHealth / 2))
+			eater.attack += atkGain
+			eater.maxHealth += hpGain
 			eater.currentHealth = eater.maxHealth
 			eater.cost += 1
 			DeckService.RemoveCard(player, food.uid)
 			state.completed = true
-			state.resultMessage = `{eater.name} devorou {food.name} e cresceu!`
+			state.resultMessage = `{eater.name} devorou {food.name} (+{atkGain} ATQ / +{hpGain} VIDA, +1 Custo)!`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "WaterMirror" then

@@ -12,8 +12,10 @@ local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local Altar3DView = require(script.Parent.Altar3DView)
 local AudioController = require(script.Parent.AudioController)
+local Banquet3DView = require(script.Parent.Banquet3DView)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
+local DesertSceneryController = require(script.Parent.DesertSceneryController)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local Shop3DView = require(script.Parent.Shop3DView)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
@@ -489,6 +491,8 @@ local function renderEvent(snap: ActiveEventSnapshot)
 	if snap.kind == "Campfire" then
 		Shop3DView.Cleanup()
 		Altar3DView.Cleanup()
+		Banquet3DView.Cleanup()
+		DesertSceneryController.SetActive(false)
 		if _dioramaStage then _dioramaStage.Visible = false end
 		renderCampfireEvent(snap)
 		return
@@ -501,6 +505,8 @@ local function renderEvent(snap: ActiveEventSnapshot)
 
 	if snap.kind == "Shop" and _dioramaStage and _panel then
 		Altar3DView.Cleanup()
+		Banquet3DView.Cleanup()
+		DesertSceneryController.SetActive(false)
 		_panel.Visible = false
 		setCombatPropsHiddenForCampfire(true)
 		Shop3DView.Render(_dioramaStage, snap, sendAction, function()
@@ -512,6 +518,8 @@ local function renderEvent(snap: ActiveEventSnapshot)
 
 	if snap.kind == "SacrificeSigil" and _dioramaStage and _panel then
 		Shop3DView.Cleanup()
+		Banquet3DView.Cleanup()
+		DesertSceneryController.SetActive(false)
 		_panel.Visible = false
 		setCombatPropsHiddenForCampfire(true)
 		Altar3DView.Render(_dioramaStage, snap, sendAction, function()
@@ -521,8 +529,22 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		return
 	end
 
+	if snap.kind == "BanquetTable" and _dioramaStage and _panel then
+		Shop3DView.Cleanup()
+		Altar3DView.Cleanup()
+		DesertSceneryController.SetActive(false)
+		_panel.Visible = false
+		setCombatPropsHiddenForCampfire(true)
+		Banquet3DView.Render(_dioramaStage, snap, sendAction, function()
+			EventController.Hide()
+			_onDone()
+		end)
+		return
+	end
+
 	Shop3DView.Cleanup()
 	Altar3DView.Cleanup()
+	Banquet3DView.Cleanup()
 	if _dioramaStage then _dioramaStage.Visible = false end
 	setCombatPropsHiddenForCampfire(false)
 	if _panel then _panel.Visible = true end
@@ -859,8 +881,9 @@ function EventController.Show(snap: ActiveEventSnapshot)
 	_selectedUidB = nil
 	_campfirePickingMode = false
 	Altar3DView.ResetSelections()
-	renderEvent(snap)
+	Banquet3DView.ResetSelections()
 	_gui.Enabled = true
+	renderEvent(snap)
 end
 
 function EventController.Hide()
@@ -868,6 +891,7 @@ function EventController.Hide()
 	clearCampfire3DCard()
 	Shop3DView.Cleanup()
 	Altar3DView.Cleanup()
+	Banquet3DView.Cleanup()
 	setCampfireDioramaVisible(false)
 	setCombatPropsHiddenForCampfire(false)
 	CameraController.SetMode("TableCombat")

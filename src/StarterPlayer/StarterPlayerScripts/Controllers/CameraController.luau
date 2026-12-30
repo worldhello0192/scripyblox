@@ -18,6 +18,8 @@ export type CameraMode =
 	| "CampfireDeckPick"
 	| "AltarFocus"
 	| "AltarDeckPick"
+	| "BanquetFocus"
+	| "BanquetDeckPick"
 	| "ShopTopDown"
 	| "TableMap"
 
@@ -41,6 +43,9 @@ local _campfireDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.15, 2.65), Vector
 -- [Altar] Stone Sacrifice Altar focus (upright beneficiary monolith + flat offering slab + dagger stone)
 local _altarFocusCFrame = CFrame.lookAt(Vector3.new(0, 6.45, 4.05), Vector3.new(0, 3.88, -0.30))
 local _altarDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
+-- [Banquet] Sand-covered table with center serving table, empty plate & floating pointing arrow
+local _banquetFocusCFrame = CFrame.lookAt(Vector3.new(0, 6.18, 3.88), Vector3.new(0, 4.02, -0.05))
+local _banquetDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
 -- [Shop] Overhead top-down view framing the 2x4 cards grid + Coin Pot on the left (up = -Z prevents lookAt flip)
 local _shopTopDownCFrame = CFrame.lookAt(Vector3.new(-0.15, 9.10, 0.22), Vector3.new(-0.15, 3.50, 0.14), Vector3.new(0, 0, -1))
 -- Top-down parchment map angle
@@ -106,6 +111,10 @@ function CameraController.SetMode(mode: CameraMode)
 		_targetBaseCFrame = _altarFocusCFrame
 	elseif mode == "AltarDeckPick" then
 		_targetBaseCFrame = _altarDeckPickCFrame
+	elseif mode == "BanquetFocus" then
+		_targetBaseCFrame = _banquetFocusCFrame
+	elseif mode == "BanquetDeckPick" then
+		_targetBaseCFrame = _banquetDeckPickCFrame
 	elseif mode == "ShopTopDown" then
 		_targetBaseCFrame = _shopTopDownCFrame
 	elseif mode == "TableMap" then
@@ -177,9 +186,9 @@ function CameraController.Start()
 			then 54
 			elseif _mode == "CombatBoardTopDown"
 			then 52
-			elseif _mode == "CampfireFocus"
+			elseif _mode == "CampfireFocus" or _mode == "BanquetFocus"
 			then 52
-			elseif _mode == "CampfireDeckPick"
+			elseif _mode == "CampfireDeckPick" or _mode == "BanquetDeckPick"
 			then 55
 			elseif _mode == "TableMap"
 			then 48
@@ -196,7 +205,10 @@ function CameraController.Start()
 			local mousePos = UserInputService:GetMouseLocation()
 			local nx = math.clamp((mousePos.X / viewport.X) * 2 - 1, -1, 1)
 			local ny = math.clamp((mousePos.Y / viewport.Y) * 2 - 1, -1, 1)
-			local parallaxScale = if _mode == "TableMap" or _mode == "CombatBoardTopDown" or _mode == "CampfireDeckPick"
+			local parallaxScale = if _mode == "TableMap"
+					or _mode == "CombatBoardTopDown"
+					or _mode == "CampfireDeckPick"
+					or _mode == "BanquetDeckPick"
 				then 0.20
 				else 0.72
 			local maxYaw = math.rad(3.8 * _sensitivity * parallaxScale)
