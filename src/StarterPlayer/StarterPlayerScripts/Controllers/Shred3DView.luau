@@ -842,10 +842,22 @@ function Shred3DView.Render(
 			return
 		end
 
-		-- Ease camera back to focus while the Squirrel descends from above with neon yellow light!
+		-- Ease camera back to focus while the altar reward card descends from above with neon yellow light!
 		CameraController.SetMode("ShredFocus")
 
-		local squirrelDef = CardCatalog.SquirrelToken
+		local rewardCard = if nextSnap and nextSnap.rewardCard then nextSnap.rewardCard else nil
+		local fallbackDef = CardCatalog.CopySquirrelToken
+		local rName = if rewardCard then rewardCard.name else fallbackDef.name
+		local rSpecies = if rewardCard then rewardCard.species else fallbackDef.species
+		local rRace = if rewardCard then rewardCard.race else fallbackDef.race
+		local rIllId = if rewardCard then rewardCard.illustrationId else fallbackDef.illustrationId
+		local rAtk = if rewardCard then rewardCard.attack else fallbackDef.attack
+		local rHp = if rewardCard then rewardCard.maxHealth else fallbackDef.maxHealth
+		local rCost = if rewardCard then rewardCard.cost else fallbackDef.cost
+		local rRes = if rewardCard then rewardCard.resourceType else fallbackDef.resourceType
+		local rSigils = if rewardCard then rewardCard.sigils else fallbackDef.sigils
+		local rDefId = if rewardCard then rewardCard.definitionId else fallbackDef.id
+
 		local squirrelWrap = Instance.new("TextButton")
 		squirrelWrap.Name = "ShredSquirrelRewardBtn"
 		squirrelWrap.Size = UDim2.fromOffset(204, 282)
@@ -858,7 +870,7 @@ function Shred3DView.Render(
 		squirrelWrap.ZIndex = 12
 		squirrelWrap.Parent = stageContainer
 
-		-- Yellow neon glow halos around the Squirrel card
+		-- Yellow neon glow halos around the rewarded card
 		local glowOuter = Instance.new("Frame")
 		glowOuter.Name = "YellowNeonOuter"
 		glowOuter.Size = UDim2.new(1, 56, 1, 56)
@@ -886,15 +898,15 @@ function Shred3DView.Render(
 		local sqCard = CardView.Create(squirrelWrap, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
 		sqCard.root.ZIndex = 13
 		sqCard.setData({
-			name = squirrelDef.name,
-			species = squirrelDef.species,
-			race = squirrelDef.race,
-			illustrationId = squirrelDef.illustrationId,
-			attack = squirrelDef.attack,
-			health = squirrelDef.maxHealth,
-			cost = squirrelDef.cost,
-			resourceType = squirrelDef.resourceType,
-			sigils = squirrelDef.sigils,
+			name = rName,
+			species = rSpecies,
+			race = rRace,
+			illustrationId = rIllId,
+			attack = rAtk,
+			health = rHp,
+			cost = rCost,
+			resourceType = rRes,
+			sigils = rSigils,
 		})
 		local sqStroke = sqCard.root:FindFirstChildOfClass("UIStroke")
 		if sqStroke then
@@ -903,12 +915,12 @@ function Shred3DView.Render(
 		end
 
 		local pickHint = Instance.new("TextLabel")
-		pickHint.Size = UDim2.new(1.3, 0, 0, 24)
-		pickHint.Position = UDim2.new(0.5, 0, 1, 16)
+		pickHint.Size = UDim2.new(2.0, 0, 0, 22)
+		pickHint.Position = UDim2.new(0.5, 0, 1, 20)
 		pickHint.AnchorPoint = Vector2.new(0.5, 0)
 		pickHint.BackgroundTransparency = 1
 		pickHint.Font = ThemeConfig.Fonts.Mono
-		pickHint.Text = "[Clique na carta do Esquilo para continuar]"
+		pickHint.Text = `[Clique na carta {rName} para continuar]`
 		pickHint.TextColor3 = NEON_YELLOW
 		pickHint.TextStrokeTransparency = 0.25
 		pickHint.TextScaled = true
@@ -916,7 +928,13 @@ function Shred3DView.Render(
 		pickHint.Visible = false
 		pickHint.Parent = squirrelWrap
 
-		DialogueController.ShowPromptBanner("Voz Misteriosa", VOICE_ACCENT, "É só um esquilo, você esperava algo mais especial?", {
+		local rewardDialogue = if rDefId == "BlackGoat"
+			then "Uma cabra negra... seu sangue vale por três sacrifícios."
+			elseif rDefId == "BlackCat"
+			then "Um gato preto... mesmo sacrificado, ele se recusa a partir."
+			else "É só um esquilo, você esperava algo mais especial?"
+
+		DialogueController.ShowPromptBanner("Voz Misteriosa", VOICE_ACCENT, rewardDialogue, {
 			darkGradient = true,
 			voicePitch = 0.50,
 		})

@@ -13,6 +13,8 @@ local STITCH_COLOR = Color3.fromRGB(108, 66, 38)
 
 local NEON_REST_CYANS = Color3.fromRGB(134, 242, 220)
 local NEON_REST_NEG = Color3.fromRGB(238, 86, 86)
+local NEON_WORTHY_DARK = Color3.fromRGB(14, 62, 168)
+local NEON_WORTHY_LIGHT = Color3.fromRGB(72, 186, 255)
 local NEON_HOVER_BLUE = Color3.fromRGB(92, 242, 255)
 local NEON_HOVER_STROKE = Color3.fromRGB(64, 224, 255)
 
@@ -85,7 +87,11 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 		return f
 	end
 
-	local col = if isNegativeSelo(seloId) then NEON_REST_NEG else NEON_REST_CYANS
+	local col = if isNegativeSelo(seloId)
+		then NEON_REST_NEG
+		elseif seloId == "Sacrifício Digno"
+		then NEON_WORTHY_DARK
+		else NEON_REST_CYANS
 	if seloId == "Conforto" then
 		local heartCol = Color3.fromRGB(255, 112, 128)
 		part(UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.37, 0.38), 0, heartCol, true)
@@ -95,10 +101,35 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.50, 0.52), 0, col)
 		part(UDim2.fromScale(0.38, 0.14), UDim2.fromScale(0.36, 0.34), -32, col)
 		part(UDim2.fromScale(0.38, 0.14), UDim2.fromScale(0.64, 0.34), 32, col)
-	elseif seloId == "Ataque Duplo" then
+	elseif seloId == "Ataque Duplo" or seloId == "Bifurcado" then
 		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.32, 0.44), -32, col)
 		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.68, 0.44), 32, col)
 		part(UDim2.fromScale(0.28, 0.16), UDim2.fromScale(0.50, 0.72), 0, col)
+	elseif seloId == "Cópia" then
+		-- Overlapping twin card silhouettes (Fecundity)
+		part(UDim2.fromScale(0.36, 0.48), UDim2.fromScale(0.40, 0.56), -8, col)
+		part(UDim2.fromScale(0.24, 0.34), UDim2.fromScale(0.40, 0.56), -8, PATCH_REST_BG, false, 1, false)
+		part(UDim2.fromScale(0.36, 0.48), UDim2.fromScale(0.62, 0.42), 8, col, false, 2)
+		part(UDim2.fromScale(0.14, 0.14), UDim2.fromScale(0.62, 0.42), 45, PATCH_REST_BG, false, 3, false)
+	elseif seloId == "Sacrifício Digno" then
+		-- Three clustered blood drops matching Black Goat's Worthy Sacrifice
+		local drops = {
+			{ x = 0.28, y = 0.46, w = 0.22, h = 0.32 },
+			{ x = 0.50, y = 0.58, w = 0.22, h = 0.32 },
+			{ x = 0.72, y = 0.42, w = 0.22, h = 0.32 },
+		}
+		for _, dr in drops do
+			part(UDim2.fromScale(dr.w, dr.w), UDim2.fromScale(dr.x, dr.y + 0.08), 0, col, true)
+			part(UDim2.fromScale(dr.w * 0.62, dr.w * 0.62), UDim2.fromScale(dr.x, dr.y - 0.05), 45, col)
+		end
+	elseif seloId == "Sacrifício Infinito" then
+		-- Horizontal infinity symbol pierced by vertical sacrificial dagger (Many Lives)
+		part(UDim2.fromScale(0.34, 0.34), UDim2.fromScale(0.33, 0.54), 0, col, true)
+		part(UDim2.fromScale(0.34, 0.34), UDim2.fromScale(0.67, 0.54), 0, col, true)
+		part(UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.33, 0.54), 0, PATCH_REST_BG, true, 1, false)
+		part(UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.67, 0.54), 0, PATCH_REST_BG, true, 1, false)
+		part(UDim2.fromScale(0.14, 0.74), UDim2.fromScale(0.50, 0.50), 0, col, false, 2)
+		part(UDim2.fromScale(0.30, 0.10), UDim2.fromScale(0.50, 0.24), 0, col, false, 2)
 	elseif seloId == "Quebra Ossos" then
 		part(UDim2.fromScale(0.42, 0.36), UDim2.fromScale(0.50, 0.34), 0, col, true)
 		part(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.42, 0.34), 0, PATCH_REST_BG, true, 1, false)
@@ -165,10 +196,13 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 	end
 
 	local pulse = 0.5 + 0.5 * math.sin(elapsed * 3.8 + phase)
+	local worthyBlue = NEON_WORTHY_DARK:Lerp(NEON_WORTHY_LIGHT, 0.5 + 0.5 * math.sin(elapsed * 4.4 + phase))
 	local glyphTargetCol = if hovered
 		then NEON_HOVER_BLUE
 		elseif isNegativeSelo(seloId)
 		then NEON_REST_NEG
+		elseif seloId == "Sacrifício Digno"
+		then worthyBlue
 		elseif seloId == "Conforto"
 		then Color3.fromRGB(255, 118, 134)
 		else NEON_REST_CYANS
@@ -188,12 +222,16 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 	else
 		badge.BackgroundColor3 = PATCH_REST_BG
 		if aura then
-			aura.BackgroundColor3 = if isNegativeSelo(seloId) then NEON_REST_NEG else NEON_REST_CYANS
-			aura.BackgroundTransparency = 0.68 + pulse * 0.14
+			aura.BackgroundColor3 = if isNegativeSelo(seloId)
+				then NEON_REST_NEG
+				elseif seloId == "Sacrifício Digno"
+				then worthyBlue
+				else NEON_REST_CYANS
+			aura.BackgroundTransparency = if seloId == "Sacrifício Digno" then (0.36 + pulse * 0.34) else (0.68 + pulse * 0.14)
 		end
 		if stroke then
-			stroke.Color = INK
-			stroke.Thickness = 1.6
+			stroke.Color = if seloId == "Sacrifício Digno" then worthyBlue else INK
+			stroke.Thickness = if seloId == "Sacrifício Digno" then 2.0 else 1.6
 		end
 		badge.Rotation = 0
 		(scale :: UIScale).Scale = 1 + pulse * 0.03

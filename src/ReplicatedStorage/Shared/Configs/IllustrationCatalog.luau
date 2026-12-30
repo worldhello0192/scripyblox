@@ -126,6 +126,24 @@ IllustrationCatalog.Options = {
 		accentColor = Color3.fromRGB(186, 148, 108),
 		motif = "Squirrel",
 	},
+	BlackGoat = {
+		id = "BlackGoat",
+		name = "Cabra Preta",
+		species = "Cabra",
+		race = "Selvagem",
+		category = "Sacrifice",
+		accentColor = Color3.fromRGB(72, 134, 212),
+		motif = "BlackGoat",
+	},
+	BlackCat = {
+		id = "BlackCat",
+		name = "Gato Preto",
+		species = "Gato",
+		race = "Selvagem",
+		category = "Sacrifice",
+		accentColor = Color3.fromRGB(228, 178, 92),
+		motif = "BlackCat",
+	},
 	-- Gluttony Desert Map Illustrations (exclusive to Gluttony map)
 	Pig = {
 		id = "Pig",

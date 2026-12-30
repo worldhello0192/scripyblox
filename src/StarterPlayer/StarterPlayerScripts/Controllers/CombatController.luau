@@ -609,16 +609,30 @@ local function animate3DCardFlyIn(card: CardInstance, slotPart: BasePart)
 	CameraController.Shake(0.05, 0.12)
 end
 
-local function animate3DSlotAttack(card3D: BoardCard3D?, dirZ: number, isDirect: boolean?)
+local function animate3DSlotAttack(card3D: BoardCard3D?, dirZ: number, isDirect: boolean?, targetSlotPart: BasePart?)
 	if not card3D or not card3D.part.Parent then
 		return
 	end
 	local orig = card3D.baseCFrame
+	local origRot = orig - orig.Position
 	local dz = if isDirect then dirZ * 1.48 else dirZ
-	-- Clear windup lift + aggressive forward pitch + strike lunge!
+	local deltaX = 0
+	local yawRad = 0
+	if targetSlotPart then
+		local dxRaw = targetSlotPart.Position.X - orig.Position.X
+		if math.abs(dxRaw) > 0.25 then
+			deltaX = dxRaw * (if isDirect then 0.85 else 0.72)
+			local steer = math.clamp(math.atan2(dxRaw, math.abs(dz)), math.rad(-34), math.rad(34))
+			yawRad = if dirZ < 0 then -steer else steer
+		end
+	end
+
+	-- Clear windup lift + directional rotation + strike lunge!
 	local pitchSign = if dirZ < 0 then 1 else -1
-	local windupCF = (orig + Vector3.new(0, 0.28, -dirZ * 0.22)) * CFrame.Angles(0, 0, math.rad(pitchSign * -12))
-	local strikeCF = (orig + Vector3.new(0, 0.18, dz)) * CFrame.Angles(0, 0, math.rad(pitchSign * 14))
+	local windupPos = orig.Position + Vector3.new(-deltaX * 0.14, 0.28, -dirZ * 0.22)
+	local strikePos = orig.Position + Vector3.new(deltaX, 0.18, dz)
+	local windupCF = CFrame.new(windupPos) * CFrame.Angles(0, yawRad * 0.7, 0) * origRot * CFrame.Angles(0, 0, math.rad(pitchSign * -12))
+	local strikeCF = CFrame.new(strikePos) * CFrame.Angles(0, yawRad, 0) * origRot * CFrame.Angles(0, 0, math.rad(pitchSign * 14))
 
 	local wind = TweenService:Create(card3D.part, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		CFrame = windupCF,
@@ -640,14 +654,15 @@ local function animate3DSlotAttack(card3D: BoardCard3D?, dirZ: number, isDirect:
 	ret.Completed:Wait()
 end
 
-local function animate3DCardBurn(card3D: BoardCard3D?, isSacrifice: boolean?)
+local function animate3DCardBurn(card3D: BoardCard3D?, isSacrifice: boolean?, bloodAmount: number?)
 	if not card3D or not card3D.part.Parent then
 		return
 	end
 	local part = card3D.part
 	part.CanQuery = false
 	if isSacrifice then
-		spawn3DFloatingPopup(part.Position + Vector3.new(0, 0.25, 0), "+1 🩸 Sangue", Color3.fromRGB(228, 52, 52))
+		local amt = bloodAmount or 1
+		spawn3DFloatingPopup(part.Position + Vector3.new(0, 0.25, 0), `+{amt} 🩸 Sangue`, Color3.fromRGB(228, 52, 52))
 		local lift = TweenService:Create(part, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 			CFrame = card3D.baseCFrame + Vector3.new(0, 0.34, 0),
 			Color = Color3.fromRGB(168, 28, 28),
@@ -1102,7 +1117,8 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 							else `Sua criatura ataca ({dmg} de dano)!`
 					end
 					AudioController.PlaySFX("CardSelect", 1.08, 0.4)
-					animate3DSlotAttack(_playerCards3D[ev.lane], -0.95, isDirect)
+					local targetPart = if ev.targetLane then _enemySlotParts[ev.targetLane] else nil
+					animate3DSlotAttack(_playerCards3D[ev.lane], -0.95, isDirect, targetPart)
 					if isDirect and dmg > 0 then
 						shownBalance += dmg
 						updateBalanceVisual(shownBalance)
@@ -1119,7 +1135,8 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 						task.wait(0.24)
 					end
 					AudioController.PlaySFX("CardSelect", 0.8, 0.45)
-					animate3DSlotAttack(_enemyCards3D[ev.lane], 0.95, isDirect)
+					local targetPart = if ev.targetLane then _playerSlotParts[ev.targetLane] else nil
+					animate3DSlotAttack(_enemyCards3D[ev.lane], 0.95, isDirect, targetPart)
 					if isDirect and dmg > 0 then
 						shownBalance -= dmg
 						updateBalanceVisual(shownBalance)
@@ -1400,10 +1417,34 @@ local function bind3DBoardInteractions(
 			_sacrificeMode = false
 			if res and res.ok and res.snapshot then
 				_animating = true
-				AudioController.PlaySFX("Cancel", 0.9, 0.4)
-				_playerCards3D[lane] = nil
-				if victim3D then
-					animate3DCardBurn(victim3D, true)
+				local survivedSacrifice = (getLaneCard(res.snapshot.playerLanes, lane) ~= nil)
+				if survivedSacrifice then
+					AudioController.PlaySFX("Confirm", 1.15, 0.45)
+					if victim3D and victim3D.part.Parent then
+						spawn3DFloatingPopup(victim3D.part.Position + Vector3.new(0, 0.28, 0), "+1 🩸 Infinito!", Color3.fromRGB(238, 72, 72))
+						local orig = victim3D.baseCFrame
+						local up = TweenService:Create(victim3D.part, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+							CFrame = orig + Vector3.new(0, 0.28, 0),
+						})
+						up:Play()
+						up.Completed:Wait()
+						TweenService:Create(victim3D.part, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+							CFrame = orig,
+						}):Play()
+					end
+				else
+					AudioController.PlaySFX("Cancel", 0.9, 0.4)
+					_playerCards3D[lane] = nil
+					if victim3D then
+						local bloodAmt = 1
+						for _, ev in res.snapshot.events do
+							if ev.kind == "Sacrifice" and ev.lane == lane and ev.amount then
+								bloodAmt = ev.amount
+								break
+							end
+						end
+						animate3DCardBurn(victim3D, true, bloodAmt)
+					end
 				end
 				applySnapshotToUI(res.snapshot)
 				_animating = false

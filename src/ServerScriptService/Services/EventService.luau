@@ -29,6 +29,7 @@ export type ActiveEventState = {
 	completed: boolean,
 	resultMessage: string?,
 	rewardCardName: string?,
+	rewardCard: CardInstance?,
 	cursedCardUid: string?,
 	cursedSigilName: string?,
 }
@@ -117,6 +118,7 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 		completed = state.completed,
 		resultMessage = state.resultMessage,
 		rewardCardName = state.rewardCardName,
+		rewardCard = state.rewardCard,
 		cursedCardUid = state.cursedCardUid,
 		cursedSigilName = state.cursedSigilName,
 	}
@@ -497,14 +499,14 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 				return false, "Apenas criaturas vivas de custo 1+ de sangue podem ser ofertadas."
 			end
 			local victimName = victim.name
-			local rewardDef = CardCatalog.Get("Squirrel")
-			if rewardDef then
-				DeckService.AddCardFromDef(player, rewardDef)
-			end
+			local rewardPool = CardCatalog.ShredRewards
+			local rewardDef = rewardPool[math.random(1, #rewardPool)]
+			local rewardInst = if rewardDef then DeckService.AddCardFromDef(player, rewardDef) else nil
 			DeckService.RemoveCard(player, uid)
 			state.completed = true
-			state.rewardCardName = "Esquilo"
-			state.resultMessage = `{victimName} foi consumida no ritual. Você recebeu 1 Esquilo.`
+			state.rewardCardName = if rewardDef then rewardDef.name else "Esquilo"
+			state.rewardCard = rewardInst
+			state.resultMessage = `{victimName} foi consumida no ritual. Você recebeu {state.rewardCardName}.`
 			return true, buildSnapshot(player, state)
 		elseif action == "NoOfferingLeave" then
 			state.completed = true
@@ -524,14 +526,14 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			end
 			local victim = pool[math.random(1, #pool)]
 			local victimName = victim.name
-			local rewardDef = CardCatalog.Get("Squirrel")
-			if rewardDef then
-				DeckService.AddCardFromDef(player, rewardDef)
-			end
+			local rewardPool = CardCatalog.ShredRewards
+			local rewardDef = rewardPool[math.random(1, #rewardPool)]
+			local rewardInst = if rewardDef then DeckService.AddCardFromDef(player, rewardDef) else nil
 			DeckService.RemoveCard(player, victim.uid)
 			state.completed = true
-			state.rewardCardName = "Esquilo"
-			state.resultMessage = `{victimName} foi triturado. Você recebeu 1 Esquilo.`
+			state.rewardCardName = if rewardDef then rewardDef.name else "Esquilo"
+			state.rewardCard = rewardInst
+			state.resultMessage = `{victimName} foi triturado. Você recebeu {state.rewardCardName}.`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "StatLoss" then

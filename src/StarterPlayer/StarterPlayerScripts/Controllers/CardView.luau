@@ -548,6 +548,51 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		add(UDim2.fromScale(0.16, 0.10), UDim2.fromScale(0.60, 0.27), -4, PARCHMENT_HIGHLIGHT, true, 7)
 		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.61, 0.27), 0, INK, true, 8)
 
+	elseif motif == "BlackGoat" then
+		-- Cabra Preta: silhouette inspired by Black Goat reference (wide ears, curved horns, occult forehead glyph, twin slit eyes)
+		-- Faint stag antler shadow behind left corner (subtle reference nod)
+		add(UDim2.fromScale(0.22, 0.26), UDim2.fromScale(0.18, 0.22), -14, SHADOW_INK, true, 1)
+		-- Broad neck/bust & head
+		add(UDim2.fromScale(0.42, 0.36), UDim2.fromScale(0.32, 0.68), 8, INK, true, 3)
+		add(UDim2.fromScale(0.44, 0.48), UDim2.fromScale(0.54, 0.56), -10, INK, true, 4)
+		-- Wide horizontal floppy goat ears
+		add(UDim2.fromScale(0.26, 0.14), UDim2.fromScale(0.28, 0.44), -16, INK, true, 4)
+		add(UDim2.fromScale(0.26, 0.14), UDim2.fromScale(0.76, 0.42), 14, INK, true, 4)
+		-- Twin curved horns (outline + pale core highlight)
+		add(UDim2.fromScale(0.24, 0.10), UDim2.fromScale(0.38, 0.24), -22, INK, true, 3)
+		add(UDim2.fromScale(0.18, 0.06), UDim2.fromScale(0.38, 0.24), -22, PARCHMENT, true, 4)
+		add(UDim2.fromScale(0.24, 0.10), UDim2.fromScale(0.66, 0.24), 22, INK, true, 3)
+		add(UDim2.fromScale(0.18, 0.06), UDim2.fromScale(0.66, 0.24), 22, PARCHMENT, true, 4)
+		-- Occult pale glyph on forehead + pale horizontal goat eyes
+		add(UDim2.fromScale(0.10, 0.10), UDim2.fromScale(0.53, 0.40), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.14, 0.03), UDim2.fromScale(0.53, 0.34), 0, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.10, 0.06), UDim2.fromScale(0.45, 0.54), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.10, 0.06), UDim2.fromScale(0.64, 0.54), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.05, 0.02), UDim2.fromScale(0.45, 0.54), 0, INK, false, 7)
+		add(UDim2.fromScale(0.05, 0.02), UDim2.fromScale(0.64, 0.54), 0, INK, false, 7)
+
+	elseif motif == "BlackCat" then
+		-- Gato Preto: sleek black cat silhouette facing right with tall curved tail & round wide eyes
+		-- Tall J-curved upright tail on the left
+		add(UDim2.fromScale(0.09, 0.42), UDim2.fromScale(0.24, 0.46), -12, INK, true, 3)
+		add(UDim2.fromScale(0.14, 0.10), UDim2.fromScale(0.26, 0.27), -28, INK, true, 3)
+		-- Sleek torso
+		add(UDim2.fromScale(0.38, 0.22), UDim2.fromScale(0.44, 0.60), 0, INK, true, 4)
+		-- Four paws (two back shadow legs + two front jet-black legs)
+		add(UDim2.fromScale(0.07, 0.18), UDim2.fromScale(0.34, 0.72), 10, SHADOW_INK, false, 3)
+		add(UDim2.fromScale(0.07, 0.18), UDim2.fromScale(0.54, 0.72), -10, SHADOW_INK, false, 3)
+		add(UDim2.fromScale(0.07, 0.19), UDim2.fromScale(0.28, 0.73), 12, INK, false, 5)
+		add(UDim2.fromScale(0.07, 0.19), UDim2.fromScale(0.60, 0.73), -6, INK, false, 5)
+		-- Round head & twin triangular pointed ears
+		add(UDim2.fromScale(0.26, 0.26), UDim2.fromScale(0.64, 0.48), 0, INK, true, 6)
+		add(UDim2.fromScale(0.10, 0.14), UDim2.fromScale(0.57, 0.35), -14, INK, false, 5)
+		add(UDim2.fromScale(0.10, 0.14), UDim2.fromScale(0.71, 0.35), 14, INK, false, 5)
+		-- Bright round cat eyes with tiny dark pupils
+		add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(0.60, 0.48), 0, PARCHMENT_HIGHLIGHT, true, 7)
+		add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(0.71, 0.48), 0, PARCHMENT_HIGHLIGHT, true, 7)
+		add(UDim2.fromScale(0.03, 0.04), UDim2.fromScale(0.60, 0.48), 0, INK, true, 8)
+		add(UDim2.fromScale(0.03, 0.04), UDim2.fromScale(0.71, 0.48), 0, INK, true, 8)
+
 	else
 		-- Esquilo: classic Inscryption SQUIRREL side silhouette with S-curved upright bushy tail
 		add(UDim2.fromScale(0.24, 0.46), UDim2.fromScale(0.30, 0.46), -18, INK, true, 2)

@@ -25,6 +25,61 @@ CardCatalog.SquirrelToken = {
 	description = "Criatura frágil usada como oferenda de sangue.",
 } :: CardDefinition
 
+-- 3 exclusive altar rewards from Mandíbula Trituradora (Shred)
+CardCatalog.CopySquirrelToken = {
+	id = "CopySquirrel",
+	name = "Esquilo",
+	species = "Esquilo",
+	race = "Sacrifício",
+	category = "Sacrifice",
+	illustrationId = "Squirrel",
+	attack = 0,
+	maxHealth = 1,
+	cost = 0,
+	resourceType = "Free",
+	sigils = { "Cópia" },
+	rarity = "Common",
+	description = "Ao entrar em campo, cria uma cópia sem o selo Cópia na sua mão.",
+} :: CardDefinition
+
+CardCatalog.BlackGoatToken = {
+	id = "BlackGoat",
+	name = "Cabra Preta",
+	species = "Cabra",
+	race = "Selvagem",
+	category = "Sacrifice",
+	illustrationId = "BlackGoat",
+	attack = 0,
+	maxHealth = 3,
+	cost = 1,
+	resourceType = "Blood",
+	sigils = { "Sacrifício Digno" },
+	rarity = "Rare",
+	description = "Cabra ritualística. Quando sacrificada, concede 3 unidades de Sangue em vez de 1.",
+} :: CardDefinition
+
+CardCatalog.BlackCatToken = {
+	id = "BlackCat",
+	name = "Gato Preto",
+	species = "Gato",
+	race = "Selvagem",
+	category = "Sacrifice",
+	illustrationId = "BlackCat",
+	attack = 0,
+	maxHealth = 1,
+	cost = 1,
+	resourceType = "Blood",
+	sigils = { "Sacrifício Infinito" },
+	rarity = "Rare",
+	description = "Gato imortal do altar. Não morre ao ser sacrificado, permanecendo em campo.",
+} :: CardDefinition
+
+CardCatalog.ShredRewards = {
+	CardCatalog.CopySquirrelToken,
+	CardCatalog.BlackGoatToken,
+	CardCatalog.BlackCatToken,
+} :: { CardDefinition }
+
 -- Official 12 Common Cards pool appearing across all maps
 CardCatalog.CommonPool = {
 	{
@@ -307,6 +362,9 @@ CardCatalog.StarvationToken = {
 
 CardCatalog.Definitions = {
 	Squirrel = CardCatalog.SquirrelToken,
+	CopySquirrel = CardCatalog.CopySquirrelToken,
+	BlackGoat = CardCatalog.BlackGoatToken,
+	BlackCat = CardCatalog.BlackCatToken,
 	Starvation = CardCatalog.StarvationToken,
 } :: { [string]: CardDefinition }
 

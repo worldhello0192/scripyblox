@@ -94,6 +94,7 @@ export type ActiveEventSnapshot = {
 	completed: boolean,
 	resultMessage: string?,
 	rewardCardName: string?,
+	rewardCard: CardInstance?,
 	cursedCardUid: string?,
 	cursedSigilName: string?,
 }
@@ -234,7 +235,7 @@ export type IllustrationOption = {
 	race: CardRace?,
 	category: CardCategory,
 	accentColor: Color3,
-	motif: "Wolf" | "Goat" | "WolfCub" | "Fox" | "Fennec" | "Raccoon" | "Bear" | "Lion" | "Turtle" | "Sparrow" | "Curio" | "Hawk" | "Squirrel",
+	motif: string,
 }
 
 export type TutorialStepId =

@@ -451,7 +451,7 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 	end
 
 	local isFlying = SigilSystem.HasSigil(attacker, "Aéreo")
-	local isDouble = SigilSystem.HasSigil(attacker, "Ataque Duplo")
+	local isDouble = SigilSystem.HasSigil(attacker, "Ataque Duplo") or SigilSystem.HasSigil(attacker, "Bifurcado")
 	local targets: { number } = if isDouble then { lane - 1, lane + 1 } else { lane }
 
 	for _, tLane in targets do
@@ -479,7 +479,7 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 			side = attackerSide,
 			lane = lane,
 			targetKind = if defender and actualTargetLane then "Card" else "Direct",
-			targetLane = actualTargetLane,
+			targetLane = tLane,
 			amount = dmgAmount,
 			text = `{attacker.name} ataca ({dmgAmount})`,
 		})
@@ -1092,16 +1092,31 @@ function CombatService.SacrificeLane(player: Player, laneRaw: any): (boolean, Co
 	end
 
 	state.events = {}
-	state.blood += 1
-	pushEvent(state, {
-		kind = "Sacrifice",
-		side = "Player",
-		lane = lane,
-		amount = 1,
-		text = `{card.name} sacrificado (+1 Sangue, +1 Osso).`,
-	})
-	handleDeath(state, "Player", lane, 1)
-	checkVictoryOrDefeat(state)
+	local bloodGain = if SigilSystem.HasSigil(card, "Sacrifício Digno") then 3 else 1
+	local immortalSacrifice = SigilSystem.HasSigil(card, "Sacrifício Infinito")
+	state.blood += bloodGain
+
+	if immortalSacrifice then
+		pushEvent(state, {
+			kind = "Sacrifice",
+			side = "Player",
+			lane = lane,
+			amount = bloodGain,
+			sigil = "Sacrifício Infinito",
+			text = `{card.name} resistiu ao sacrifício (+{bloodGain} Sangue)!`,
+		})
+	else
+		pushEvent(state, {
+			kind = "Sacrifice",
+			side = "Player",
+			lane = lane,
+			amount = bloodGain,
+			sigil = if bloodGain > 1 then "Sacrifício Digno" else nil,
+			text = `{card.name} sacrificado (+{bloodGain} Sangue, +1 Osso).`,
+		})
+		handleDeath(state, "Player", lane, 1)
+		checkVictoryOrDefeat(state)
+	end
 
 	return true, buildSnapshot(state)
 end
@@ -1199,6 +1214,24 @@ function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (bo
 		lane = lane,
 		text = `{card.name} entrou na coluna {lane}.`,
 	})
+
+	-- Selo Cópia (Fecundity): puts a copy into hand without the Cópia sigil (does not alter permanent deck)
+	if SigilSystem.HasSigil(card, "Cópia") then
+		local handCopy = cloneCard(card)
+		for idx = #handCopy.sigils, 1, -1 do
+			if handCopy.sigils[idx] == "Cópia" then
+				table.remove(handCopy.sigils, idx)
+			end
+		end
+		table.insert(state.hand, handCopy)
+		pushEvent(state, {
+			kind = "Sigil",
+			side = "Player",
+			lane = lane,
+			sigil = "Cópia",
+			text = `{card.name} gerou uma cópia na sua mão (sem Cópia)!`,
+		})
+	end
 
 	if checkVictoryOrDefeat(state) then
 		grantVictoryRewardsIfNeeded(state, player)
