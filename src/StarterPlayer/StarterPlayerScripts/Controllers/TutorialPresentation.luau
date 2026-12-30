@@ -75,8 +75,8 @@ local function ensureSigilShowcase(): Frame
 
 	local panel = Instance.new("Frame")
 	panel.Name = "TutorialSigilShowcase"
-	panel.Size = UDim2.new(0.54, 0, 0, 82)
-	panel.Position = UDim2.new(0.5, 0, 0.265, 0)
+	panel.Size = UDim2.new(0.56, 0, 0, 74)
+	panel.Position = UDim2.new(0.5, 0, 0.252, 0)
 	panel.AnchorPoint = Vector2.new(0.5, 0)
 	panel.Visible = false
 	panel.ZIndex = 23

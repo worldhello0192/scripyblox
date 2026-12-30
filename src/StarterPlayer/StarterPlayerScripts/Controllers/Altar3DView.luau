@@ -14,6 +14,7 @@ local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
+local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
@@ -139,6 +140,7 @@ local function renderAltar3DCards(donor: CardInstance?, target: CardInstance?)
 
 		_donorPart = part
 		_donorRoot = v.root
+		CardView.Register3DCard(part, sgui, v.root)
 	end
 
 	-- 2. Beneficiary Card stands upright on AltarBeneficiarySlot on the monolith
@@ -178,6 +180,7 @@ local function renderAltar3DCards(donor: CardInstance?, target: CardInstance?)
 
 		_targetPart = part
 		_targetRoot = v.root
+		CardView.Register3DCard(part, sgui, v.root)
 	end
 end
 
@@ -279,16 +282,16 @@ function Altar3DView.Render(
 
 	local hasEligible = #eligibleDonors > 0 and #snap.deck >= 2
 	if not hasEligible then
-		hText.Text = "ALTAR DO SACRIFÍCIO — Nenhuma carta com sigilos disponível para sacrificar. Você pode sair livremente."
+		hText.Text = "ALTAR DO SACRIFÍCIO — Nenhuma carta com selos disponível para sacrificar. Você pode sair livremente."
 		hText.TextColor3 = Color3.fromRGB(235, 165, 120)
 	elseif not donorCard then
-		hText.Text = "ALTAR DO SACRIFÍCIO — 1) Pressione [S] ou clique em ABRIR BARALHO para escolher a carta com sigilo a sacrificar"
+		hText.Text = "ALTAR DO SACRIFÍCIO — 1) Pressione [S] ou clique em ABRIR BARALHO para escolher a carta com selo a sacrificar"
 		hText.TextColor3 = ThemeConfig.Colors.CandleAmber
 	elseif not targetCard then
 		hText.Text = `1/2: {donorCard.name} sobre a pedra!  •  2) Escolha a carta BENEFICIÁRIA no baralho [S]`
 		hText.TextColor3 = ThemeConfig.Colors.CandleAmber
 	else
-		hText.Text = `PRONTO! Clique na ADAGA BRILHANTE na pedra (ou em SACRIFICAR) para transferir os sigilos de {donorCard.name} para {targetCard.name}.`
+		hText.Text = `PRONTO! Clique na ADAGA BRILHANTE na pedra (ou em SACRIFICAR) para transferir os selos de {donorCard.name} para {targetCard.name}.`
 		hText.TextColor3 = Color3.fromRGB(108, 245, 195)
 	end
 
@@ -370,6 +373,9 @@ function Altar3DView.Render(
 			TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.fromScale(0.5, 0.5) }):Play()
 		end)
 		wrapper.Activated:Connect(function()
+			if CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
+				return
+			end
 			if not eligible then
 				AudioController.PlaySFX("Cancel", 0.85, 0.3)
 				return
@@ -497,6 +503,9 @@ function Altar3DView.Render(
 
 	_clickConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		if gameProcessed or not stageContainer.Visible or _pickingMode or _busy then
+			return
+		end
+		if SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then

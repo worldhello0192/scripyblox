@@ -64,7 +64,7 @@ BossConfig.Definitions = {
 		name = "A Inveja",
 		title = "O Olhar do Reflexo",
 		color = ThemeConfig.SinColors.Envy,
-		mechanicSummary = "Copia ataque, vida e sigilos da sua criatura mais forte em campo.",
+		mechanicSummary = "Copia ataque, vida e selos da sua criatura mais forte em campo.",
 		introLines = {
 			"Belas cartas você construiu. Posso vê-las daqui...",
 			"Tudo o que é seu fica melhor quando é meu.",

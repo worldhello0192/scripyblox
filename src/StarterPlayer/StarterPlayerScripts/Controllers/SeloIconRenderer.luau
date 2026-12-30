@@ -1,0 +1,192 @@
+--!strict
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
+
+local SeloIconRenderer = {}
+
+local INK = Color3.fromRGB(16, 11, 9)
+local PATCH_REST_BG = Color3.fromRGB(38, 22, 16)
+local PATCH_HOVER_BG = Color3.fromRGB(12, 42, 68)
+local STITCH_COLOR = Color3.fromRGB(108, 66, 38)
+
+local NEON_REST_CYANS = Color3.fromRGB(134, 242, 220)
+local NEON_REST_NEG = Color3.fromRGB(238, 86, 86)
+local NEON_HOVER_BLUE = Color3.fromRGB(92, 242, 255)
+local NEON_HOVER_STROKE = Color3.fromRGB(64, 224, 255)
+
+local function isNegativeSelo(seloId: string): boolean
+	return seloId == "Frágil" or seloId == "Maldita"
+end
+
+--[=[
+	Draws crisp vector-block selo artwork inside a stitched dark patch with a subtle glow
+	that intensifies to neon blue when hovered.
+]=]
+function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
+	badge:ClearAllChildren()
+	Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 4)
+
+	local glowCol = if isNegativeSelo(seloId) then NEON_REST_NEG else NEON_REST_CYANS
+
+	-- Outer stitched border + subtle ambient glow halo inside the patch
+	local stroke = Instance.new("UIStroke")
+	stroke.Name = "PatchStroke"
+	stroke.Color = INK
+	stroke.Thickness = 1.6
+	stroke.Parent = badge
+
+	local aura = Instance.new("Frame")
+	aura.Name = "SeloAura"
+	aura.Size = UDim2.fromScale(0.84, 0.84)
+	aura.Position = UDim2.fromScale(0.5, 0.5)
+	aura.AnchorPoint = Vector2.new(0.5, 0.5)
+	aura.BackgroundColor3 = glowCol
+	aura.BackgroundTransparency = 0.72
+	aura.BorderSizePixel = 0
+	aura.ZIndex = badge.ZIndex + 1
+	aura.Parent = badge
+	Instance.new("UICorner", aura).CornerRadius = UDim.new(1, 0)
+
+	-- Tiny rustic stitched notches around the patch perimeter (matching Inscryption woodcut patch)
+	local stitchCoords = {
+		{ 0.16, 0.05 }, { 0.50, 0.05 }, { 0.84, 0.05 },
+		{ 0.16, 0.95 }, { 0.50, 0.95 }, { 0.84, 0.95 },
+		{ 0.05, 0.30 }, { 0.05, 0.70 },
+		{ 0.95, 0.30 }, { 0.95, 0.70 },
+	}
+	for _, sc in stitchCoords do
+		local dot = Instance.new("Frame")
+		dot.Name = "Stitch"
+		dot.Size = UDim2.fromScale(0.09, 0.09)
+		dot.Position = UDim2.fromScale(sc[1], sc[2])
+		dot.AnchorPoint = Vector2.new(0.5, 0.5)
+		dot.BackgroundColor3 = STITCH_COLOR
+		dot.BorderSizePixel = 0
+		dot.ZIndex = badge.ZIndex + 1
+		dot.Parent = badge
+	end
+
+	local function part(sz: UDim2, pos: UDim2, rot: number, col: Color3, round: boolean?, zOffset: number?, isCoreGlow: boolean?)
+		local f = Instance.new("Frame")
+		f.Name = if isCoreGlow == false then "GlyphCutout" else "GlyphPart"
+		f.Size = sz
+		f.Position = pos
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Rotation = rot
+		f.BackgroundColor3 = col
+		f.BorderSizePixel = 0
+		f.ZIndex = badge.ZIndex + 2 + (zOffset or 0)
+		f.Parent = badge
+		if round then
+			Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+		end
+		return f
+	end
+
+	local col = if isNegativeSelo(seloId) then NEON_REST_NEG else NEON_REST_CYANS
+	if seloId == "Conforto" then
+		local heartCol = Color3.fromRGB(255, 112, 128)
+		part(UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.37, 0.38), 0, heartCol, true)
+		part(UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.63, 0.38), 0, heartCol, true)
+		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.50, 0.50), 45, heartCol)
+	elseif seloId == "Evolução" then
+		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.50, 0.52), 0, col)
+		part(UDim2.fromScale(0.38, 0.14), UDim2.fromScale(0.36, 0.34), -32, col)
+		part(UDim2.fromScale(0.38, 0.14), UDim2.fromScale(0.64, 0.34), 32, col)
+	elseif seloId == "Ataque Duplo" then
+		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.32, 0.44), -32, col)
+		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.68, 0.44), 32, col)
+		part(UDim2.fromScale(0.28, 0.16), UDim2.fromScale(0.50, 0.72), 0, col)
+	elseif seloId == "Quebra Ossos" then
+		part(UDim2.fromScale(0.42, 0.36), UDim2.fromScale(0.50, 0.34), 0, col, true)
+		part(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.42, 0.34), 0, PATCH_REST_BG, true, 1, false)
+		part(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.58, 0.34), 0, PATCH_REST_BG, true, 1, false)
+		part(UDim2.fromScale(0.64, 0.12), UDim2.fromScale(0.50, 0.66), 24, col)
+		part(UDim2.fromScale(0.64, 0.12), UDim2.fromScale(0.50, 0.66), -24, col)
+	elseif seloId == "Coragem" then
+		part(UDim2.fromScale(0.60, 0.18), UDim2.fromScale(0.50, 0.68), 0, col)
+		part(UDim2.fromScale(0.14, 0.44), UDim2.fromScale(0.28, 0.48), -16, col)
+		part(UDim2.fromScale(0.16, 0.54), UDim2.fromScale(0.50, 0.42), 0, col)
+		part(UDim2.fromScale(0.14, 0.44), UDim2.fromScale(0.72, 0.48), 16, col)
+	elseif seloId == "Aéreo" then
+		part(UDim2.fromScale(0.74, 0.18), UDim2.fromScale(0.48, 0.32), -22, col, true)
+		part(UDim2.fromScale(0.58, 0.15), UDim2.fromScale(0.46, 0.50), -14, col, true)
+		part(UDim2.fromScale(0.42, 0.13), UDim2.fromScale(0.44, 0.66), -6, col, true)
+	elseif seloId == "Medo" then
+		part(UDim2.fromScale(0.68, 0.32), UDim2.fromScale(0.50, 0.46), 0, col, true)
+		part(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.50, 0.46), 0, Color3.fromRGB(235, 65, 65), true, 1, false)
+		part(UDim2.fromScale(0.72, 0.10), UDim2.fromScale(0.50, 0.46), -28, PATCH_REST_BG, false, 2, false)
+	elseif seloId == "Frágil" then
+		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), 42, ThemeConfig.Colors.BloodCrimson)
+		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), -42, ThemeConfig.Colors.BloodCrimson)
+	elseif seloId == "Maldita" then
+		part(UDim2.fromScale(0.24, 0.54), UDim2.fromScale(0.5, 0.52), 0, ThemeConfig.Colors.BloodCrimson, true)
+		part(UDim2.fromScale(0.56, 0.14), UDim2.fromScale(0.5, 0.24), 0, ThemeConfig.Colors.BloodCrimson)
+	else
+		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.5, 0.5), 45, col)
+	end
+end
+
+--[=[
+	Updates a selo patch's glow, neon-blue hover styling, and gentle tremble animation per frame.
+]=]
+function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, hovered: boolean, elapsed: number, phase: number)
+	if not badge.Parent then
+		return
+	end
+	local aura = badge:FindFirstChild("SeloAura") :: Frame?
+	local stroke = badge:FindFirstChild("PatchStroke") :: UIStroke?
+	local scale = badge:FindFirstChildOfClass("UIScale")
+	if not scale then
+		scale = Instance.new("UIScale")
+		scale.Scale = 1
+		scale.Parent = badge
+	end
+
+	local pulse = 0.5 + 0.5 * math.sin(elapsed * 3.8 + phase)
+	local glyphTargetCol = if hovered
+		then NEON_HOVER_BLUE
+		elseif isNegativeSelo(seloId)
+		then NEON_REST_NEG
+		elseif seloId == "Conforto"
+		then Color3.fromRGB(255, 118, 134)
+		else NEON_REST_CYANS
+
+	if hovered then
+		badge.BackgroundColor3 = PATCH_HOVER_BG
+		if aura then
+			aura.BackgroundColor3 = NEON_HOVER_BLUE
+			aura.BackgroundTransparency = 0.28 + pulse * 0.14
+		end
+		if stroke then
+			stroke.Color = NEON_HOVER_STROKE
+			stroke.Thickness = 2.4
+		end
+		badge.Rotation = math.sin(elapsed * 28 + phase) * 5.2
+		(scale :: UIScale).Scale = 1.18 + math.sin(elapsed * 14 + phase) * 0.04
+	else
+		badge.BackgroundColor3 = PATCH_REST_BG
+		if aura then
+			aura.BackgroundColor3 = if isNegativeSelo(seloId) then NEON_REST_NEG else NEON_REST_CYANS
+			aura.BackgroundTransparency = 0.68 + pulse * 0.14
+		end
+		if stroke then
+			stroke.Color = INK
+			stroke.Thickness = 1.6
+		end
+		badge.Rotation = 0
+		(scale :: UIScale).Scale = 1 + pulse * 0.03
+	end
+
+	for _, child in badge:GetChildren() do
+		if child:IsA("Frame") and child.Name == "GlyphPart" then
+			child.BackgroundColor3 = glyphTargetCol
+		elseif child:IsA("Frame") and child.Name == "GlyphCutout" then
+			child.BackgroundColor3 = if hovered then PATCH_HOVER_BG else PATCH_REST_BG
+		end
+	end
+end
+
+return SeloIconRenderer

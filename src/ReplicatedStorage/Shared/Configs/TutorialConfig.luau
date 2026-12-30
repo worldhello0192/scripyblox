@@ -224,10 +224,10 @@ TutorialConfig.Steps = {
 	Sigilos = {
 		id = "Sigilos",
 		order = 10,
-		title = "X. Os Sigilos",
-		objective = "Veja os 3 sigilos fundamentais e ataque diretamente usando Aéreo.",
+		title = "X. Os Selos",
+		objective = "Veja os 3 selos fundamentais e ataque diretamente usando Aéreo.",
 		introLines = {
-			"Algumas cartas possuem símbolos antigos gravados na base: os SIGILOS.",
+			"Algumas cartas possuem símbolos antigos gravados na base: os SELOS.",
 			"Três merecem sua atenção imediata: AÉREO (ataca direto ignorando bloqueadores), CONFORTO (+1♥ quando o espaço à frente está vazio) e CORAGEM (+1⚔ para aliados adjacentes).",
 			"Coloque seu Curió (Aéreo) diante da Tartaruga inimiga e toque o sino para vê-lo ignorar a defesa.",
 		},
@@ -235,7 +235,7 @@ TutorialConfig.Steps = {
 		highlightTarget = "CurioAndBell",
 		allowedActions = { "DrawCard", "SelectHandCard", "SacrificeLane", "PlayCard", "EndTurn" },
 		dialogueOnly = false,
-		successLine = "Viu? Nenhum bloqueador terrestre impede quem domina os ares. Aprenda a ler os sigilos antes de perder.",
+		successLine = "Viu? Nenhum bloqueador terrestre impede quem domina os ares. Aprenda a ler os selos antes de perder.",
 		errorLine = "Invoque o Curió com Aéreo diante do inimigo na Coluna 4 (sacrifique se precisar de sangue) e toque o Sino.",
 		hintLine = "Sacrifique uma criatura ou use sangue para invocar o Curió na Coluna 4, depois toque o SINO.",
 		nextStep = "CombateFinal",
@@ -247,7 +247,7 @@ TutorialConfig.Steps = {
 		objective = "Vença o Observador acumulando +5 na balança usando tudo que aprendeu.",
 		introLines = {
 			"Chega de demonstrações guiadas. Agora jogaremos uma partida real, reduzida e justa.",
-			"Use compras, sacrifícios, ossos e sigilos. Leve a balança até +5 pontos de vantagem.",
+			"Use compras, sacrifícios, ossos e selos. Leve a balança até +5 pontos de vantagem.",
 		},
 		instruction = "Derrote o Observador na batalha de teste! (+5 na balança para vencer)",
 		highlightTarget = nil,

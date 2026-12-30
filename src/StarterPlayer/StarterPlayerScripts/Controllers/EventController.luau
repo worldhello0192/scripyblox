@@ -14,6 +14,7 @@ local Altar3DView = require(script.Parent.Altar3DView)
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
+local SeloJournalController = require(script.Parent.SeloJournalController)
 local Shop3DView = require(script.Parent.Shop3DView)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
@@ -175,6 +176,7 @@ local function renderCardOn3DHearth(card: CardInstance?)
 
 	_campfireCard3DPart = part
 	_campfireCard3DRoot = v.root
+	CardView.Register3DCard(part, sgui, v.root)
 end
 
 local function animateCampfireMinisJump()
@@ -373,6 +375,7 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 			TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.fromScale(0.5, 0.5) }):Play()
 		end)
 		wrapper.Activated:Connect(function()
+			if CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then return end
 			_selectedUidA = card.uid
 			AudioController.PlaySFX("Confirm", 1.05, 0.35)
 			setCampfireDeckPickView(false)

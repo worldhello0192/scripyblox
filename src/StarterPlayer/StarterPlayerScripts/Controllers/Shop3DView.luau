@@ -13,6 +13,7 @@ local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
+local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
@@ -91,7 +92,7 @@ local function updateInspectorFor(item: ShopCard3D?, playerGold: number)
 		return
 	end
 	if not item then
-		_inspectorLabel.Text = "Passe o mouse sobre uma carta na mesa para ver custo, ataque, vida e sigilos. Clique para comprar."
+		_inspectorLabel.Text = "Passe o mouse sobre uma carta na mesa para ver custo, ataque, vida e selos. Clique para comprar."
 		_inspectorLabel.TextColor3 = ThemeConfig.Colors.AgedPaper
 		return
 	end
@@ -101,7 +102,7 @@ local function updateInspectorFor(item: ShopCard3D?, playerGold: number)
 		_inspectorLabel.TextColor3 = ThemeConfig.Colors.MutedAsh
 		return
 	end
-	local sigTxt = if #o.card.sigils > 0 then table.concat(o.card.sigils, ", ") else "Sem sigilo"
+	local sigTxt = if #o.card.sigils > 0 then table.concat(o.card.sigils, ", ") else "Sem selo"
 	local affordTxt = if playerGold >= o.price then `Preço: {o.price}🪙 (Clique para comprar)` else `Preço: {o.price}🪙 (Ouro insuficiente!)`
 	_inspectorLabel.Text = `{o.card.name}  •  Custo: {formatCostText(o)}  •  ⚔ {o.card.attack}  ♥ {o.card.maxHealth}  •  Selos: {sigTxt}  •  {affordTxt}`
 	_inspectorLabel.TextColor3 = if playerGold >= o.price then ThemeConfig.Colors.CandleAmber else Color3.fromRGB(240, 108, 108)
@@ -306,6 +307,9 @@ function Shop3DView.Render(
 					resourceType = offer.card.resourceType,
 					sigils = offer.card.sigils,
 				})
+				if not offer.purchased then
+					CardView.Register3DCard(part, sgui, cardView.root)
+				end
 
 				if offer.purchased then
 					local soldBanner = Instance.new("TextLabel")
@@ -406,6 +410,9 @@ function Shop3DView.Render(
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		if SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
 			return
 		end
 		local pos = UserInputService:GetMouseLocation()

@@ -1,12 +1,183 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local IllustrationCatalog = require(ReplicatedStorage.Shared.Configs.IllustrationCatalog)
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 
+local AudioController = require(script.Parent.AudioController)
+local SeloIconRenderer = require(script.Parent.SeloIconRenderer)
+local SeloJournalController = require(script.Parent.SeloJournalController)
+
 local CardView = {}
+
+type BadgeEntry = {
+	badge: TextButton,
+	seloId: string,
+	hovered2D: boolean,
+	hovered3D: boolean,
+	phase: number,
+}
+
+type Card3DEntry = {
+	part: BasePart,
+	sgui: SurfaceGui,
+	root: Frame,
+}
+
+local _activeBadges: { BadgeEntry } = {}
+local _cards3D: { [BasePart]: Card3DEntry } = {}
+local _hovered3DBadge: BadgeEntry? = nil
+local _hovered2DBadge: BadgeEntry? = nil
+local _trackerBound = false
+local _elapsed = 0
+
+local function ensureSeloTracker()
+	if _trackerBound then
+		return
+	end
+	_trackerBound = true
+
+	RunService.RenderStepped:Connect(function(dt: number)
+		_elapsed += dt
+
+		-- Raycast registered 3D cards under cursor to detect selo badge hover in 3D space
+		local nextHovered3D: BadgeEntry? = nil
+		if not SeloJournalController.IsOpen() then
+			local cam = Workspace.CurrentCamera
+			if cam then
+				local filterList: { Instance } = {}
+				for part, entry in _cards3D do
+					if part.Parent == nil or not entry.root.Parent then
+						_cards3D[part] = nil
+					elseif entry.sgui.Enabled then
+						table.insert(filterList, part)
+					end
+				end
+
+				if #filterList > 0 then
+					local pos = UserInputService:GetMouseLocation()
+					local ray = cam:ViewportPointToRay(pos.X, pos.Y)
+					local params = RaycastParams.new()
+					params.FilterType = Enum.RaycastFilterType.Include
+					params.FilterDescendantsInstances = filterList
+					params.IgnoreWater = true
+
+					local res = Workspace:Raycast(ray.Origin, ray.Direction * 48, params)
+					if res and res.Instance and res.Instance:IsA("BasePart") then
+						local c3d = _cards3D[res.Instance]
+						if c3d then
+							local localHit = c3d.part.CFrame:PointToObjectSpace(res.Position)
+							local sz = c3d.part.Size
+							local u, v
+							if c3d.sgui.Face == Enum.NormalId.Back then
+								u = 0.5 - (localHit.X / math.max(0.01, sz.X))
+								v = 0.5 - (localHit.Y / math.max(0.01, sz.Y))
+							else
+								u = 0.5 - (localHit.Z / math.max(0.01, sz.Z))
+								v = 0.5 + (localHit.X / math.max(0.01, sz.X))
+							end
+							local pxX = u * c3d.sgui.CanvasSize.X
+							local pxY = v * c3d.sgui.CanvasSize.Y
+
+							local sigRow = c3d.root:FindFirstChild("SigilsRow")
+							if sigRow then
+								for _, b in _activeBadges do
+									if b.badge.Parent == sigRow then
+										local bp = b.badge.AbsolutePosition
+										local bs = b.badge.AbsoluteSize
+										if pxX >= bp.X - 7 and pxX <= bp.X + bs.X + 7 and pxY >= bp.Y - 7 and pxY <= bp.Y + bs.Y + 7 then
+											nextHovered3D = b
+											break
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+
+		if nextHovered3D ~= _hovered3DBadge then
+			if _hovered3DBadge then
+				_hovered3DBadge.hovered3D = false
+			end
+			_hovered3DBadge = nextHovered3D
+			if nextHovered3D then
+				nextHovered3D.hovered3D = true
+				AudioController.PlaySFX("Hover", 1.32, 0.18)
+			end
+		end
+
+		-- Animate ambient glow & hover neon/tremble across all visible 2D/3D selo badges
+		for idx = #_activeBadges, 1, -1 do
+			local b = _activeBadges[idx]
+			if not b.badge.Parent then
+				if _hovered3DBadge == b then
+					_hovered3DBadge = nil
+				end
+				if _hovered2DBadge == b then
+					_hovered2DBadge = nil
+				end
+				table.remove(_activeBadges, idx)
+			else
+				SeloIconRenderer.UpdatePatchVisual(b.badge, b.seloId, b.hovered2D or b.hovered3D, _elapsed, b.phase)
+			end
+		end
+	end)
+
+	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if gameProcessed or SeloJournalController.IsOpen() then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		-- 2D badges open cleanly via badge.Activated (avoids MouseDown opening the modal before MouseUp completes);
+		-- 3D SurfaceGui selo badges open via raycast hit on click.
+		if not _hovered2DBadge and _hovered3DBadge and _hovered3DBadge.badge.Parent then
+			SeloJournalController.Open(_hovered3DBadge.seloId)
+		end
+	end)
+end
+
+--[=[
+	Registers a 3D SurfaceGui card so its selo patches glow neon blue on hover
+	and open the Selo Dictionary when clicked.
+]=]
+function CardView.Register3DCard(part: BasePart, sgui: SurfaceGui, root: Frame)
+	ensureSeloTracker()
+	part.CanQuery = true
+	sgui.Active = false
+	_cards3D[part] = {
+		part = part,
+		sgui = sgui,
+		root = root,
+	}
+	part.AncestryChanged:Connect(function(_, parent)
+		if not parent then
+			_cards3D[part] = nil
+		end
+	end)
+end
+
+function CardView.HasHoveredSelo(): boolean
+	return (_hovered3DBadge ~= nil) or (_hovered2DBadge ~= nil)
+end
+
+function CardView.TryClickHoveredSelo(): boolean
+	local target = _hovered2DBadge or _hovered3DBadge
+	if target and target.badge.Parent then
+		SeloJournalController.Open(target.seloId)
+		return true
+	end
+	return false
+end
 
 export type CardViewData = {
 	name: string?,
@@ -289,72 +460,7 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 	end
 end
 
-local function drawSigilIcon(badge: Frame, sigilId: string)
-	local function part(sz: UDim2, pos: UDim2, rot: number, col: Color3, round: boolean?, z: number?)
-		local f = Instance.new("Frame")
-		f.Size = sz
-		f.Position = pos
-		f.AnchorPoint = Vector2.new(0.5, 0.5)
-		f.Rotation = rot
-		f.BackgroundColor3 = col
-		f.BorderSizePixel = 0
-		f.ZIndex = z or 2
-		f.Parent = badge
-		if round then
-			Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
-		end
-		return f
-	end
-
-	if sigilId == "Conforto" then
-		-- Ícone de coração (Conforto)
-		local heartCol = Color3.fromRGB(162, 28, 32)
-		part(UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.37, 0.38), 0, heartCol, true)
-		part(UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.63, 0.38), 0, heartCol, true)
-		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.50, 0.50), 45, heartCol)
-	elseif sigilId == "Evolução" then
-		-- Broto / asa crescente (Evolução)
-		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.50, 0.52), 0, INK)
-		part(UDim2.fromScale(0.38, 0.14), UDim2.fromScale(0.36, 0.34), -32, INK)
-		part(UDim2.fromScale(0.38, 0.14), UDim2.fromScale(0.64, 0.34), 32, INK)
-	elseif sigilId == "Ataque Duplo" then
-		-- Bifurcated double strike arrows (Feneco)
-		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.32, 0.44), -32, INK)
-		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.68, 0.44), 32, INK)
-		part(UDim2.fromScale(0.28, 0.16), UDim2.fromScale(0.50, 0.72), 0, INK)
-	elseif sigilId == "Quebra Ossos" then
-		-- Skull & bone (Guaxinim)
-		part(UDim2.fromScale(0.42, 0.36), UDim2.fromScale(0.50, 0.34), 0, INK, true)
-		part(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.42, 0.34), 0, PARCHMENT, true, 3)
-		part(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.58, 0.34), 0, PARCHMENT, true, 3)
-		part(UDim2.fromScale(0.64, 0.12), UDim2.fromScale(0.50, 0.66), 24, INK)
-		part(UDim2.fromScale(0.64, 0.12), UDim2.fromScale(0.50, 0.66), -24, INK)
-	elseif sigilId == "Coragem" then
-		-- Alpha crown / aura crest (Leão)
-		part(UDim2.fromScale(0.60, 0.18), UDim2.fromScale(0.50, 0.68), 0, Color3.fromRGB(168, 102, 18))
-		part(UDim2.fromScale(0.14, 0.44), UDim2.fromScale(0.28, 0.48), -16, Color3.fromRGB(168, 102, 18))
-		part(UDim2.fromScale(0.16, 0.54), UDim2.fromScale(0.50, 0.42), 0, INK)
-		part(UDim2.fromScale(0.14, 0.44), UDim2.fromScale(0.72, 0.48), 16, Color3.fromRGB(168, 102, 18))
-	elseif sigilId == "Aéreo" then
-		-- Sweeping winged flight glyph (Pardal / Curió / Gavião)
-		part(UDim2.fromScale(0.76, 0.18), UDim2.fromScale(0.48, 0.32), -22, INK, true)
-		part(UDim2.fromScale(0.60, 0.15), UDim2.fromScale(0.46, 0.50), -14, INK, true)
-		part(UDim2.fromScale(0.42, 0.13), UDim2.fromScale(0.44, 0.66), -6, INK, true)
-	elseif sigilId == "Medo" then
-		-- Menacing glaring eye + intimidation slash (Gavião)
-		part(UDim2.fromScale(0.68, 0.32), UDim2.fromScale(0.50, 0.46), 0, INK, true)
-		part(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.50, 0.46), 0, Color3.fromRGB(190, 42, 42), true, 3)
-		part(UDim2.fromScale(0.72, 0.10), UDim2.fromScale(0.50, 0.46), -28, PARCHMENT, false, 4)
-	elseif sigilId == "Frágil" then
-		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), 42, ThemeConfig.Colors.BloodCrimson)
-		part(UDim2.fromScale(0.74, 0.14), UDim2.fromScale(0.5, 0.5), -42, ThemeConfig.Colors.BloodCrimson)
-	elseif sigilId == "Maldita" then
-		part(UDim2.fromScale(0.24, 0.54), UDim2.fromScale(0.5, 0.52), 0, ThemeConfig.Colors.BloodCrimson, true)
-		part(UDim2.fromScale(0.56, 0.14), UDim2.fromScale(0.5, 0.24), 0, ThemeConfig.Colors.BloodCrimson)
-	else
-		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.5, 0.5), 45, INK)
-	end
-end
+-- Selo icon rendering delegated to SeloIconRenderer module
 
 function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClickable: boolean?): CardViewHandle
 	local root = Instance.new("Frame")
@@ -504,6 +610,9 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 		TweenService:Create(scale, TweenInfo.new(0.14, Enum.EasingStyle.Quad), { Scale = 1 }):Play()
 	end)
 
+	ensureSeloTracker()
+	local is3DSurface = parent:IsA("SurfaceGui") or parent:FindFirstAncestorWhichIsA("SurfaceGui") ~= nil
+
 	local function setData(data: CardViewData)
 		atkLabel.Text = `⚔ {data.attack}`
 		hpLabel.Text = `♥ {data.health}`
@@ -515,22 +624,47 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 		end
 		if data.sigils and #data.sigils > 0 then
 			local count = #data.sigils
-			local badgePx = if count <= 1 then 30 elseif count == 2 then 24 else 19
-			for _, sigilId in data.sigils do
-				local badge = Instance.new("Frame")
+			local badgePx = if count <= 1 then 31 elseif count == 2 then 25 else 20
+			for idx, sigilId in data.sigils do
+				local badge = Instance.new("TextButton")
 				badge.Name = "SigilBadge_" .. sigilId
 				badge.Size = UDim2.fromOffset(badgePx, badgePx)
-				badge.BackgroundColor3 = Color3.fromRGB(182, 146, 98)
-				badge.BackgroundTransparency = 0.15
+				badge.BackgroundColor3 = Color3.fromRGB(38, 22, 16)
 				badge.BorderSizePixel = 0
+				badge.Text = ""
+				badge.AutoButtonColor = false
+				badge.Selectable = false
+				badge.Active = not is3DSurface
+				badge.ZIndex = if is3DSurface then 6 else 18
 				badge.Parent = sigilsRow
-				Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 4)
-				local bStroke = Instance.new("UIStroke")
-				bStroke.Color = INK
-				bStroke.Thickness = 1.4
-				bStroke.Parent = badge
 
-				drawSigilIcon(badge, sigilId)
+				SeloIconRenderer.DrawIcon(badge, sigilId)
+
+				local entry: BadgeEntry = {
+					badge = badge,
+					seloId = sigilId,
+					hovered2D = false,
+					hovered3D = false,
+					phase = idx * 0.9,
+				}
+				table.insert(_activeBadges, entry)
+
+				if not is3DSurface then
+					badge.MouseEnter:Connect(function()
+						entry.hovered2D = true
+						_hovered2DBadge = entry
+						AudioController.PlaySFX("Hover", 1.32, 0.18)
+					end)
+					badge.MouseLeave:Connect(function()
+						entry.hovered2D = false
+						if _hovered2DBadge == entry then
+							_hovered2DBadge = nil
+						end
+					end)
+					badge.Activated:Connect(function()
+						SeloJournalController.Open(sigilId)
+					end)
+				end
 			end
 		end
 

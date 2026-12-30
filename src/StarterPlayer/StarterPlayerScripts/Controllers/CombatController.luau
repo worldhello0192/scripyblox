@@ -18,6 +18,7 @@ local BossVisualController = require(script.Parent.BossVisualController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
 local DialogueController = require(script.Parent.DialogueController)
+local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type CardInstance = GameTypes.CardInstance
@@ -470,6 +471,7 @@ local function render3DCardAtSlot(
 		resourceType = card.resourceType,
 		sigils = card.sigils,
 	})
+	CardView.Register3DCard(part, sgui, v.root)
 	if isQueue then
 		v.root.BackgroundTransparency = 0.15
 		local previewTag = Instance.new("TextLabel")
@@ -534,6 +536,7 @@ local function animate3DCardFlyIn(card: CardInstance, slotPart: BasePart)
 		resourceType = card.resourceType,
 		sigils = card.sigils,
 	})
+	CardView.Register3DCard(part, sgui, v.root)
 
 	local tw1 = TweenService:Create(ghost, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		CFrame = apexCF,
@@ -691,6 +694,7 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 	end
 
 	if _statusLabel then
+		_statusLabel.Visible = (_tutorialHooks == nil)
 		if snap.phase == "Draw" then
 			_statusLabel.Text = "Compre 1 carta do monte ou pegue 1 Esquilo."
 		elseif _sacrificeMode then
@@ -786,6 +790,9 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 			end)
 
 			wrapper.Activated:Connect(function()
+				if CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
+					return
+				end
 				if _animating or not _snapshot or _snapshot.phase ~= "Action" then
 					if _tutorialHooks and _snapshot and _snapshot.phase == "Draw" then
 						_tutorialHooks.onSelectCard(card)
@@ -1372,6 +1379,9 @@ local function bind3DBoardInteractions(
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		if SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
 			return
 		end
 		local pos = UserInputService:GetMouseLocation()

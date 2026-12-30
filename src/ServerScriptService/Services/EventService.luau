@@ -46,7 +46,7 @@ local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 	},
 	SacrificeSigil = {
 		title = "Altar do Sacrifício",
-		description = "Sacrifique uma criatura com sigilos para transferir seus poderes a outra carta do baralho.",
+		description = "Sacrifique uma criatura com selos para transferir seus poderes a outra carta do baralho.",
 	},
 	Merge = {
 		title = "Fusão de Sangue",
@@ -66,7 +66,7 @@ local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 	},
 	NegativeSigil = {
 		title = "Marca Sombria",
-		description = "Uma criatura do seu baralho receberá um sigilo negativo permanente nesta run.",
+		description = "Uma criatura do seu baralho receberá um selo negativo permanente nesta run.",
 	},
 	MossBank = {
 		title = "Banco de Musgo (Preguiça)",
@@ -90,11 +90,11 @@ local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 	},
 	JudgmentAltar = {
 		title = "Altar do Julgamento (Orgulho)",
-		description = "Sacrifique uma carta comum para conceder um sigilo raro a uma carta nobre.",
+		description = "Sacrifique uma carta comum para conceder um selo raro a uma carta nobre.",
 	},
 	EmberForge = {
 		title = "Forja em Brasas (Ira)",
-		description = "Aumente o ataque de uma carta em +2 permanentemente, mas ela receberá o sigilo Frágil.",
+		description = "Aumente o ataque de uma carta em +2 permanentemente, mas ela receberá o selo Frágil.",
 	},
 }
 
@@ -362,7 +362,7 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 				return false, "Cartas inválidas."
 			end
 			if #donor.sigils == 0 then
-				return false, "A carta sacrificada precisa possuir pelo menos um sigilo."
+				return false, "A carta sacrificada precisa possuir pelo menos um selo."
 			end
 
 			local transferred = 0
@@ -381,7 +381,7 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			end
 			DeckService.RemoveCard(player, donorUid)
 			state.completed = true
-			state.resultMessage = `{donor.name} sacrificado. {transferred} sigilo(s) transferido(s) para {target.name}!`
+			state.resultMessage = `{donor.name} sacrificado. {transferred} selo(s) transferido(s) para {target.name}!`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "Merge" then
@@ -482,7 +482,7 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			local sigil = if math.random() < 0.5 then "Frágil" else "Maldita"
 			table.insert(card.sigils, sigil)
 			state.completed = true
-			state.resultMessage = `{card.name} recebeu o sigilo negativo: {sigil}.`
+			state.resultMessage = `{card.name} recebeu o selo negativo: {sigil}.`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "MossBank" then
@@ -600,7 +600,7 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			DeckService.RemoveCard(player, donor.uid)
 			table.insert(noble.sigils, "Aéreo")
 			state.completed = true
-			state.resultMessage = `{noble.name} recebeu o sigilo Aéreo no Altar!`
+			state.resultMessage = `{noble.name} recebeu o selo Aéreo no Altar!`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "EmberForge" then
