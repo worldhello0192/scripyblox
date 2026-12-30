@@ -72,6 +72,7 @@ local _scaleLabel: TextLabel? = nil
 local _coinHudBadge: Frame? = nil
 local _coinHudLabel: TextLabel? = nil
 local _spoilsPlayed = false
+local _bossDefeatSpoke = false
 local _spoilsLayer: Frame? = nil
 local _resourceLabel: TextLabel? = nil
 local _candlesLabel: TextLabel? = nil
@@ -413,7 +414,8 @@ local function render3DCardAtSlot(
 	lane: number,
 	slotPart: BasePart?,
 	card: CardInstance?,
-	isQueue: boolean
+	isQueue: boolean,
+	isSleeping: boolean?
 )
 	local prev = store[lane]
 	if prev and prev.part.Parent then
@@ -484,6 +486,22 @@ local function render3DCardAtSlot(
 		previewTag.TextColor3 = ThemeConfig.Colors.CandleAmber
 		previewTag.TextScaled = true
 		previewTag.Parent = v.root
+	elseif isSleeping then
+		v.root.BackgroundColor3 = Color3.fromRGB(132, 164, 170)
+		local sleepTag = Instance.new("TextLabel")
+		sleepTag.Name = "SleepTag"
+		sleepTag.Size = UDim2.new(0.92, 0, 0, 24)
+		sleepTag.Position = UDim2.new(0.5, 0, 0.5, 0)
+		sleepTag.AnchorPoint = Vector2.new(0.5, 0.5)
+		sleepTag.BackgroundColor3 = Color3.fromRGB(18, 38, 42)
+		sleepTag.BackgroundTransparency = 0.12
+		sleepTag.Font = ThemeConfig.Fonts.Title
+		sleepTag.Text = "💤 DORMINDO"
+		sleepTag.TextColor3 = ThemeConfig.SinColors.Sloth:Lerp(Color3.new(1, 1, 1), 0.35)
+		sleepTag.TextScaled = true
+		sleepTag.ZIndex = 12
+		sleepTag.Parent = v.root
+		Instance.new("UICorner", sleepTag).CornerRadius = UDim.new(0, 4)
 	end
 
 	store[lane] = {
@@ -707,9 +725,11 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 	end
 
 	for lane = 1, 4 do
-		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true)
-		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], getLaneCard(snap.enemyLanes, lane), false)
-		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], getLaneCard(snap.playerLanes, lane), false)
+		local pCard = getLaneCard(snap.playerLanes, lane)
+		local isSleeping = pCard ~= nil and snap.sleepingUids ~= nil and snap.sleepingUids[pCard.uid] == true
+		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true, false)
+		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], getLaneCard(snap.enemyLanes, lane), false, false)
+		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], pCard, false, isSleeping)
 	end
 	refreshPlayerLaneHighlights()
 
@@ -860,12 +880,19 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		elseif snap.phase == "Victory" then
 			local awarded = snap.goldAwarded or 0
 			local finalGold = snap.gold or 0
-			if not _spoilsPlayed and awarded > 0 then
+			if not _spoilsPlayed and (awarded > 0 or (snap.isBoss and snap.bossSinId and not _bossDefeatSpoke)) then
 				_spoilsPlayed = true
 				_resultModal.Visible = false
 				task.spawn(function()
 					task.wait()
-					if _spoilsLayer and _gui and _gui.Enabled then
+					if snap.isBoss and snap.bossSinId and not _bossDefeatSpoke then
+						_bossDefeatSpoke = true
+						local bDef = BossConfig.Get(snap.bossSinId)
+						if bDef and #bDef.defeatLines > 0 then
+							DialogueController.PlaySequence(bDef.name, bDef.color, bDef.defeatLines)
+						end
+					end
+					if awarded > 0 and _spoilsLayer and _gui and _gui.Enabled then
 						_spoilsLayer:ClearAllChildren()
 						local startGold = math.max(0, finalGold - awarded)
 						if _coinHudLabel then
@@ -1111,6 +1138,19 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 						task.wait(0.08)
 					end
 				end
+			elseif ev.kind == "BossDialogue" and ev.text then
+				if ev.lane then
+					local c3d = _playerCards3D[ev.lane]
+					if c3d and c3d.part.Parent then
+						spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.34, 0), "💤 Dormiu!", ThemeConfig.SinColors.Sloth)
+					end
+				end
+				if nextSnap.bossSinId then
+					local bDef = BossConfig.Get(nextSnap.bossSinId)
+					if bDef then
+						DialogueController.PlaySequence(bDef.name, bDef.color, { ev.text })
+					end
+				end
 			elseif ev.kind == "Sigil" and ev.lane and ev.sigil then
 				local store = if ev.side == "Player" then _playerCards3D else _enemyCards3D
 				local c3d = store[ev.lane]
@@ -1132,7 +1172,7 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 
 	applySnapshotToUI(nextSnap)
 
-	if nextSnap.isBoss and nextSnap.bossSinId and (nextSnap.bossPhase or 1) > prevBossPhase then
+	if nextSnap.isBoss and nextSnap.bossSinId and (nextSnap.bossPhase or 1) > prevBossPhase and nextSnap.phase ~= "Victory" and nextSnap.phase ~= "Defeat" then
 		BossVisualController.TriggerPhase2()
 		local bDef = BossConfig.Get(nextSnap.bossSinId)
 		if bDef then
@@ -1662,6 +1702,7 @@ function CombatController.Show(snapshot: CombatSnapshot)
 	_sacrificeMode = false
 	_animating = false
 	_spoilsPlayed = false
+	_bossDefeatSpoke = false
 	if _spoilsLayer then
 		_spoilsLayer:ClearAllChildren()
 	end
@@ -1802,6 +1843,7 @@ end
 function CombatController.Hide()
 	_tutorialHooks = nil
 	_spoilsPlayed = false
+	_bossDefeatSpoke = false
 	if _spoilsLayer then
 		_spoilsLayer:ClearAllChildren()
 	end

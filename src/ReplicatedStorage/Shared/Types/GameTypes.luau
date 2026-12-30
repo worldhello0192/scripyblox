@@ -98,7 +98,7 @@ export type ActiveEventSnapshot = {
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"
 
 export type CombatEvent = {
-	kind: "Play" | "Sacrifice" | "Attack" | "Damage" | "Death" | "Scale" | "Sigil" | "Turn",
+	kind: "Play" | "Sacrifice" | "Attack" | "Damage" | "Death" | "Scale" | "Sigil" | "Turn" | "BossDialogue",
 	side: "Player" | "Enemy",
 	lane: number?,
 	targetKind: ("Card" | "Direct")?,
@@ -127,6 +127,7 @@ export type CombatSnapshot = {
 	bossSinId: string?,
 	bossName: string?,
 	bossPhase: number?,
+	sleepingUids: { [string]: boolean }?,
 	gold: number?,
 	goldAwarded: number?,
 	events: { CombatEvent },

@@ -24,16 +24,17 @@ BossConfig.Definitions = {
 		name = "A Preguiça",
 		title = "O Peso da Estagnação",
 		color = ThemeConfig.SinColors.Sloth,
-		mechanicSummary = "Adormece suas criaturas a cada 2 turnos e cria obstáculos imóveis.",
+		mechanicSummary = "Começa como uma batalha normal; na Fase 2 adormece todas as suas cartas em campo por 2 turnos inteiros, com 40% de chance por turno de uma carta dormir antes de atacar.",
 		introLines = {
 			"Por que tanta pressa para sangrar sobre a madeira...",
 			"Feche os olhos. Suas cartas também merecem descansar.",
 		},
 		phase2Lines = {
-			"Já chega de agitação. O sono agora se espalha pelo tabuleiro.",
+			"Já chega de agitação... durmam todas agora, por dois turnos inteiros.",
 		},
 		defeatLines = {
-			"Mesmo imóvel... você ainda insiste em caminhar.",
+			"Parece que você possui alguma determinação dentro de você, mas sou preguiçoso demais para me esforçar de verdade.",
+			"Pode seguir em frente... Mas saiba: A Gula não é tão clemente quanto eu.",
 		},
 		victoryLines = {
 			"Descanse agora. O tabuleiro não precisa mais de você.",

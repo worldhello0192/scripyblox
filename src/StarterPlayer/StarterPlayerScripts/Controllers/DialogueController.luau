@@ -31,6 +31,8 @@ local _advanceSignal: BindableEvent? = nil
 local _floatingChars: { FloatingChar } = {}
 local _floatConn: RBXScriptConnection? = nil
 local _elapsed = 0
+local DEFAULT_RESTING_TINT = Color3.fromRGB(240, 232, 222)
+local _restingTint: Color3 = DEFAULT_RESTING_TINT
 
 local function buildColorSequence(accentColor: Color3): ColorSequence
 	local topCol = accentColor:Lerp(Color3.new(1, 1, 1), 0.34)
@@ -226,6 +228,10 @@ function DialogueController.Init()
 	_gui = gui
 end
 
+function DialogueController.SetRestingTint(color: Color3?)
+	_restingTint = color or DEFAULT_RESTING_TINT
+end
+
 function DialogueController.PlaySequence(speakerName: string, accentColor: Color3, lines: { string })
 	if not _gui or not _speakerLabel or not _textContainer or not _advanceSignal then
 		return
@@ -296,7 +302,7 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 	end
 	_gui.Enabled = false
 	if cc then
-		TweenService:Create(cc, TweenInfo.new(0.4), { TintColor = Color3.fromRGB(240, 232, 222) }):Play()
+		TweenService:Create(cc, TweenInfo.new(0.4), { TintColor = _restingTint }):Play()
 	end
 end
 

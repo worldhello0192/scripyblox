@@ -40,6 +40,7 @@ export type CombatState = {
 	bossSinId: string?,
 	bossPhase: number,
 	sleepingPlayerUids: { [string]: boolean },
+	sleepingPlayerTurns: { [string]: number },
 	boardTurns: { [string]: number },
 	evolvedUids: { [string]: boolean },
 	rewardGranted: boolean,
@@ -230,6 +231,7 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		bossSinId = state.bossSinId,
 		bossName = if bossDef then bossDef.name else nil,
 		bossPhase = state.bossPhase,
+		sleepingUids = table.clone(state.sleepingPlayerUids),
 		gold = state.currentGold,
 		goldAwarded = state.goldAwarded,
 		events = state.events,
@@ -272,6 +274,8 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 	end
 
 	lanes[lane] = nil
+	state.sleepingPlayerUids[card.uid] = nil
+	state.sleepingPlayerTurns[card.uid] = nil
 	pushEvent(state, {
 		kind = "Death",
 		side = side,
@@ -453,9 +457,13 @@ local function applyBossTurnMechanics(state: CombatState)
 		return
 	end
 
-	-- Transition to Phase 2 at Turn 3 or when player gets ahead (balance >= 2)
-	if state.bossPhase == 1 and (state.turn >= 3 or state.balance >= 2) then
+	local sin = state.bossSinId
+	local justEnteredSlothPhase2 = false
+
+	-- Only Sloth has Phase 2 implemented for now: starts as a normal battle in Phase 1
+	if sin == "Sloth" and state.bossPhase == 1 and (state.turn >= 3 or state.balance >= 2) then
 		state.bossPhase = 2
+		justEnteredSlothPhase2 = true
 		pushEvent(state, {
 			kind = "Turn",
 			side = "Enemy",
@@ -463,21 +471,44 @@ local function applyBossTurnMechanics(state: CombatState)
 		})
 	end
 
-	local sin = state.bossSinId
-	table.clear(state.sleepingPlayerUids)
-
-	if sin == "Sloth" and state.turn % 2 == 0 then
-		local maxSleep = if state.bossPhase >= 2 then 2 else 1
-		local slept = 0
-		for l = 1, LANE_COUNT do
-			local pc = state.playerLanes[l]
-			if pc and slept < maxSleep then
-				state.sleepingPlayerUids[pc.uid] = true
-				slept += 1
-				pushEvent(state, { kind = "Sigil", side = "Enemy", lane = l, text = `Preguiça adormeceu {pc.name}!` })
+	if sin == "Sloth" then
+		if justEnteredSlothPhase2 then
+			table.clear(state.sleepingPlayerTurns)
+			table.clear(state.sleepingPlayerUids)
+			for l = 1, LANE_COUNT do
+				local pc = state.playerLanes[l]
+				if pc then
+					state.sleepingPlayerTurns[pc.uid] = 2
+					state.sleepingPlayerUids[pc.uid] = true
+					pushEvent(state, {
+						kind = "Sigil",
+						side = "Player",
+						lane = l,
+						sigil = "Sono",
+						text = `{pc.name} adormeceu por 2 turnos!`,
+					})
+				end
+			end
+		else
+			-- Decrement remaining sleep turns after each full turn cycle
+			for uid, rem in table.clone(state.sleepingPlayerTurns) do
+				local nextRem = rem - 1
+				if nextRem <= 0 then
+					state.sleepingPlayerTurns[uid] = nil
+					state.sleepingPlayerUids[uid] = nil
+				else
+					state.sleepingPlayerTurns[uid] = nextRem
+					state.sleepingPlayerUids[uid] = true
+				end
 			end
 		end
-	elseif sin == "Gluttony" then
+		return
+	end
+
+	table.clear(state.sleepingPlayerUids)
+	table.clear(state.sleepingPlayerTurns)
+
+	if sin == "Gluttony" then
 		for l = 1, LANE_COUNT do
 			local ec = state.enemyLanes[l]
 			if ec and ec.currentHealth <= 2 then
@@ -684,6 +715,7 @@ function CombatService.StartCombat(
 		bossSinId = bossSinId,
 		bossPhase = 1,
 		sleepingPlayerUids = {},
+		sleepingPlayerTurns = {},
 		boardTurns = {},
 		evolvedUids = {},
 		rewardGranted = false,
@@ -912,6 +944,28 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 	state.events = {}
 	state.phase = "Resolving"
 	state.blood = 0 -- Unused blood dissipates at end of turn
+
+	-- Sloth Phase 2: 40% chance per turn that an awake attacking player card falls asleep before attacking
+	if state.isBoss and state.bossSinId == "Sloth" and state.bossPhase >= 2 then
+		local awakeAttackers: { { lane: number, card: CardInstance } } = {}
+		for lane = 1, LANE_COUNT do
+			local pc = state.playerLanes[lane]
+			if pc and not state.sleepingPlayerUids[pc.uid] and getEffectiveAttack(state, "Player", lane) > 0 then
+				table.insert(awakeAttackers, { lane = lane, card = pc })
+			end
+		end
+		if #awakeAttackers > 0 and math.random() < 0.40 then
+			local picked = awakeAttackers[math.random(1, #awakeAttackers)]
+			state.sleepingPlayerUids[picked.card.uid] = true
+			state.sleepingPlayerTurns[picked.card.uid] = 1
+			pushEvent(state, {
+				kind = "BossDialogue",
+				side = "Enemy",
+				lane = picked.lane,
+				text = `Oh, que pena, parece que sua carta {picked.card.name} dormiu, bons sonhos!`,
+			})
+		end
+	end
 
 	-- Player lanes attack 1 -> 4
 	for lane = 1, LANE_COUNT do
