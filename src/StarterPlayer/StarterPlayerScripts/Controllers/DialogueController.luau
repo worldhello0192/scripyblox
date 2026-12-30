@@ -21,6 +21,7 @@ type FloatingChar = {
 }
 
 local _gui: ScreenGui? = nil
+local _advanceBtn: TextButton? = nil
 local _speakerLabel: TextLabel? = nil
 local _textContainer: Frame? = nil
 local _hintLabel: TextLabel? = nil
@@ -138,15 +139,24 @@ function DialogueController.Init()
 	local gui = UIStyleUtil.CreateScreenGui("DarkOmensDialogueGui", 25, false)
 	gui.Enabled = false
 
-	-- Full-screen click catcher so clicking anywhere on screen advances dialogue
-	local clickCatcher = Instance.new("TextButton")
-	clickCatcher.Name = "DialogueScreenClickCatcher"
+	-- Container for vignette + floating text (never blocks center clicks during banner mode)
+	local clickCatcher = Instance.new("Frame")
+	clickCatcher.Name = "DialogueScreenOverlay"
 	clickCatcher.Size = UDim2.fromScale(1, 1)
 	clickCatcher.BackgroundTransparency = 1
-	clickCatcher.Text = ""
-	clickCatcher.AutoButtonColor = false
-	clickCatcher.ZIndex = 1
+	clickCatcher.ZIndex = 2
 	clickCatcher.Parent = gui
+
+	-- Full-screen click catcher used only during PlaySequence
+	local advanceBtn = Instance.new("TextButton")
+	advanceBtn.Name = "DialogueScreenClickCatcher"
+	advanceBtn.Size = UDim2.fromScale(1, 1)
+	advanceBtn.BackgroundTransparency = 1
+	advanceBtn.Text = ""
+	advanceBtn.AutoButtonColor = false
+	advanceBtn.ZIndex = 1
+	advanceBtn.Parent = gui
+	_advanceBtn = advanceBtn
 
 	-- Subtle dark bottom vignette without any boxy frame
 	local vignette = Instance.new("Frame")
@@ -221,9 +231,9 @@ function DialogueController.Init()
 		end
 	end
 
-	clickCatcher.Activated:Connect(triggerAdvance)
+	advanceBtn.Activated:Connect(triggerAdvance)
 	UserInputService.InputBegan:Connect(function(input, processed)
-		if processed then
+		if processed or not advanceBtn.Visible then
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.Return then
@@ -259,6 +269,10 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 
 	_speakerLabel.Text = string.upper(speakerName)
 	_speakerLabel.TextColor3 = if isDarkGrad then Color3.fromRGB(145, 145, 152) else accentColor:Lerp(Color3.new(1, 1, 1), 0.25)
+	if _advanceBtn then
+		_advanceBtn.Visible = true
+		_advanceBtn.Active = true
+	end
 	_gui.Enabled = true
 
 	if not _floatConn then
@@ -320,6 +334,74 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 	_gui.Enabled = false
 	if cc then
 		TweenService:Create(cc, TweenInfo.new(0.4), { TintColor = _restingTint }):Play()
+	end
+end
+
+-- Non-blocking prompt banner (allows clicking cards in center while entity speaks)
+function DialogueController.ShowPromptBanner(speakerName: string, accentColor: Color3, line: string, options: DialogueOptions?)
+	if not _gui or not _speakerLabel or not _textContainer then
+		return
+	end
+	local isDarkGrad = options ~= nil and options.darkGradient == true
+	local voicePitchBase = if options and options.voicePitch then options.voicePitch else 0.72
+	local strokeCol = if options and options.textStrokeColor then options.textStrokeColor elseif isDarkGrad then Color3.fromRGB(72, 72, 78) else nil
+
+	_waitingAdvance = false
+	_skipTypewriter = false
+	if _advanceBtn then
+		_advanceBtn.Visible = false
+		_advanceBtn.Active = false
+	end
+	if _hintLabel then
+		_hintLabel.Visible = false
+	end
+
+	_speakerLabel.Text = string.upper(speakerName)
+	_speakerLabel.TextColor3 = if isDarkGrad then Color3.fromRGB(145, 145, 152) else accentColor:Lerp(Color3.new(1, 1, 1), 0.25)
+	_gui.Enabled = true
+
+	if not _floatConn then
+		_floatConn = RunService.RenderStepped:Connect(function(dt: number)
+			_elapsed += dt
+			for _, fc in _floatingChars do
+				if fc.label.Parent then
+					local dy = math.sin(_elapsed * 3.1 + fc.phase) * 3.2
+					local rot = math.cos(_elapsed * 2.3 + fc.phase * 0.8) * 1.4
+					fc.label.Position = UDim2.new(fc.basePos.X.Scale, fc.basePos.X.Offset, fc.basePos.Y.Scale, dy)
+					fc.label.Rotation = rot
+				end
+			end
+		end)
+	end
+
+	local charLabels = buildFloatingWordContainers(line, accentColor, isDarkGrad, strokeCol)
+	task.spawn(function()
+		for idx, lbl in charLabels do
+			if not lbl.Parent then
+				break
+			end
+			lbl.TextTransparency = 0
+			lbl.TextStrokeTransparency = 0.15
+			if idx % 3 == 1 then
+				AudioController.PlaySFX("Hover", voicePitchBase + math.random() * 0.08, if isDarkGrad then 0.24 else 0.16)
+			end
+			task.wait(0.022)
+		end
+	end)
+end
+
+function DialogueController.HidePromptBanner()
+	clearFloatingChars()
+	if _floatConn then
+		_floatConn:Disconnect()
+		_floatConn = nil
+	end
+	if _advanceBtn then
+		_advanceBtn.Visible = true
+		_advanceBtn.Active = true
+	end
+	if _gui then
+		_gui.Enabled = false
 	end
 end
 

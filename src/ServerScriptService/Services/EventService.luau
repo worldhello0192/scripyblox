@@ -474,23 +474,63 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "Shred" then
-		if action == "AcceptShred" then
-			local pool: { CardInstance } = {}
-			for _, c in deck.cards do
-				if c.definitionId ~= "Squirrel" then
-					table.insert(pool, c)
-				end
+		local function isEligibleShredOffering(c: CardInstance): boolean
+			if c.definitionId == "Squirrel" or c.definitionId == "Stone" then
+				return false
 			end
-			local victim = if #pool > 0 then pool[math.random(1, #pool)] else deck.cards[1]
+			if c.species == "Esquilo" or c.species == "Pedra" then
+				return false
+			end
+			if c.race == "Sacrifício" or (c.race :: string) == "Objeto" then
+				return false
+			end
+			return c.resourceType == "Blood" and c.cost >= 1
+		end
+
+		if action == "SacrificeShred" then
+			local uid = payload.cardUid
+			if type(uid) ~= "string" then
+				return false, "Selecione uma carta para ofertar."
+			end
+			local victim = DeckService.FindCard(player, uid)
+			if not victim or not isEligibleShredOffering(victim) then
+				return false, "Apenas criaturas vivas de custo 1+ de sangue podem ser ofertadas."
+			end
 			local victimName = victim.name
-			if #deck.cards > 1 then
-				DeckService.RemoveCard(player, victim.uid)
-			end
 			local rewardDef = CardCatalog.Get("Squirrel")
 			if rewardDef then
 				DeckService.AddCardFromDef(player, rewardDef)
 			end
+			DeckService.RemoveCard(player, uid)
 			state.completed = true
+			state.rewardCardName = "Esquilo"
+			state.resultMessage = `{victimName} foi consumida no ritual. Você recebeu 1 Esquilo.`
+			return true, buildSnapshot(player, state)
+		elseif action == "NoOfferingLeave" then
+			state.completed = true
+			state.resultMessage = "Nenhuma oferenda digna foi apresentada."
+			return true, buildSnapshot(player, state)
+		elseif action == "AcceptShred" then
+			local pool: { CardInstance } = {}
+			for _, c in deck.cards do
+				if isEligibleShredOffering(c) then
+					table.insert(pool, c)
+				end
+			end
+			if #pool == 0 then
+				state.completed = true
+				state.resultMessage = "Nenhuma oferenda digna foi apresentada."
+				return true, buildSnapshot(player, state)
+			end
+			local victim = pool[math.random(1, #pool)]
+			local victimName = victim.name
+			local rewardDef = CardCatalog.Get("Squirrel")
+			if rewardDef then
+				DeckService.AddCardFromDef(player, rewardDef)
+			end
+			DeckService.RemoveCard(player, victim.uid)
+			state.completed = true
+			state.rewardCardName = "Esquilo"
 			state.resultMessage = `{victimName} foi triturado. Você recebeu 1 Esquilo.`
 			return true, buildSnapshot(player, state)
 		end
