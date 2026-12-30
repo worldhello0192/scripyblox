@@ -94,6 +94,8 @@ export type ActiveEventSnapshot = {
 	completed: boolean,
 	resultMessage: string?,
 	rewardCardName: string?,
+	cursedCardUid: string?,
+	cursedSigilName: string?,
 }
 
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"

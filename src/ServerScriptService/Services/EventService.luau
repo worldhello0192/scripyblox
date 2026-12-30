@@ -29,6 +29,8 @@ export type ActiveEventState = {
 	completed: boolean,
 	resultMessage: string?,
 	rewardCardName: string?,
+	cursedCardUid: string?,
+	cursedSigilName: string?,
 }
 
 local EventService = {}
@@ -115,6 +117,8 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 		completed = state.completed,
 		resultMessage = state.resultMessage,
 		rewardCardName = state.rewardCardName,
+		cursedCardUid = state.cursedCardUid,
+		cursedSigilName = state.cursedSigilName,
 	}
 end
 
@@ -517,7 +521,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			local sigil = if math.random() < 0.5 then "Frágil" else "Maldita"
 			table.insert(card.sigils, sigil)
 			state.completed = true
-			state.resultMessage = `{card.name} recebeu o selo negativo: {sigil}.`
+			state.cursedCardUid = card.uid
+			state.cursedSigilName = sigil
+			state.resultMessage = `{card.name} recebeu {sigil}.`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "MossBank" then
