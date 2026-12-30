@@ -26,6 +26,8 @@ export type CameraMode =
 	| "ShredFocus"
 	| "ShredDeckPick"
 	| "ShredZoom"
+	| "StatLossFocus"
+	| "StatLossZoom"
 	| "ShopTopDown"
 	| "TableMap"
 
@@ -61,6 +63,9 @@ local _mergeDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.n
 local _shredFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.75, 4.10), Vector3.new(0, 4.05, -0.35))
 local _shredDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
 local _shredZoomCFrame = CFrame.lookAt(Vector3.new(0, 4.86, 1.92), Vector3.new(0, 3.90, 0.05))
+-- [StatLoss] Empty wooden table turned into cursed graveyard with central tomb & crosses
+local _statLossFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.78, 4.15), Vector3.new(0, 4.05, -0.25))
+local _statLossZoomCFrame = CFrame.lookAt(Vector3.new(0, 5.35, 3.25), Vector3.new(0, 4.02, -0.20))
 -- [Shop] Overhead top-down view framing the 2x4 cards grid + Coin Pot on the left (up = -Z prevents lookAt flip)
 local _shopTopDownCFrame = CFrame.lookAt(Vector3.new(-0.15, 9.10, 0.22), Vector3.new(-0.15, 3.50, 0.14), Vector3.new(0, 0, -1))
 -- Top-down parchment map angle
@@ -142,6 +147,10 @@ function CameraController.SetMode(mode: CameraMode)
 		_targetBaseCFrame = _shredDeckPickCFrame
 	elseif mode == "ShredZoom" then
 		_targetBaseCFrame = _shredZoomCFrame
+	elseif mode == "StatLossFocus" then
+		_targetBaseCFrame = _statLossFocusCFrame
+	elseif mode == "StatLossZoom" then
+		_targetBaseCFrame = _statLossZoomCFrame
 	elseif mode == "ShopTopDown" then
 		_targetBaseCFrame = _shopTopDownCFrame
 	elseif mode == "TableMap" then
@@ -213,17 +222,17 @@ function CameraController.Start()
 			then 54
 			elseif _mode == "CombatBoardTopDown"
 			then 52
-			elseif _mode == "ShredZoom"
-			then 39
-			elseif _mode == "CampfireFocus" or _mode == "BanquetFocus" or _mode == "MossFocus" or _mode == "MergeFocus" or _mode == "ShredFocus"
+			elseif _mode == "ShredZoom" or _mode == "StatLossZoom"
+			then 38
+			elseif _mode == "CampfireFocus" or _mode == "BanquetFocus" or _mode == "MossFocus" or _mode == "MergeFocus" or _mode == "ShredFocus" or _mode == "StatLossFocus"
 			then 52
 			elseif _mode == "CampfireDeckPick" or _mode == "BanquetDeckPick" or _mode == "MergeDeckPick" or _mode == "ShredDeckPick"
 			then 55
 			elseif _mode == "TableMap"
 			then 48
 			else 58
-		local fovSpeed = if _mode == "ShredZoom" then 2.2 else 7.5
-		local posSpeed = if _mode == "ShredZoom" then 2.2 else 7.2
+		local fovSpeed = if _mode == "ShredZoom" or _mode == "StatLossZoom" then 2.4 else 7.5
+		local posSpeed = if _mode == "ShredZoom" or _mode == "StatLossZoom" then 2.4 else 7.2
 		camera.FieldOfView = camera.FieldOfView + (targetFov - camera.FieldOfView) * math.clamp(dt * fovSpeed, 0, 1)
 		local camAlpha = 1 - math.exp(-dt * posSpeed)
 		_baseCFrame = _baseCFrame:Lerp(_targetBaseCFrame, camAlpha)

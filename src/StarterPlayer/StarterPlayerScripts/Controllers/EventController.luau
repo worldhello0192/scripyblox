@@ -23,6 +23,7 @@ local SeloJournalController = require(script.Parent.SeloJournalController)
 local Shop3DView = require(script.Parent.Shop3DView)
 local Shred3DView = require(script.Parent.Shred3DView)
 local SlothSceneryController = require(script.Parent.SlothSceneryController)
+local StatLoss3DView = require(script.Parent.StatLoss3DView)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
@@ -503,6 +504,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Merge3DView.Cleanup()
 		NegativeSigilView.Cleanup()
 		Shred3DView.Cleanup()
+		StatLoss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		if _dioramaStage then _dioramaStage.Visible = false end
@@ -522,6 +524,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Merge3DView.Cleanup()
 		NegativeSigilView.Cleanup()
 		Shred3DView.Cleanup()
+		StatLoss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
@@ -540,6 +543,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Merge3DView.Cleanup()
 		NegativeSigilView.Cleanup()
 		Shred3DView.Cleanup()
+		StatLoss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
@@ -558,6 +562,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Moss3DView.Cleanup()
 		NegativeSigilView.Cleanup()
 		Shred3DView.Cleanup()
+		StatLoss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
@@ -576,6 +581,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Merge3DView.Cleanup()
 		NegativeSigilView.Cleanup()
 		Shred3DView.Cleanup()
+		StatLoss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
@@ -594,6 +600,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Merge3DView.Cleanup()
 		NegativeSigilView.Cleanup()
 		Shred3DView.Cleanup()
+		StatLoss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
@@ -612,6 +619,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Moss3DView.Cleanup()
 		Merge3DView.Cleanup()
 		NegativeSigilView.Cleanup()
+		StatLoss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
@@ -630,11 +638,31 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Moss3DView.Cleanup()
 		Merge3DView.Cleanup()
 		Shred3DView.Cleanup()
+		StatLoss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
 		setCombatPropsHiddenForCampfire(true)
 		NegativeSigilView.Render(_dioramaStage, snap, sendAction, function()
+			EventController.Hide()
+			_onDone()
+		end)
+		return
+	end
+
+	if snap.kind == "StatLoss" and _dioramaStage and _panel then
+		Shop3DView.Cleanup()
+		Altar3DView.Cleanup()
+		Banquet3DView.Cleanup()
+		Moss3DView.Cleanup()
+		Merge3DView.Cleanup()
+		Shred3DView.Cleanup()
+		NegativeSigilView.Cleanup()
+		DesertSceneryController.SetActive(false)
+		SlothSceneryController.SetActive(false)
+		_panel.Visible = false
+		setCombatPropsHiddenForCampfire(true)
+		StatLoss3DView.Render(_dioramaStage, snap, sendAction, function()
 			EventController.Hide()
 			_onDone()
 		end)
@@ -648,6 +676,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 	Merge3DView.Cleanup()
 	NegativeSigilView.Cleanup()
 	Shred3DView.Cleanup()
+	StatLoss3DView.Cleanup()
 	if _dioramaStage then _dioramaStage.Visible = false end
 	setCombatPropsHiddenForCampfire(false)
 	if _panel then _panel.Visible = true end
@@ -770,7 +799,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 				end,
 			})
 		end
-	elseif snap.kind == "Trophy" or snap.kind == "StatLoss" or snap.kind == "WaterMirror" or snap.kind == "EmberForge" then
+	elseif snap.kind == "WaterMirror" or snap.kind == "EmberForge" then
 		for _, card in snap.deck do
 			local row = Instance.new("Frame")
 			row.Size = UDim2.new(1, 0, 0, 38)
@@ -789,14 +818,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 			lbl.Text = `{card.name} (⚔{card.attack} ♥{card.maxHealth})`
 			lbl.Parent = row
 
-			if snap.kind == "Trophy" then
-				UIStyleUtil.CreateActionButton(row, "ENTREGAR", UDim2.new(0, 130, 0, 30), UDim2.new(0.84, 0, 0.5, 0), {
-					onClick = function()
-						local nextSnap = sendAction({ action = "GiveTrophy", cardUid = card.uid })
-						if nextSnap then renderEvent(nextSnap) end
-					end,
-				})
-			elseif snap.kind == "WaterMirror" then
+			if snap.kind == "WaterMirror" then
 				UIStyleUtil.CreateActionButton(row, "COPIAR", UDim2.new(0, 130, 0, 30), UDim2.new(0.84, 0, 0.5, 0), {
 					onClick = function()
 						local nextSnap = sendAction({ action = "MirrorCard", cardUid = card.uid })
@@ -988,6 +1010,7 @@ function EventController.Show(snap: ActiveEventSnapshot)
 	Moss3DView.ResetState()
 	Merge3DView.ResetSelections()
 	Shred3DView.ResetState()
+	StatLoss3DView.ResetState()
 	_gui.Enabled = true
 	renderEvent(snap)
 end
@@ -1002,6 +1025,7 @@ function EventController.Hide()
 	Merge3DView.Cleanup()
 	NegativeSigilView.Cleanup()
 	Shred3DView.Cleanup()
+	StatLoss3DView.Cleanup()
 	setCampfireDioramaVisible(false)
 	setCombatPropsHiddenForCampfire(false)
 	CameraController.SetMode("TableCombat")

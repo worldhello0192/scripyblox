@@ -16,7 +16,6 @@ EventConfig.Categories = {
 	SacrificeSigil = "Positive",
 	Merge = "Positive",
 	Campfire = "Risk",
-	Trophy = "Negative",
 	Shred = "Negative",
 	StatLoss = "Negative",
 	NegativeSigil = "Negative",
@@ -25,7 +24,6 @@ EventConfig.Categories = {
 EventConfig.GeneralEventPool = {
 	"SacrificeSigil",
 	"Merge",
-	"Trophy",
 	"Shred",
 	"StatLoss",
 	"NegativeSigil",

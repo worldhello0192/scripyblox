@@ -42,6 +42,19 @@ local _clickConn: RBXScriptConnection? = nil
 local _animConn: RBXScriptConnection? = nil
 local _elapsed = 0
 
+local function isLivingCreatureForBanquet(card: CardInstance): boolean
+	if card.definitionId == "Squirrel" or card.definitionId == "CopySquirrel" or card.definitionId == "Stone" or card.definitionId == "GreedStone" then
+		return false
+	end
+	if card.species == "Esquilo" or card.species == "Pedra" then
+		return false
+	end
+	if card.race == "Sacrifício" or (card.race :: string) == "Objeto" or (card.race :: string) == "Fome" then
+		return false
+	end
+	return true
+end
+
 local function ensureBanquetModel(): Model?
 	local room = Workspace:FindFirstChild("DarkOmensRoom")
 	if not room then
@@ -509,7 +522,13 @@ function Banquet3DView.Render(
 		return
 	end
 
-	local hasEnoughCards = #snap.deck >= 2
+	local livingCount = 0
+	for _, c in snap.deck do
+		if isLivingCreatureForBanquet(c) then
+			livingCount += 1
+		end
+	end
+	local hasEnoughCards = livingCount >= 2
 	if not hasEnoughCards then
 		setArrowVisible(false)
 		hText.Text = "MESA DO BANQUETE — Você precisa de ao menos 2 cartas para realizar o banquete."
@@ -652,7 +671,8 @@ function Banquet3DView.Render(
 
 	for idx, card in snap.deck do
 		local isChoosingFood = (foodCard == nil)
-		local eligible = if isChoosingFood then true else (card.uid ~= _foodUid)
+		local isLiving = isLivingCreatureForBanquet(card)
+		local eligible = isLiving and (if isChoosingFood then true else (card.uid ~= _foodUid))
 
 		local wrapper = Instance.new("TextButton")
 		wrapper.Name = `BanquetPickCard_{idx}`
@@ -689,9 +709,9 @@ function Banquet3DView.Render(
 			tag.Size = UDim2.new(0.86, 0, 0, 24)
 			tag.Position = UDim2.fromScale(0.5, 0.5)
 			tag.AnchorPoint = Vector2.new(0.5, 0.5)
-			tag.BackgroundColor3 = ThemeConfig.Colors.BloodCrimson
+			tag.BackgroundColor3 = if not isLiving then Color3.fromRGB(48, 44, 42) else ThemeConfig.Colors.BloodCrimson
 			tag.Font = ThemeConfig.Fonts.Title
-			tag.Text = "NO PRATO"
+			tag.Text = if not isLiving then "NÃO ACEITA" else "NO PRATO"
 			tag.TextColor3 = ThemeConfig.Colors.BoneWhite
 			tag.TextScaled = true
 			tag.ZIndex = 11

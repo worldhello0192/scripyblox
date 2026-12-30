@@ -32,6 +32,8 @@ export type ActiveEventState = {
 	rewardCard: CardInstance?,
 	cursedCardUid: string?,
 	cursedSigilName: string?,
+	statLossCardUid: string?,
+	statLossDestroyed: boolean?,
 }
 
 local EventService = {}
@@ -55,10 +57,6 @@ local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 	Merge = {
 		title = "Fusão de Sangue",
 		description = "Una duas criaturas da mesma espécie em uma única entidade mais poderosa.",
-	},
-	Trophy = {
-		title = "O Colecionador de Troféus",
-		description = "A criatura diante de você exige uma carta do seu baralho como troféu. Ela poderá usá-la contra você depois.",
 	},
 	Shred = {
 		title = "Mandíbula Trituradora",
@@ -121,6 +119,8 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 		rewardCard = state.rewardCard,
 		cursedCardUid = state.cursedCardUid,
 		cursedSigilName = state.cursedSigilName,
+		statLossCardUid = state.statLossCardUid,
+		statLossDestroyed = state.statLossDestroyed,
 	}
 end
 
@@ -186,7 +186,6 @@ local function pickGeneralEventKind(player: Player): EventKind
 	-- Prevent back-to-back extreme negative events
 	if consecutiveNeg < 2 then
 		local w = math.round(14 * negWeight)
-		table.insert(candidates, { kind = "Trophy", weight = w })
 		table.insert(candidates, { kind = "Shred", weight = w })
 		table.insert(candidates, { kind = "StatLoss", weight = w })
 		table.insert(candidates, { kind = "NegativeSigil", weight = w })
@@ -460,21 +459,6 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			state.resultMessage = `Fusão concluída! {cardA.name} agora tem {cardA.attack} ATQ / {cardA.maxHealth} VIDA.`
 			return true, buildSnapshot(player, state)
 		end
-	elseif state.kind == "Trophy" then
-		if action == "GiveTrophy" then
-			local uid = payload.cardUid
-			if type(uid) ~= "string" then
-				return false, "Selecione uma carta."
-			end
-			local removed = DeckService.RemoveCard(player, uid)
-			if not removed then
-				return false, "Você precisa manter pelo menos 1 carta no baralho."
-			end
-			table.insert(deck.trophyCards, removed)
-			state.completed = true
-			state.resultMessage = `A entidade levou {removed.name} como troféu.`
-			return true, buildSnapshot(player, state)
-		end
 	elseif state.kind == "Shred" then
 		local function isEligibleShredOffering(c: CardInstance): boolean
 			if c.definitionId == "Squirrel" or c.definitionId == "Stone" then
@@ -537,24 +521,75 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "StatLoss" then
-		if action == "ApplyLoss" then
-			local uid = payload.cardUid
+		local function isLivingCreatureForStatLoss(c: CardInstance): boolean
+			if c.definitionId == "Squirrel" or c.definitionId == "CopySquirrel" or c.definitionId == "Stone" or c.definitionId == "GreedStone" then
+				return false
+			end
+			if c.species == "Esquilo" or c.species == "Pedra" then
+				return false
+			end
+			if c.race == "Sacrifício" or (c.race :: string) == "Objeto" or (c.race :: string) == "Fome" then
+				return false
+			end
+			return true
+		end
+
+		if action == "PickStatLossCard" then
+			if not state.statLossCardUid then
+				local pool: { CardInstance } = {}
+				for _, c in deck.cards do
+					if isLivingCreatureForStatLoss(c) then
+						table.insert(pool, c)
+					end
+				end
+				if #pool == 0 then
+					state.completed = true
+					state.resultMessage = "Nenhuma criatura viva elegível no baralho."
+					return true, buildSnapshot(player, state)
+				end
+				local picked = pool[math.random(1, #pool)]
+				state.statLossCardUid = picked.uid
+			end
+			return true, buildSnapshot(player, state)
+		elseif action == "NoStatLossTarget" then
+			state.completed = true
+			state.resultMessage = "Nenhuma criatura viva elegível no baralho."
+			return true, buildSnapshot(player, state)
+		elseif action == "ApplyLoss" then
+			local uid = payload.cardUid or state.statLossCardUid
 			local stat = payload.stat
 			if type(uid) ~= "string" then
 				return false, "Selecione uma carta."
 			end
 			local card = DeckService.FindCard(player, uid)
-			if not card then
-				return false, "Carta não encontrada."
+			if not card or not isLivingCreatureForStatLoss(card) then
+				return false, "Esquilos, pedras e objetos não podem ser escolhidos."
 			end
 			if stat == "Attack" then
 				card.attack = math.max(0, card.attack - 1)
+				state.statLossDestroyed = false
+				state.completed = true
+				state.resultMessage = `{card.name} perdeu 1 de Ataque ({card.attack} ATQ / {card.maxHealth} VIDA).`
 			else
-				card.maxHealth = math.max(1, card.maxHealth - 1)
-				card.currentHealth = math.min(card.currentHealth, card.maxHealth)
+				if card.maxHealth <= 1 then
+					state.statLossDestroyed = true
+					if #deck.cards <= 1 then
+						local sq = CardCatalog.Get("Squirrel")
+						if sq then
+							DeckService.AddCardFromDef(player, sq)
+						end
+					end
+					DeckService.RemoveCard(player, uid)
+					state.completed = true
+					state.resultMessage = `{card.name} não resistiu à maldição e foi destruída!`
+				else
+					card.maxHealth -= 1
+					card.currentHealth = math.min(card.currentHealth, card.maxHealth)
+					state.statLossDestroyed = false
+					state.completed = true
+					state.resultMessage = `{card.name} perdeu 1 de Vida ({card.attack} ATQ / {card.maxHealth} VIDA).`
+				end
 			end
-			state.completed = true
-			state.resultMessage = `{card.name} sofreu perda permanente ({card.attack} ATQ / {card.maxHealth} VIDA).`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "NegativeSigil" then
@@ -589,18 +624,40 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "BanquetTable" then
+		local function isLivingCreatureForBanquet(c: CardInstance): boolean
+			if c.definitionId == "Squirrel" or c.definitionId == "CopySquirrel" or c.definitionId == "Stone" or c.definitionId == "GreedStone" then
+				return false
+			end
+			if c.species == "Esquilo" or c.species == "Pedra" then
+				return false
+			end
+			if c.race == "Sacrifício" or (c.race :: string) == "Objeto" or (c.race :: string) == "Fome" then
+				return false
+			end
+			return true
+		end
+
 		if action == "Leave" then
-			if #deck.cards >= 2 then
+			local livingCount = 0
+			for _, c in deck.cards do
+				if isLivingCreatureForBanquet(c) then
+					livingCount += 1
+				end
+			end
+			if livingCount >= 2 then
 				return false, "O Banquete da Gula é obrigatório!"
 			end
 			state.completed = true
-			state.resultMessage = "Sem criaturas suficientes para o banquete."
+			state.resultMessage = "Sem criaturas vivas suficientes para o banquete."
 			return true, buildSnapshot(player, state)
 		elseif action == "Devour" then
 			local eater = DeckService.FindCard(player, tostring(payload.eaterUid))
 			local food = DeckService.FindCard(player, tostring(payload.foodUid))
 			if not eater or not food or eater.uid == food.uid then
 				return false, "Escolha duas cartas diferentes."
+			end
+			if not isLivingCreatureForBanquet(eater) or not isLivingCreatureForBanquet(food) then
+				return false, "Esquilos, pedras e objetos não podem ser escolhidos no banquete!"
 			end
 			local atkGain = math.floor(food.attack / 2)
 			local hpGain = math.max(1, math.floor(food.maxHealth / 2))

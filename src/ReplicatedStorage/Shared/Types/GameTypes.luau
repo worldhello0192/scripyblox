@@ -63,7 +63,6 @@ export type EventKind =
 	| "Shop"
 	| "SacrificeSigil"
 	| "Merge"
-	| "Trophy"
 	| "Shred"
 	| "StatLoss"
 	| "NegativeSigil"
@@ -97,6 +96,8 @@ export type ActiveEventSnapshot = {
 	rewardCard: CardInstance?,
 	cursedCardUid: string?,
 	cursedSigilName: string?,
+	statLossCardUid: string?,
+	statLossDestroyed: boolean?,
 }
 
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"

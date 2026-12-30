@@ -39,7 +39,6 @@ local EVENTS = {
 	{ id = "Shop", label = "Vendedora" },
 	{ id = "SacrificeSigil", label = "Altar Sacrifício" },
 	{ id = "Merge", label = "Fusão" },
-	{ id = "Trophy", label = "Troféu" },
 	{ id = "Shred", label = "Trituradora" },
 	{ id = "StatLoss", label = "Perda Atributo" },
 	{ id = "NegativeSigil", label = "Marca Sombria" },
