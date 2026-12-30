@@ -21,6 +21,8 @@ export type CameraMode =
 	| "BanquetFocus"
 	| "BanquetDeckPick"
 	| "MossFocus"
+	| "MergeFocus"
+	| "MergeDeckPick"
 	| "ShopTopDown"
 	| "TableMap"
 
@@ -49,6 +51,9 @@ local _banquetFocusCFrame = CFrame.lookAt(Vector3.new(0, 6.18, 3.88), Vector3.ne
 local _banquetDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
 -- [Moss] Lush green forest floor with central mossy fallen log & dark neon arrow
 local _mossFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.95, 3.85), Vector3.new(0, 3.92, -0.05))
+-- [Merge] Stone fusion altar surrounded by glowing mushrooms + two orange-yellow arrows
+local _mergeFocusCFrame = CFrame.lookAt(Vector3.new(0, 6.22, 3.55), Vector3.new(0, 3.95, -0.08))
+local _mergeDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
 -- [Shop] Overhead top-down view framing the 2x4 cards grid + Coin Pot on the left (up = -Z prevents lookAt flip)
 local _shopTopDownCFrame = CFrame.lookAt(Vector3.new(-0.15, 9.10, 0.22), Vector3.new(-0.15, 3.50, 0.14), Vector3.new(0, 0, -1))
 -- Top-down parchment map angle
@@ -120,6 +125,10 @@ function CameraController.SetMode(mode: CameraMode)
 		_targetBaseCFrame = _banquetDeckPickCFrame
 	elseif mode == "MossFocus" then
 		_targetBaseCFrame = _mossFocusCFrame
+	elseif mode == "MergeFocus" then
+		_targetBaseCFrame = _mergeFocusCFrame
+	elseif mode == "MergeDeckPick" then
+		_targetBaseCFrame = _mergeDeckPickCFrame
 	elseif mode == "ShopTopDown" then
 		_targetBaseCFrame = _shopTopDownCFrame
 	elseif mode == "TableMap" then
@@ -191,9 +200,9 @@ function CameraController.Start()
 			then 54
 			elseif _mode == "CombatBoardTopDown"
 			then 52
-			elseif _mode == "CampfireFocus" or _mode == "BanquetFocus" or _mode == "MossFocus"
+			elseif _mode == "CampfireFocus" or _mode == "BanquetFocus" or _mode == "MossFocus" or _mode == "MergeFocus"
 			then 52
-			elseif _mode == "CampfireDeckPick" or _mode == "BanquetDeckPick"
+			elseif _mode == "CampfireDeckPick" or _mode == "BanquetDeckPick" or _mode == "MergeDeckPick"
 			then 55
 			elseif _mode == "TableMap"
 			then 48
@@ -214,6 +223,7 @@ function CameraController.Start()
 					or _mode == "CombatBoardTopDown"
 					or _mode == "CampfireDeckPick"
 					or _mode == "BanquetDeckPick"
+					or _mode == "MergeDeckPick"
 				then 0.20
 				else 0.72
 			local maxYaw = math.rad(3.8 * _sensitivity * parallaxScale)

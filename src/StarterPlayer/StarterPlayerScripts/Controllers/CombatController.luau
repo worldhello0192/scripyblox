@@ -476,6 +476,7 @@ local function render3DCardAtSlot(
 		resourceType = card.resourceType,
 		sigils = card.sigils,
 		unobtainable = (card.definitionId == "Starvation" or card.race == "Fome"),
+		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 	})
 	CardView.Register3DCard(part, sgui, v.root)
 	if card.definitionId == "Starvation" then
@@ -588,6 +589,7 @@ local function animate3DCardFlyIn(card: CardInstance, slotPart: BasePart)
 		cost = card.cost,
 		resourceType = card.resourceType,
 		sigils = card.sigils,
+		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 	})
 	CardView.Register3DCard(part, sgui, v.root)
 
@@ -742,7 +744,11 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 	end
 	if _candlesLabel then
 		local icons = string.rep("🕯", curCandles) .. string.rep("✕", math.max(0, maxC - curCandles))
-		_candlesLabel.Text = `Velas: {icons}`
+		if snap.isBoss then
+			_candlesLabel.Text = `Velas: {icons}   •   {snap.bossName or "Chefe"} (Fase {snap.bossPhase or 1}/2)`
+		else
+			_candlesLabel.Text = `Velas: {icons}`
+		end
 		_candlesLabel.TextColor3 = if curCandles <= 1 then ThemeConfig.Colors.BloodCrimson else ThemeConfig.Colors.CandleAmber
 	end
 
@@ -807,6 +813,7 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 				cost = card.cost,
 				resourceType = card.resourceType,
 				sigils = card.sigils,
+				isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 			})
 
 			local isSelected = (_selectedCardUid == card.uid)
@@ -1194,6 +1201,12 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 						DialogueController.PlaySequence(bDef.name, bDef.color, { ev.text })
 					end
 				end
+			elseif ev.kind == "Scale" and (ev.amount or 0) == 0 then
+				shownBalance = 0
+				updateBalanceVisual(0)
+				spawnScalePopup("Fase 2 do Chefe!", ThemeConfig.Colors.CandleAmber)
+				CameraController.Shake(0.14, 0.25)
+				task.wait(0.28)
 			elseif ev.kind == "Sigil" and ev.lane and ev.sigil then
 				local store = if ev.side == "Player" then _playerCards3D else _enemyCards3D
 				local c3d = store[ev.lane]

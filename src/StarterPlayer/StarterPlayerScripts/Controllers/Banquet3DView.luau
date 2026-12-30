@@ -347,6 +347,7 @@ local function spawnCard3D(name: string, card: CardInstance, cframe: CFrame, onP
 		cost = card.cost,
 		resourceType = card.resourceType,
 		sigils = card.sigils,
+		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 	})
 
 	if onPlateTint then
@@ -672,6 +673,7 @@ function Banquet3DView.Render(
 			cost = card.cost,
 			resourceType = card.resourceType,
 			sigils = card.sigils,
+			isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 		})
 
 		if not eligible then

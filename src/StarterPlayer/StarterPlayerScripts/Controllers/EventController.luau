@@ -16,6 +16,7 @@ local Banquet3DView = require(script.Parent.Banquet3DView)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
+local Merge3DView = require(script.Parent.Merge3DView)
 local Moss3DView = require(script.Parent.Moss3DView)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local Shop3DView = require(script.Parent.Shop3DView)
@@ -176,6 +177,7 @@ local function renderCardOn3DHearth(card: CardInstance?)
 		cost = card.cost,
 		resourceType = card.resourceType,
 		sigils = card.sigils,
+		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 	})
 
 	_campfireCard3DPart = part
@@ -369,6 +371,7 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 			cost = card.cost,
 			resourceType = card.resourceType,
 			sigils = card.sigils,
+			isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 		})
 
 		wrapper.MouseEnter:Connect(function()
@@ -495,6 +498,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Altar3DView.Cleanup()
 		Banquet3DView.Cleanup()
 		Moss3DView.Cleanup()
+		Merge3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		if _dioramaStage then _dioramaStage.Visible = false end
@@ -511,6 +515,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Altar3DView.Cleanup()
 		Banquet3DView.Cleanup()
 		Moss3DView.Cleanup()
+		Merge3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
@@ -526,6 +531,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Shop3DView.Cleanup()
 		Banquet3DView.Cleanup()
 		Moss3DView.Cleanup()
+		Merge3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
@@ -537,10 +543,27 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		return
 	end
 
+	if snap.kind == "Merge" and _dioramaStage and _panel then
+		Shop3DView.Cleanup()
+		Altar3DView.Cleanup()
+		Banquet3DView.Cleanup()
+		Moss3DView.Cleanup()
+		DesertSceneryController.SetActive(false)
+		SlothSceneryController.SetActive(false)
+		_panel.Visible = false
+		setCombatPropsHiddenForCampfire(true)
+		Merge3DView.Render(_dioramaStage, snap, sendAction, function()
+			EventController.Hide()
+			_onDone()
+		end)
+		return
+	end
+
 	if snap.kind == "BanquetTable" and _dioramaStage and _panel then
 		Shop3DView.Cleanup()
 		Altar3DView.Cleanup()
 		Moss3DView.Cleanup()
+		Merge3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
@@ -556,6 +579,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Shop3DView.Cleanup()
 		Altar3DView.Cleanup()
 		Banquet3DView.Cleanup()
+		Merge3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
 		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
@@ -571,6 +595,7 @@ local function renderEvent(snap: ActiveEventSnapshot)
 	Altar3DView.Cleanup()
 	Banquet3DView.Cleanup()
 	Moss3DView.Cleanup()
+	Merge3DView.Cleanup()
 	if _dioramaStage then _dioramaStage.Visible = false end
 	setCombatPropsHiddenForCampfire(false)
 	if _panel then _panel.Visible = true end
@@ -909,6 +934,7 @@ function EventController.Show(snap: ActiveEventSnapshot)
 	Altar3DView.ResetSelections()
 	Banquet3DView.ResetSelections()
 	Moss3DView.ResetState()
+	Merge3DView.ResetSelections()
 	_gui.Enabled = true
 	renderEvent(snap)
 end
@@ -920,6 +946,7 @@ function EventController.Hide()
 	Altar3DView.Cleanup()
 	Banquet3DView.Cleanup()
 	Moss3DView.Cleanup()
+	Merge3DView.Cleanup()
 	setCampfireDioramaVisible(false)
 	setCombatPropsHiddenForCampfire(false)
 	CameraController.SetMode("TableCombat")

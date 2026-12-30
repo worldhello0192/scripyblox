@@ -190,6 +190,7 @@ export type CardViewData = {
 	resourceType: string?,
 	sigils: { string }?,
 	unobtainable: boolean?,
+	isMerged: boolean?,
 }
 
 export type CardViewHandle = {
@@ -801,14 +802,80 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 				raceLabel.Text = if raceStr ~= "" then `[{string.upper(raceStr)}]` else ""
 				blankHint.Visible = false
 				drawMotif(motifCanvas, ill.motif, ill.accentColor)
-				return
+			else
+				nameLabel.Text = data.name or "Carta em Branco"
+				raceLabel.Text = if data.race then `[{string.upper(data.race)}]` else ""
+				blankHint.Visible = true
+				motifCanvas:ClearAllChildren()
 			end
+		else
+			nameLabel.Text = data.name or "Carta em Branco"
+			raceLabel.Text = if data.race then `[{string.upper(data.race)}]` else ""
+			blankHint.Visible = true
+			motifCanvas:ClearAllChildren()
 		end
 
-		nameLabel.Text = data.name or "Carta em Branco"
-		raceLabel.Text = if data.race then `[{string.upper(data.race)}]` else ""
-		blankHint.Visible = true
-		motifCanvas:ClearAllChildren()
+		local existingSeam = root:FindFirstChild("MergedSeamOverlay")
+		if existingSeam then
+			existingSeam:Destroy()
+		end
+		if data.isMerged then
+			local seam = Instance.new("Frame")
+			seam.Name = "MergedSeamOverlay"
+			seam.Size = UDim2.fromScale(1, 1)
+			seam.BackgroundTransparency = 1
+			seam.ZIndex = 9
+			seam.Parent = root
+
+			-- Rust / crimson stained stitch blotches down the middle like fused cards
+			local stainSpecs = {
+				{ y = 0.22, w = 0.20, h = 0.14, col = Color3.fromRGB(132, 34, 24), tr = 0.72 },
+				{ y = 0.48, w = 0.24, h = 0.22, col = Color3.fromRGB(122, 42, 22), tr = 0.68 },
+				{ y = 0.76, w = 0.18, h = 0.16, col = Color3.fromRGB(138, 30, 24), tr = 0.72 },
+			}
+			for _, st in stainSpecs do
+				local blot = Instance.new("Frame")
+				blot.Size = UDim2.fromScale(st.w, st.h)
+				blot.Position = UDim2.fromScale(0.5, st.y)
+				blot.AnchorPoint = Vector2.new(0.5, 0.5)
+				blot.BackgroundColor3 = st.col
+				blot.BackgroundTransparency = st.tr
+				blot.BorderSizePixel = 0
+				blot.ZIndex = 9
+				blot.Parent = seam
+				Instance.new("UICorner", blot).CornerRadius = UDim.new(1, 0)
+			end
+
+			-- Jagged dark ink split/crack + stitches down the center
+			for i = 1, 9 do
+				local segY = 0.05 + (i - 0.5) * 0.10
+				local zigX = if i % 2 == 0 then 0.494 else 0.506
+				local rot = if i % 2 == 0 then 9 else -9
+				local seg = Instance.new("Frame")
+				seg.Size = UDim2.new(0, 3, 0.115, 0)
+				seg.Position = UDim2.fromScale(zigX, segY)
+				seg.AnchorPoint = Vector2.new(0.5, 0.5)
+				seg.Rotation = rot
+				seg.BackgroundColor3 = INK
+				seg.BackgroundTransparency = 0.08
+				seg.BorderSizePixel = 0
+				seg.ZIndex = 10
+				seg.Parent = seam
+
+				if i % 2 == 1 then
+					local stitch = Instance.new("Frame")
+					stitch.Size = UDim2.fromScale(0.11, 0.014)
+					stitch.Position = UDim2.fromScale(0.5, segY)
+					stitch.AnchorPoint = Vector2.new(0.5, 0.5)
+					stitch.Rotation = if i % 4 == 1 then 16 else -16
+					stitch.BackgroundColor3 = INK
+					stitch.BackgroundTransparency = 0.15
+					stitch.BorderSizePixel = 0
+					stitch.ZIndex = 10
+					stitch.Parent = seam
+				end
+			end
+		end
 	end
 
 	return {

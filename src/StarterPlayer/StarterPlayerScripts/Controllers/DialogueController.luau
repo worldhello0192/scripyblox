@@ -34,7 +34,14 @@ local _elapsed = 0
 local DEFAULT_RESTING_TINT = Color3.fromRGB(240, 232, 222)
 local _restingTint: Color3 = DEFAULT_RESTING_TINT
 
-local function buildColorSequence(accentColor: Color3): ColorSequence
+local function buildColorSequence(accentColor: Color3, darkGradient: boolean?): ColorSequence
+	if darkGradient then
+		return ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(168, 168, 174)),
+			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(82, 82, 88)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(18, 18, 20)),
+		})
+	end
 	local topCol = accentColor:Lerp(Color3.new(1, 1, 1), 0.34)
 	local botCol = accentColor:Lerp(Color3.fromRGB(16, 8, 6), 0.45)
 	return ColorSequence.new({
@@ -51,7 +58,7 @@ local function clearFloatingChars()
 	end
 end
 
-local function buildFloatingWordContainers(line: string, accentColor: Color3): { TextLabel }
+local function buildFloatingWordContainers(line: string, accentColor: Color3, darkGradient: boolean?, textStrokeCol: Color3?): { TextLabel }
 	clearFloatingChars()
 	if not _textContainer then
 		return {}
@@ -65,7 +72,7 @@ local function buildFloatingWordContainers(line: string, accentColor: Color3): {
 	layout.Padding = UDim.new(0, 12)
 	layout.Parent = _textContainer
 
-	local gradSeq = buildColorSequence(accentColor)
+	local gradSeq = buildColorSequence(accentColor, darkGradient)
 	local orderedLabels: { TextLabel } = {}
 	local upperLine = string.upper(line)
 	local charIndex = 0
@@ -103,7 +110,7 @@ local function buildFloatingWordContainers(line: string, accentColor: Color3): {
 			lbl.Font = ThemeConfig.Fonts.Title
 			lbl.Text = ch
 			lbl.TextColor3 = Color3.new(1, 1, 1)
-			lbl.TextStrokeColor3 = Color3.fromRGB(10, 6, 6)
+			lbl.TextStrokeColor3 = textStrokeCol or Color3.fromRGB(10, 6, 6)
 			lbl.TextStrokeTransparency = 1
 			lbl.TextTransparency = 1
 			lbl.TextSize = 36
@@ -232,7 +239,13 @@ function DialogueController.SetRestingTint(color: Color3?)
 	_restingTint = color or DEFAULT_RESTING_TINT
 end
 
-function DialogueController.PlaySequence(speakerName: string, accentColor: Color3, lines: { string })
+export type DialogueOptions = {
+	voicePitch: number?,
+	darkGradient: boolean?,
+	textStrokeColor: Color3?,
+}
+
+function DialogueController.PlaySequence(speakerName: string, accentColor: Color3, lines: { string }, options: DialogueOptions?)
 	if not _gui or not _speakerLabel or not _textContainer or not _advanceSignal then
 		return
 	end
@@ -240,8 +253,12 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 		return
 	end
 
+	local isDarkGrad = options ~= nil and options.darkGradient == true
+	local voicePitchBase = if options and options.voicePitch then options.voicePitch else 0.72
+	local strokeCol = if options and options.textStrokeColor then options.textStrokeColor elseif isDarkGrad then Color3.fromRGB(72, 72, 78) else nil
+
 	_speakerLabel.Text = string.upper(speakerName)
-	_speakerLabel.TextColor3 = accentColor:Lerp(Color3.new(1, 1, 1), 0.25)
+	_speakerLabel.TextColor3 = if isDarkGrad then Color3.fromRGB(145, 145, 152) else accentColor:Lerp(Color3.new(1, 1, 1), 0.25)
 	_gui.Enabled = true
 
 	if not _floatConn then
@@ -270,7 +287,7 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 			_hintLabel.Visible = false
 		end
 
-		local charLabels = buildFloatingWordContainers(line, accentColor)
+		local charLabels = buildFloatingWordContainers(line, accentColor, isDarkGrad, strokeCol)
 		for idx, lbl in charLabels do
 			if _skipTypewriter then
 				for _, rest in charLabels do
@@ -282,7 +299,7 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 			lbl.TextTransparency = 0
 			lbl.TextStrokeTransparency = 0.15
 			if idx % 3 == 1 then
-				AudioController.PlaySFX("Hover", 0.72 + math.random() * 0.12, 0.16)
+				AudioController.PlaySFX("Hover", voicePitchBase + math.random() * 0.08, if isDarkGrad then 0.24 else 0.16)
 			end
 			task.wait(0.022)
 		end

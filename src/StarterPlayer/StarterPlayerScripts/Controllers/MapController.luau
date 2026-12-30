@@ -128,16 +128,48 @@ local function applyRevealMask(currentRow: number, animate: boolean)
 	end
 end
 
+local MAP_HIDDEN_COMBAT_PROPS = { "CombatBoard3D", "BalanceScale3D", "CombatBell3D", "LifeCandles3D", "OpponentEyes3D", "BossEntity" }
+
 local function set3DTableScrollOpen(open: boolean, _animate: boolean)
 	local room = Workspace:FindFirstChild("DarkOmensRoom")
 	if not room then
 		return
 	end
-	local oppEyes = room:FindFirstChild("OpponentEyes3D")
-	if oppEyes then
-		for _, p in oppEyes:GetDescendants() do
-			if p:IsA("BasePart") then
-				p.Transparency = if open then 1 else 0
+	for _, propName in MAP_HIDDEN_COMBAT_PROPS do
+		local prop = room:FindFirstChild(propName)
+		if prop then
+			for _, desc in prop:GetDescendants() do
+				if desc:IsA("BasePart") then
+					if open then
+						if desc:GetAttribute("MapPrevTrans") == nil then
+							desc:SetAttribute("MapPrevTrans", desc.Transparency)
+						end
+						desc.Transparency = 1
+					else
+						local prev = desc:GetAttribute("MapPrevTrans")
+						if type(prev) == "number" then
+							desc.Transparency = prev
+							desc:SetAttribute("MapPrevTrans", nil)
+						elseif propName == "OpponentEyes3D" then
+							desc.Transparency = 0
+						end
+					end
+				elseif desc:IsA("SurfaceGui") then
+					desc.Enabled = not open
+				elseif desc:IsA("PointLight") then
+					if open then
+						if desc:GetAttribute("MapPrevLight") == nil then
+							desc:SetAttribute("MapPrevLight", desc.Enabled)
+						end
+						desc.Enabled = false
+					else
+						local prev = desc:GetAttribute("MapPrevLight")
+						if type(prev) == "boolean" then
+							desc.Enabled = prev
+							desc:SetAttribute("MapPrevLight", nil)
+						end
+					end
+				end
 			end
 		end
 	end

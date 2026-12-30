@@ -24,13 +24,14 @@ BossConfig.Definitions = {
 		name = "A Preguiça",
 		title = "O Peso da Estagnação",
 		color = ThemeConfig.SinColors.Sloth,
-		mechanicSummary = "Começa como uma batalha normal; na Fase 2 adormece todas as suas cartas em campo por 2 turnos inteiros, com 40% de chance por turno de uma carta dormir antes de atacar.",
+		mechanicSummary = "Na Fase 1 (Vida 1) tem 10% de chance por turno de adormecer uma carta antes do ataque. Ao perder a 1ª vida (Fase 2), adormece todas as suas cartas em campo por 2 turnos inteiros.",
 		introLines = {
 			"Por que tanta pressa para sangrar sobre a madeira...",
 			"Feche os olhos. Suas cartas também merecem descansar.",
 		},
 		phase2Lines = {
-			"Já chega de agitação... durmam todas agora, por dois turnos inteiros.",
+			"Você acha mesmo que acabou tão fácil...? Bocejo... ainda me resta uma última centelha.",
+			"Já chega de agitação... durmam todas as suas criaturas agora, por dois turnos inteiros!",
 		},
 		defeatLines = {
 			"Parece que você possui alguma determinação dentro de você, mas sou preguiçoso demais para me esforçar de verdade.",
@@ -45,14 +46,14 @@ BossConfig.Definitions = {
 		name = "A Gula",
 		title = "A Fome Sem Fundo",
 		color = ThemeConfig.SinColors.Gluttony,
-		mechanicSummary = "Usa apenas cartas do deserto da Gula. Na Fase 1 devora criaturas próprias para puxar a balança ou fortalecer aliadas. Na Fase 2 consome recursos e invoca ameaças de Fome (+1 ATQ por turno) se o combate se arrastar.",
+		mechanicSummary = "Usa apenas cartas do deserto da Gula. Na Fase 1 devora criaturas próprias para puxar a balança ou fortalecer aliadas. Ao perder a 1ª vida (Fase 2), consome ossos da reserva e invoca ameaças de Fome (+1 ATQ por turno).",
 		introLines = {
 			"Que cheiro apetitoso tem o seu pequeno baralho...",
 			"Traga mais carne à mesa. Nunca é o bastante.",
 		},
 		phase2Lines = {
-			"Chega de aperitivos... minha fome acaba de rasgar a mesa!",
-			"Cada turno em que você não ferir minha balança alimentará meus ossos — e a própria Fome sentará diante de você. Termine rápido.",
+			"Achou que meu apetite acabaria aí?! Ainda tenho mais uma vida de pura fome!",
+			"Chega de aperitivos... cada turno sem ferir minha balança alimentará meus ossos e trará a própria Fome à mesa!",
 		},
 		defeatLines = {
 			"Ainda... vazio...",

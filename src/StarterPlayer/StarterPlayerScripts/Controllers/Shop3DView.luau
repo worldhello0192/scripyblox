@@ -352,7 +352,7 @@ function Shop3DView.Render(
 				pLbl.BackgroundColor3 = Color3.fromRGB(22, 17, 13)
 				pLbl.BorderSizePixel = 0
 				pLbl.Font = ThemeConfig.Fonts.Title
-				pLbl.Text = if offer.purchased then "VENDIDA" else `🪙 {offer.price} OURO`
+				pLbl.Text = if offer.purchased then "VENDIDA" else `{offer.price} OURO`
 				local canAfford = snap.gold >= offer.price
 				pLbl.TextColor3 = if offer.purchased
 					then ThemeConfig.Colors.MutedAsh

@@ -114,6 +114,7 @@ local function renderAltar3DCards(donor: CardInstance?, target: CardInstance?)
 			cost = donor.cost,
 			resourceType = donor.resourceType,
 			sigils = donor.sigils,
+			isMerged = donor.permanentModifiers ~= nil and table.find(donor.permanentModifiers, "Merged") ~= nil,
 		})
 
 		-- Purple/crimson glowing ritual cross mark over the sacrificed card (matches Image 1)
@@ -176,6 +177,7 @@ local function renderAltar3DCards(donor: CardInstance?, target: CardInstance?)
 			cost = target.cost,
 			resourceType = target.resourceType,
 			sigils = target.sigils,
+			isMerged = target.permanentModifiers ~= nil and table.find(target.permanentModifiers, "Merged") ~= nil,
 		})
 
 		_targetPart = part
@@ -351,6 +353,7 @@ function Altar3DView.Render(
 			cost = card.cost,
 			resourceType = card.resourceType,
 			sigils = card.sigils,
+			isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 		})
 
 		if not eligible then

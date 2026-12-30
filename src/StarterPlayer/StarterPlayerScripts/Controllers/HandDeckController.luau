@@ -125,6 +125,7 @@ function HandDeckController.Show(hand: { CardInstance }, drawPileCount: number)
 			cost = card.cost,
 			resourceType = card.resourceType,
 			sigils = card.sigils,
+			isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 		})
 	end
 

@@ -118,7 +118,7 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 	}
 end
 
-local function generateShopOffers(mapIndex: number, resourceMult: number, sinId: string?): { ShopOffer }
+local function generateShopOffers(mapIndex: number, resourceMult: number, sinId: string?, playerGold: number?): { ShopOffer }
 	local pool = table.clone(CardCatalog.GetPoolForMap(sinId, true))
 	for i = #pool, 2, -1 do
 		local j = math.random(1, i)
@@ -127,13 +127,20 @@ local function generateShopOffers(mapIndex: number, resourceMult: number, sinId:
 
 	local offers: { ShopOffer } = {}
 	local count = math.min(8, #pool)
-	local rarityBase = { Common = 6, Uncommon = 10, Rare = 15, Mythic = 22 }
-	local discountFactor = if resourceMult > 1 then 0.85 elseif resourceMult < 1 then 1.2 else 1.0
+	local rarityBase = { Common = 10, Uncommon = 16, Rare = 26, Mythic = 36 }
+	local goldShareByRarity = { Common = 0.28, Uncommon = 0.42, Rare = 0.58, Mythic = 0.74 }
+	local discountFactor = if resourceMult > 1 then 0.9 elseif resourceMult < 1 then 1.2 else 1.0
+	local gold = math.max(0, playerGold or 10)
+	local surplusGold = math.max(0, gold - 14)
 
 	for i = 1, count do
 		local def = pool[i]
-		local base = rarityBase[def.rarity] or 8
-		local scaled = math.max(3, math.round((base + (mapIndex - 1) * 3) * discountFactor))
+		local base = rarityBase[def.rarity] or 12
+		local statPower = def.attack * 2 + def.maxHealth + #def.sigils * 3
+		local mapScaling = (mapIndex - 1) * 5
+		local goldScaling = math.floor(surplusGold * (goldShareByRarity[def.rarity] or 0.35))
+		local rawPrice = (base + math.floor(statPower * 0.65) + mapScaling) * discountFactor + goldScaling
+		local scaled = math.max(8, math.round(rawPrice))
 		table.insert(offers, {
 			offerId = HttpService:GenerateGUID(false),
 			card = def,
@@ -241,6 +248,8 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
 	local resMult = if diffDef then diffDef.modifiers.resourceMultiplier else 1.0
 
+	local deck = DeckService.GetDeckState(player)
+	local playerGold = if deck then deck.gold else 10
 	local meta = EVENT_META[kind]
 	local state: ActiveEventState = {
 		kind = kind,
@@ -248,7 +257,7 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 		description = meta.description,
 		campfireAttempt = 0,
 		campfireCardUid = nil,
-		shopOffers = if kind == "Shop" then generateShopOffers(mapIndex, resMult, activeSinId) else {},
+		shopOffers = if kind == "Shop" then generateShopOffers(mapIndex, resMult, activeSinId, playerGold) else {},
 		completed = false,
 		resultMessage = nil,
 	}
@@ -269,13 +278,15 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
 	local resMult = if diffDef then diffDef.modifiers.resourceMultiplier else 1.0
 
+	local deck = DeckService.GetDeckState(player)
+	local playerGold = if deck then deck.gold else 10
 	local state: ActiveEventState = {
 		kind = exactKind,
 		title = meta.title,
 		description = meta.description,
 		campfireAttempt = 0,
 		campfireCardUid = nil,
-		shopOffers = if exactKind == "Shop" then generateShopOffers(mapIndex, resMult, activeSinId) else {},
+		shopOffers = if exactKind == "Shop" then generateShopOffers(mapIndex, resMult, activeSinId, playerGold) else {},
 		completed = false,
 		resultMessage = nil,
 	}
@@ -401,7 +412,11 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "Merge" then
-		if action == "MergeCards" then
+		if action == "Leave" then
+			state.completed = true
+			state.resultMessage = "Você deixou o altar sem cartas compatíveis."
+			return true, buildSnapshot(player, state)
+		elseif action == "MergeCards" then
 			local uidA = payload.uidA
 			local uidB = payload.uidB
 			if type(uidA) ~= "string" or type(uidB) ~= "string" or uidA == uidB then
@@ -416,6 +431,10 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			cardA.attack = math.min(EventConfig.MaxMergedAttack, cardA.attack + cardB.attack)
 			cardA.maxHealth = math.min(EventConfig.MaxMergedHealth, cardA.maxHealth + cardB.maxHealth)
 			cardA.currentHealth = cardA.maxHealth
+
+			if not table.find(cardA.permanentModifiers, "Merged") then
+				table.insert(cardA.permanentModifiers, "Merged")
+			end
 
 			for _, sig in cardB.sigils do
 				local compat = true
