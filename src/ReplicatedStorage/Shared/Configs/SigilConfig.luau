@@ -165,6 +165,14 @@ SigilConfig.Definitions = {
 		incompatibleWith = {},
 		priority = 55,
 	},
+	["Pedágio"] = {
+		id = "Pedágio",
+		name = "Pedágio",
+		description = "Marca da Avareza imposta pelo Mineiro. Aumenta em +1 o custo para invocar esta carta.",
+		stackable = true,
+		incompatibleWith = {},
+		priority = 58,
+	},
 } :: { [string]: SigilDefinition }
 
 function SigilConfig.Get(id: string): SigilDefinition?

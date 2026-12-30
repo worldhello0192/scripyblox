@@ -191,6 +191,13 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 	elseif seloId == "Maldita" then
 		part(UDim2.fromScale(0.24, 0.54), UDim2.fromScale(0.5, 0.52), 0, ThemeConfig.Colors.BloodCrimson, true)
 		part(UDim2.fromScale(0.56, 0.14), UDim2.fromScale(0.5, 0.24), 0, ThemeConfig.Colors.BloodCrimson)
+	elseif seloId == "Pedágio" then
+		-- Gold coin & toll chain mark (orange-gold neon)
+		local tollCol = Color3.fromRGB(255, 174, 42)
+		part(UDim2.fromScale(0.62, 0.62), UDim2.fromScale(0.5, 0.5), 0, tollCol, true)
+		part(UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.5, 0.5), 0, PATCH_REST_BG, true, 1, false)
+		part(UDim2.fromScale(0.14, 0.78), UDim2.fromScale(0.5, 0.5), 0, Color3.fromRGB(255, 98, 36), false, 2)
+		part(UDim2.fromScale(0.76, 0.12), UDim2.fromScale(0.5, 0.26), 0, tollCol, false, 2)
 	else
 		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.5, 0.5), 45, col)
 	end
@@ -214,13 +221,17 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 
 	local pulse = 0.5 + 0.5 * math.sin(elapsed * 3.8 + phase)
 	local isDualBlue = (seloId == "Sacrifício Digno" or seloId == "Perfuração Máxima")
+	local isTollGold = (seloId == "Pedágio")
 	local worthyBlue = NEON_WORTHY_DARK:Lerp(NEON_WORTHY_LIGHT, 0.5 + 0.5 * math.sin(elapsed * 4.4 + phase))
+	local tollOrangeGold = Color3.fromRGB(255, 118, 22):Lerp(Color3.fromRGB(255, 220, 62), 0.5 + 0.5 * math.sin(elapsed * 4.2 + phase))
 	local glyphTargetCol = if hovered
 		then NEON_HOVER_BLUE
 		elseif isNegativeSelo(seloId)
 		then NEON_REST_NEG
 		elseif isDualBlue
 		then worthyBlue
+		elseif isTollGold
+		then tollOrangeGold
 		elseif seloId == "Conforto"
 		then Color3.fromRGB(255, 118, 134)
 		else NEON_REST_CYANS
@@ -244,12 +255,14 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 				then NEON_REST_NEG
 				elseif isDualBlue
 				then worthyBlue
+				elseif isTollGold
+				then tollOrangeGold
 				else NEON_REST_CYANS
-			aura.BackgroundTransparency = if isDualBlue then (0.34 + pulse * 0.34) else (0.68 + pulse * 0.14)
+			aura.BackgroundTransparency = if (isDualBlue or isTollGold) then (0.34 + pulse * 0.34) else (0.68 + pulse * 0.14)
 		end
 		if stroke then
-			stroke.Color = if isDualBlue then worthyBlue else INK
-			stroke.Thickness = if isDualBlue then 2.1 else 1.6
+			stroke.Color = if isDualBlue then worthyBlue elseif isTollGold then tollOrangeGold else INK
+			stroke.Thickness = if (isDualBlue or isTollGold) then 2.1 else 1.6
 		end
 		badge.Rotation = 0
 		(scale :: UIScale).Scale = 1 + pulse * 0.03

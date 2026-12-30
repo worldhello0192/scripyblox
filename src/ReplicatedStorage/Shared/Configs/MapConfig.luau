@@ -42,7 +42,7 @@ MapConfig.Themes = {
 		id = "Greed",
 		title = "Avareza",
 		subtitle = "Mina subterrânea, trilhos enferrujados e tributos.",
-		exclusiveEvent = "Leilão do Mineiro",
+		exclusiveEvent = "Pedágio do Mineiro",
 		accentColor = ThemeConfig.SinColors.Greed,
 	},
 	Lust = {

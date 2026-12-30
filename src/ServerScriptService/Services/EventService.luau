@@ -35,6 +35,7 @@ export type ActiveEventState = {
 	statLossCardUid: string?,
 	statLossDestroyed: boolean?,
 	waterMirrorChoices: { CardInstance }?,
+	minerTollAmount: number?,
 }
 
 local EventService = {}
@@ -87,6 +88,14 @@ local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 		title = "Leilão do Mineiro (Avareza)",
 		description = "Três cartas estão viradas: duas são Pedras (0/4) e uma é Rara. Escolha apenas uma.",
 	},
+	GreedChest = {
+		title = "Baú Trancado (Avareza)",
+		description = "Entregue uma criatura de valor para forjar a chave do baú — 50% de ouro raro ou nada além de vazio.",
+	},
+	MinerToll = {
+		title = "Pedágio do Mineiro (Avareza)",
+		description = "Pague o pedágio exigido pelo pistoleiro da mina ou deixe sua carta mais usada marcada com Pedágio (+1 de custo).",
+	},
 	VineGreenhouse = {
 		title = "Estufa de Vinhas (Luxúria)",
 		description = "Entrelace duas criaturas com vinhas vermelhas: ambas ganham +1 Ataque e +1 Vida.",
@@ -123,6 +132,7 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 		statLossCardUid = state.statLossCardUid,
 		statLossDestroyed = state.statLossDestroyed,
 		waterMirrorChoices = state.waterMirrorChoices,
+		minerTollAmount = state.minerTollAmount,
 	}
 end
 
@@ -212,7 +222,7 @@ local SIN_EXCLUSIVE_EVENT: { [string]: EventKind } = {
 	Sloth = "MossBank",
 	Gluttony = "BanquetTable",
 	Envy = "WaterMirror",
-	Greed = "MinerAuction",
+	Greed = "MinerToll",
 	Lust = "VineGreenhouse",
 	Pride = "JudgmentAltar",
 	Wrath = "EmberForge",
@@ -223,10 +233,21 @@ local SIN_EXCLUSIVE_BY_LABEL: { [string]: EventKind } = {
 	["Mesa do Banquete"] = "BanquetTable",
 	["Espelho d'Água"] = "WaterMirror",
 	["Leilão do Mineiro"] = "MinerAuction",
+	["Baú Trancado"] = "GreedChest",
+	["Pedágio do Mineiro"] = "MinerToll",
 	["Estufa de Vinhas"] = "VineGreenhouse",
 	["Altar do Julgamento"] = "JudgmentAltar",
 	["Forja em Brasas"] = "EmberForge",
 }
+
+local function computeProportionalToll(gold: number): number
+	if gold <= 0 then
+		return 5
+	elseif gold <= 4 then
+		return gold
+	end
+	return math.max(3, math.round(gold * 0.85))
+end
 
 function EventService.StartEvent(player: Player, nodeKind: string, sinId: string?, nodeLabel: string?): (boolean, ActiveEventSnapshot | string)
 	local kind: EventKind
@@ -237,7 +258,11 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 	elseif nodeLabel and SIN_EXCLUSIVE_BY_LABEL[nodeLabel] then
 		kind = SIN_EXCLUSIVE_BY_LABEL[nodeLabel]
 	elseif sinId and SIN_EXCLUSIVE_EVENT[sinId] and math.random() < 0.5 then
-		kind = SIN_EXCLUSIVE_EVENT[sinId]
+		if sinId == "Greed" then
+			kind = if math.random() < 0.5 then "GreedChest" else "MinerToll"
+		else
+			kind = SIN_EXCLUSIVE_EVENT[sinId]
+		end
 	else
 		kind = pickGeneralEventKind(player)
 	end
@@ -267,6 +292,7 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 		shopOffers = if kind == "Shop" then generateShopOffers(mapIndex, resMult, activeSinId, playerGold) else {},
 		completed = false,
 		resultMessage = nil,
+		minerTollAmount = if kind == "MinerToll" then computeProportionalToll(playerGold) else nil,
 	}
 
 	_activeEvents[player.UserId] = state
@@ -296,6 +322,7 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 		shopOffers = if exactKind == "Shop" then generateShopOffers(mapIndex, resMult, activeSinId, playerGold) else {},
 		completed = false,
 		resultMessage = nil,
+		minerTollAmount = if exactKind == "MinerToll" then computeProportionalToll(playerGold) else nil,
 	}
 
 	_activeEvents[player.UserId] = state
@@ -756,6 +783,74 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			state.rewardCard = copy
 			state.rewardCardName = copy.name
 			state.resultMessage = `O Espelho refletiu {card.name} — e a Inveja guardou um reflexo para si.`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "GreedChest" then
+		if action == "DeclineChest" or action == "NoChestTargets" then
+			state.completed = true
+			state.resultMessage = "Medo de perder é o caminho mais curto para ficar sem nada."
+			return true, buildSnapshot(player, state)
+		elseif action == "OpenChest" then
+			local card = DeckService.FindCard(player, tostring(payload.cardUid))
+			if not card then
+				return false, "Carta não encontrada."
+			end
+			local isStone = (card.definitionId == "Stone" or card.definitionId == "GreedStone" or card.definitionId == "MineStone" or card.species == "Pedra")
+			local isSquirrel = (card.definitionId == "Squirrel" or card.definitionId == "CopySquirrel" or card.species == "Esquilo")
+			local hasValue = (card.resourceType == "Blood" or card.resourceType == "Bones") and card.cost >= 1
+			if isStone or isSquirrel or not hasValue then
+				return false, "Ofereça uma criatura com custo de pelo menos 1 Sangue ou 1 Osso."
+			end
+			if #deck.cards <= 1 then
+				return false, "Você precisa manter ao menos 1 carta no baralho."
+			end
+
+			DeckService.RemoveCard(player, card.uid)
+			state.completed = true
+			if math.random() < 0.5 then
+				local rareIds = { "BlackGoat", "BlackCat", "Pig", "Peacock" }
+				local pickId = rareIds[math.random(1, #rareIds)]
+				local rareDef = CardCatalog.Get(pickId) or CardCatalog.GetRareForMap("Greed")
+				if rareDef then
+					local added = DeckService.AddCardFromDef(player, rareDef)
+					state.rewardCard = added
+					state.rewardCardName = rareDef.name
+				end
+				state.resultMessage = "Um bom negócio... dessa vez."
+			else
+				state.rewardCard = nil
+				state.rewardCardName = nil
+				state.resultMessage = "Nem tudo que reluz é ouro, mas tudo que reluz é meu."
+			end
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "MinerToll" then
+		if action == "PayToll" then
+			local toll = state.minerTollAmount or computeProportionalToll(deck.gold)
+			if deck.gold < toll then
+				return false, `Ouro insuficiente ({deck.gold}/{toll}).`
+			end
+			deck.gold -= toll
+			state.completed = true
+			state.resultMessage = `Pedágio de {toll} moedas quitado. Ouro compra passagem.`
+			return true, buildSnapshot(player, state)
+		elseif action == "RefuseToll" then
+			local victim = DeckService.GetMostUsedEligibleCard(player, true, true)
+			if not victim then
+				state.completed = true
+				state.resultMessage = "Nenhuma carta elegível no baralho para carregar o Pedágio."
+				return true, buildSnapshot(player, state)
+			end
+			table.insert(victim.sigils, "Pedágio")
+			if victim.resourceType == "Free" then
+				victim.resourceType = "Bones"
+			end
+			victim.cost += 1
+			DeckService.RebuildHandAndDrawPile(deck)
+			state.completed = true
+			state.cursedCardUid = victim.uid
+			state.cursedSigilName = "Pedágio"
+			state.resultMessage = `{victim.name} recebeu o selo Pedágio (+1 de custo)!`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "MinerAuction" then

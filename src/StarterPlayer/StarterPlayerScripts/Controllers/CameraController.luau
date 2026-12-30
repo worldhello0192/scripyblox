@@ -29,6 +29,10 @@ export type CameraMode =
 	| "StatLossFocus"
 	| "StatLossZoom"
 	| "WaterMirrorFocus"
+	| "GreedChestFocus"
+	| "GreedChestDeckPick"
+	| "MinerTollFocus"
+	| "MinerTollZoom"
 	| "ShopTopDown"
 	| "TableMap"
 
@@ -69,6 +73,10 @@ local _statLossFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.78, 4.15), Vector3.n
 local _statLossZoomCFrame = CFrame.lookAt(Vector3.new(0, 5.35, 3.25), Vector3.new(0, 4.02, -0.20))
 -- [WaterMirror] Floating oval mirror centered on empty table + purple corner eyes
 local _waterMirrorFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.25, 3.85), Vector3.new(0, 4.55, -0.35))
+local _greedChestFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.55, 3.95), Vector3.new(0, 4.15, -0.20))
+local _greedChestDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
+local _minerTollFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.55, 3.85), Vector3.new(0, 4.50, -0.95))
+local _minerTollZoomCFrame = CFrame.lookAt(Vector3.new(0, 5.05, 2.35), Vector3.new(0, 4.55, -0.35))
 -- [Shop] Overhead top-down view framing the 2x4 cards grid + Coin Pot on the left (up = -Z prevents lookAt flip)
 local _shopTopDownCFrame = CFrame.lookAt(Vector3.new(-0.15, 9.10, 0.22), Vector3.new(-0.15, 3.50, 0.14), Vector3.new(0, 0, -1))
 -- Top-down parchment map angle
@@ -156,6 +164,14 @@ function CameraController.SetMode(mode: CameraMode)
 		_targetBaseCFrame = _statLossZoomCFrame
 	elseif mode == "WaterMirrorFocus" then
 		_targetBaseCFrame = _waterMirrorFocusCFrame
+	elseif mode == "GreedChestFocus" then
+		_targetBaseCFrame = _greedChestFocusCFrame
+	elseif mode == "GreedChestDeckPick" then
+		_targetBaseCFrame = _greedChestDeckPickCFrame
+	elseif mode == "MinerTollFocus" then
+		_targetBaseCFrame = _minerTollFocusCFrame
+	elseif mode == "MinerTollZoom" then
+		_targetBaseCFrame = _minerTollZoomCFrame
 	elseif mode == "ShopTopDown" then
 		_targetBaseCFrame = _shopTopDownCFrame
 	elseif mode == "TableMap" then

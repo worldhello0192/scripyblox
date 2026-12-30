@@ -103,6 +103,7 @@ end
 local function cloneCard(card: CardInstance): CardInstance
 	return {
 		uid = HttpService:GenerateGUID(false),
+		sourceUid = card.sourceUid or card.uid,
 		definitionId = card.definitionId,
 		name = card.name,
 		species = card.species,
@@ -1509,6 +1510,7 @@ function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (bo
 	end
 
 	table.remove(state.hand, handIndex)
+	DeckService.RecordCardUsed(player, card.sourceUid or card.uid)
 	state.playerLanes[lane] = card
 	state.boardTurns[card.uid] = 0
 	if greedPenaltyLane then

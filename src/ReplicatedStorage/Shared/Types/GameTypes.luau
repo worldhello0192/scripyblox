@@ -70,6 +70,8 @@ export type EventKind =
 	| "BanquetTable"
 	| "WaterMirror"
 	| "MinerAuction"
+	| "GreedChest"
+	| "MinerToll"
 	| "VineGreenhouse"
 	| "JudgmentAltar"
 	| "EmberForge"
@@ -99,6 +101,7 @@ export type ActiveEventSnapshot = {
 	statLossCardUid: string?,
 	statLossDestroyed: boolean?,
 	waterMirrorChoices: { CardInstance }?,
+	minerTollAmount: number?,
 }
 
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"
@@ -212,6 +215,7 @@ export type CardDefinition = {
 
 export type CardInstance = {
 	uid: string,
+	sourceUid: string?,
 	definitionId: string,
 	name: string,
 	species: string,

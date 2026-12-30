@@ -707,6 +707,118 @@ local function buildInkNodeArtwork(btn: TextButton, kind: string, nodeLabel: str
 		eyeDot.ZIndex = 7
 		eyeDot.Parent = glass
 		Instance.new("UICorner", eyeDot).CornerRadius = UDim.new(1, 0)
+	elseif kind == "Event" and nodeLabel == "Baú Trancado" then
+		-- Locked treasure chest ink emblem with golden padlock
+		local chestBox = Instance.new("Frame")
+		chestBox.Size = UDim2.fromScale(0.68, 0.42)
+		chestBox.Position = UDim2.fromScale(0.5, 0.62)
+		chestBox.AnchorPoint = Vector2.new(0.5, 0.5)
+		chestBox.BackgroundColor3 = fill
+		chestBox.BorderSizePixel = 0
+		chestBox.ZIndex = 5
+		chestBox.Parent = btn
+		Instance.new("UICorner", chestBox).CornerRadius = UDim.new(0.12, 0)
+
+		local chestLid = Instance.new("Frame")
+		chestLid.Size = UDim2.fromScale(0.72, 0.24)
+		chestLid.Position = UDim2.fromScale(0.5, 0.36)
+		chestLid.AnchorPoint = Vector2.new(0.5, 0.5)
+		chestLid.BackgroundColor3 = fill
+		chestLid.BorderSizePixel = 0
+		chestLid.ZIndex = 5
+		chestLid.Parent = btn
+		Instance.new("UICorner", chestLid).CornerRadius = UDim.new(0.35, 0)
+
+		local lidSeam = Instance.new("Frame")
+		lidSeam.Size = UDim2.fromScale(0.72, 0.06)
+		lidSeam.Position = UDim2.fromScale(0.5, 0.45)
+		lidSeam.AnchorPoint = Vector2.new(0.5, 0.5)
+		lidSeam.BackgroundColor3 = Color3.fromRGB(224, 184, 56)
+		lidSeam.BorderSizePixel = 0
+		lidSeam.ZIndex = 6
+		lidSeam.Parent = btn
+
+		local padlock = Instance.new("Frame")
+		padlock.Size = UDim2.fromScale(0.24, 0.26)
+		padlock.Position = UDim2.fromScale(0.5, 0.58)
+		padlock.AnchorPoint = Vector2.new(0.5, 0.5)
+		padlock.BackgroundColor3 = Color3.fromRGB(238, 194, 52)
+		padlock.BorderSizePixel = 0
+		padlock.ZIndex = 7
+		padlock.Parent = btn
+		Instance.new("UICorner", padlock).CornerRadius = UDim.new(0.2, 0)
+
+		local keyDot = Instance.new("Frame")
+		keyDot.Size = UDim2.fromScale(0.36, 0.42)
+		keyDot.Position = UDim2.fromScale(0.5, 0.55)
+		keyDot.AnchorPoint = Vector2.new(0.5, 0.5)
+		keyDot.BackgroundColor3 = fill
+		keyDot.BorderSizePixel = 0
+		keyDot.ZIndex = 8
+		keyDot.Parent = padlock
+	elseif kind == "Event" and nodeLabel == "Pedágio do Mineiro" then
+		-- Skull wearing wide-brimmed miner hat + pistol barrel below
+		local hatBrim = Instance.new("Frame")
+		hatBrim.Size = UDim2.fromScale(0.74, 0.12)
+		hatBrim.Position = UDim2.fromScale(0.5, 0.30)
+		hatBrim.AnchorPoint = Vector2.new(0.5, 0.5)
+		hatBrim.BackgroundColor3 = fill
+		hatBrim.BorderSizePixel = 0
+		hatBrim.ZIndex = 7
+		hatBrim.Parent = btn
+		Instance.new("UICorner", hatBrim).CornerRadius = UDim.new(1, 0)
+
+		local hatCrown = Instance.new("Frame")
+		hatCrown.Size = UDim2.fromScale(0.42, 0.20)
+		hatCrown.Position = UDim2.fromScale(0.5, 0.20)
+		hatCrown.AnchorPoint = Vector2.new(0.5, 0.5)
+		hatCrown.BackgroundColor3 = fill
+		hatCrown.BorderSizePixel = 0
+		hatCrown.ZIndex = 6
+		hatCrown.Parent = btn
+		Instance.new("UICorner", hatCrown).CornerRadius = UDim.new(0.2, 0)
+
+		local skull = Instance.new("Frame")
+		skull.Size = UDim2.fromScale(0.44, 0.38)
+		skull.Position = UDim2.fromScale(0.5, 0.50)
+		skull.AnchorPoint = Vector2.new(0.5, 0.5)
+		skull.BackgroundColor3 = fill
+		skull.BorderSizePixel = 0
+		skull.ZIndex = 5
+		skull.Parent = btn
+		Instance.new("UICorner", skull).CornerRadius = UDim.new(0.4, 0)
+
+		for _, ex in { 0.32, 0.68 } do
+			local rEye = Instance.new("Frame")
+			rEye.Size = UDim2.fromScale(0.22, 0.22)
+			rEye.Position = UDim2.fromScale(ex, 0.48)
+			rEye.AnchorPoint = Vector2.new(0.5, 0.5)
+			rEye.BackgroundColor3 = Color3.fromRGB(238, 36, 44)
+			rEye.BorderSizePixel = 0
+			rEye.ZIndex = 8
+			rEye.Parent = skull
+			Instance.new("UICorner", rEye).CornerRadius = UDim.new(1, 0)
+		end
+
+		local gunBarrel = Instance.new("Frame")
+		gunBarrel.Size = UDim2.fromScale(0.50, 0.12)
+		gunBarrel.Position = UDim2.fromScale(0.52, 0.78)
+		gunBarrel.AnchorPoint = Vector2.new(0.5, 0.5)
+		gunBarrel.Rotation = -14
+		gunBarrel.BackgroundColor3 = fill
+		gunBarrel.BorderSizePixel = 0
+		gunBarrel.ZIndex = 6
+		gunBarrel.Parent = btn
+
+		local gunGrip = Instance.new("Frame")
+		gunGrip.Size = UDim2.fromScale(0.14, 0.22)
+		gunGrip.Position = UDim2.fromScale(0.32, 0.84)
+		gunGrip.AnchorPoint = Vector2.new(0.5, 0.5)
+		gunGrip.Rotation = 16
+		gunGrip.BackgroundColor3 = fill
+		gunGrip.BorderSizePixel = 0
+		gunGrip.ZIndex = 6
+		gunGrip.Parent = btn
 	elseif kind == "Event" then
 		-- Mystery [?] Card Stack silhouette (exact Image 2 card icon!)
 		local backCard = Instance.new("Frame")

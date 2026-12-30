@@ -17,6 +17,7 @@ export type PlayerDeckState = {
 	gold: number,
 	trophyCards: { CardInstance },
 	envyMirroredCards: { CardInstance },
+	cardUsageCount: { [string]: number },
 	starterConfirmed: boolean,
 }
 
@@ -179,6 +180,7 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 		gold = 10, -- small starting pouch + 5-15 per combat win
 		trophyCards = {},
 		envyMirroredCards = {},
+		cardUsageCount = {},
 		starterConfirmed = true,
 	}
 	_playerDecks[player.UserId] = state
@@ -246,6 +248,49 @@ end
 
 function DeckService.GetDeckState(player: Player): PlayerDeckState?
 	return _playerDecks[player.UserId]
+end
+
+function DeckService.RecordCardUsed(player: Player, cardUid: string?)
+	local state = _playerDecks[player.UserId]
+	if not state or type(cardUid) ~= "string" then
+		return
+	end
+	if not state.cardUsageCount then
+		state.cardUsageCount = {}
+	end
+	state.cardUsageCount[cardUid] = (state.cardUsageCount[cardUid] or 0) + 1
+end
+
+function DeckService.GetMostUsedEligibleCard(player: Player, includeSquirrels: boolean, excludeStones: boolean): CardInstance?
+	local state = _playerDecks[player.UserId]
+	if not state then
+		return nil
+	end
+	local eligible: { CardInstance } = {}
+	for _, c in state.cards do
+		local isStone = (c.definitionId == "Stone" or c.definitionId == "GreedStone" or c.definitionId == "MineStone" or c.species == "Pedra" or (c.race :: any) == "Objeto")
+		local isSq = (c.definitionId == "Squirrel" or c.definitionId == "CopySquirrel" or c.species == "Esquilo")
+		if (not excludeStones or not isStone) and (includeSquirrels or not isSq) then
+			table.insert(eligible, c)
+		end
+	end
+	if #eligible == 0 then
+		return nil
+	end
+
+	-- Shuffle first so tied usage counts distribute fairly across the top 4
+	for i = #eligible, 2, -1 do
+		local j = math.random(1, i)
+		eligible[i], eligible[j] = eligible[j], eligible[i]
+	end
+
+	local usage = state.cardUsageCount or {}
+	table.sort(eligible, function(a, b)
+		return (usage[a.uid] or 0) > (usage[b.uid] or 0)
+	end)
+
+	local topCount = math.min(4, #eligible)
+	return eligible[math.random(1, topCount)]
 end
 
 function DeckService.ClearPlayer(player: Player)
