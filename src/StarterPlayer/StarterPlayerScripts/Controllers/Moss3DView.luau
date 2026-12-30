@@ -14,6 +14,7 @@ local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
+local CardView = require(script.Parent.CardView)
 local DialogueController = require(script.Parent.DialogueController)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
@@ -449,8 +450,119 @@ function Moss3DView.Render(
 		DialogueController.PlaySequence("A Preguiça", SLOTH_COLOR, {
 			`Foi um belo descanso, não? Você ganhou +5 moedas e sua carta {cardName} ganhou +1 de vida... sem custo nenhum para pesar sua mão.`,
 		})
+
+		-- Rise the randomly upgraded card from the deck, pulse its heart with glowing green & +1 HP, then return it
+		local upgradedCard = nextSnap.rewardCard
+		if upgradedCard then
+			local preHp = math.max(1, upgradedCard.maxHealth - 1)
+			local cardView = CardView.Create(stageContainer, UDim2.fromOffset(194, 268), UDim2.new(0.5, 0, 1.32, 0), false)
+			cardView.root.ZIndex = 12
+			cardView.setData({
+				name = upgradedCard.name,
+				species = upgradedCard.species,
+				race = upgradedCard.race,
+				illustrationId = upgradedCard.illustrationId,
+				attack = upgradedCard.attack,
+				health = preHp,
+				cost = upgradedCard.cost,
+				resourceType = upgradedCard.resourceType,
+				sigils = upgradedCard.sigils,
+				isMerged = upgradedCard.permanentModifiers ~= nil and table.find(upgradedCard.permanentModifiers, "Merged") ~= nil,
+			})
+
+			AudioController.PlaySFX("CardSelect", 0.92, 0.42)
+			local riseTw = TweenService:Create(
+				cardView.root,
+				TweenInfo.new(0.85, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+				{ Position = UDim2.new(0.5, 0, 0.42, 0) }
+			)
+			riseTw:Play()
+			riseTw.Completed:Wait()
+
+			local hpLabel = cardView.root:FindFirstChild("HealthLabel") :: TextLabel?
+			if hpLabel then
+				local hpScale = hpLabel:FindFirstChildOfClass("UIScale")
+				if not hpScale then
+					hpScale = Instance.new("UIScale")
+					hpScale.Scale = 1
+					hpScale.Parent = hpLabel
+				end
+
+				local greenGlow = Instance.new("Frame")
+				greenGlow.Name = "MossHeartGreenGlow"
+				greenGlow.Size = UDim2.new(1, 18, 1, 18)
+				greenGlow.Position = UDim2.fromScale(0.5, 0.5)
+				greenGlow.AnchorPoint = Vector2.new(0.5, 0.5)
+				greenGlow.BackgroundColor3 = Color3.fromRGB(54, 246, 114)
+				greenGlow.BackgroundTransparency = 1
+				greenGlow.BorderSizePixel = 0
+				greenGlow.ZIndex = hpLabel.ZIndex + 1
+				greenGlow.Parent = hpLabel
+				Instance.new("UICorner", greenGlow).CornerRadius = UDim.new(0, 8)
+
+				local hpStroke = Instance.new("UIStroke")
+				hpStroke.Color = Color3.fromRGB(82, 255, 138)
+				hpStroke.Thickness = 2.8
+				hpStroke.Transparency = 1
+				hpStroke.Parent = hpLabel
+
+				local plusOne = Instance.new("TextLabel")
+				plusOne.Size = UDim2.fromOffset(72, 28)
+				plusOne.Position = UDim2.new(0.5, 0, 0, -8)
+				plusOne.AnchorPoint = Vector2.new(0.5, 1)
+				plusOne.BackgroundTransparency = 1
+				plusOne.Font = ThemeConfig.Fonts.Title
+				plusOne.Text = "+1 ♥"
+				plusOne.TextColor3 = Color3.fromRGB(92, 255, 138)
+				plusOne.TextStrokeTransparency = 0.15
+				plusOne.TextTransparency = 1
+				plusOne.TextScaled = true
+				plusOne.ZIndex = hpLabel.ZIndex + 4
+				plusOne.Parent = hpLabel
+
+				-- Pulse heart bigger & smaller with bright neon green glow, then increment HP +1
+				TweenService:Create(greenGlow, TweenInfo.new(0.25), { BackgroundTransparency = 0.35 }):Play()
+				TweenService:Create(hpStroke, TweenInfo.new(0.25), { Transparency = 0 }):Play()
+
+				local p1 = TweenService:Create(hpScale :: UIScale, TweenInfo.new(0.22, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Scale = 1.36 })
+				p1:Play(); p1.Completed:Wait()
+				local p2 = TweenService:Create(hpScale :: UIScale, TweenInfo.new(0.18, Enum.EasingStyle.Sine, Enum.EasingDirection.In), { Scale = 0.96 })
+				p2:Play(); p2.Completed:Wait()
+				local p3 = TweenService:Create(hpScale :: UIScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.46 })
+				p3:Play(); p3.Completed:Wait()
+
+				AudioController.PlaySFX("Confirm", 1.22, 0.45)
+				hpLabel.Text = `♥ {upgradedCard.maxHealth}`
+				hpLabel.BackgroundColor3 = Color3.fromRGB(48, 206, 94)
+				plusOne.TextTransparency = 0
+				TweenService:Create(plusOne, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Position = UDim2.new(0.5, 0, 0, -34),
+					TextTransparency = 1,
+				}):Play()
+
+				local p4 = TweenService:Create(hpScale :: UIScale, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 })
+				p4:Play(); p4.Completed:Wait()
+				TweenService:Create(hpLabel, TweenInfo.new(0.35), { BackgroundColor3 = ThemeConfig.Colors.BloodCrimson }):Play()
+				TweenService:Create(greenGlow, TweenInfo.new(0.38), { BackgroundTransparency = 1 }):Play()
+				TweenService:Create(hpStroke, TweenInfo.new(0.38), { Transparency = 1 }):Play()
+				task.wait(0.45)
+			else
+				task.wait(0.5)
+			end
+
+			AudioController.PlaySFX("CardSelect", 0.78, 0.36)
+			local downTw = TweenService:Create(
+				cardView.root,
+				TweenInfo.new(0.82, Enum.EasingStyle.Sine, Enum.EasingDirection.In),
+				{ Position = UDim2.new(0.5, 0, 1.32, 0) }
+			)
+			downTw:Play()
+			downTw.Completed:Wait()
+		end
+
 		_busy = false
-		Moss3DView.Render(stageContainer, nextSnap, sendAction, onExitDone)
+		Moss3DView.Cleanup()
+		onExitDone()
 	end
 
 	restBtn.Activated:Connect(function()

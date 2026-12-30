@@ -190,7 +190,7 @@ export type StatModifier = {
 	source: string,
 }
 
-export type CardRace = "Selvagem" | "Ave" | "Sacrifício"
+export type CardRace = "Selvagem" | "Ave" | "Sacrifício" | "Rara" | "Raro" | "Inseto" | "Anfíbio" | "Fome"
 
 export type CardDefinition = {
 	id: string,

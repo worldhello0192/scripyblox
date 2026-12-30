@@ -33,7 +33,77 @@ type HandCardVisual = {
 	basePosition: UDim2,
 	baseRotation: number,
 	phase: number,
+	rareGlow: Frame?,
 }
+
+local function isRareCard(card: CardInstance): boolean
+	return card.rarity == "Rare" or card.race == "Rara" or (card.race :: any) == "Raro"
+end
+
+local function spawnRareYellowExplosion3D(worldPos: Vector3)
+	local room = Workspace:FindFirstChild("DarkOmensRoom")
+	local board = if room then room:FindFirstChild("CombatBoard3D") else nil
+	local fxParent: Instance = board or Workspace
+
+	local flash = Instance.new("Part")
+	flash.Name = "RarePlayFlash"
+	flash.Anchored = true
+	flash.CanCollide = false
+	flash.CanQuery = false
+	flash.Shape = Enum.PartType.Ball
+	flash.Material = Enum.Material.Neon
+	flash.Color = Color3.fromRGB(255, 226, 54)
+	flash.Size = Vector3.new(0.22, 0.22, 0.22)
+	flash.CFrame = CFrame.new(worldPos)
+	flash.Transparency = 0.08
+	flash.Parent = fxParent
+
+	TweenService:Create(flash, TweenInfo.new(0.38, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(1.85, 1.85, 1.85),
+		Transparency = 1,
+	}):Play()
+	task.delay(0.42, function()
+		if flash.Parent then flash:Destroy() end
+	end)
+
+	local sparkColors = {
+		Color3.fromRGB(255, 234, 62),
+		Color3.fromRGB(255, 198, 34),
+		Color3.fromRGB(255, 248, 150),
+	}
+	for i = 1, 18 do
+		local ang = ((i - 1) / 18) * math.pi * 2 + (math.random() - 0.5) * 0.35
+		local dist = 0.55 + math.random() * 0.85
+		local spark = Instance.new("Part")
+		spark.Name = "RareYellowSpark"
+		spark.Anchored = true
+		spark.CanCollide = false
+		spark.CanQuery = false
+		spark.Shape = Enum.PartType.Ball
+		spark.Material = Enum.Material.Neon
+		spark.Color = sparkColors[((i - 1) % #sparkColors) + 1]
+		spark.Size = Vector3.new(0.11, 0.11, 0.11)
+		spark.CFrame = CFrame.new(worldPos)
+		spark.Parent = fxParent
+
+		local destPos = Vector3.new(
+			worldPos.X + math.cos(ang) * dist,
+			worldPos.Y + 0.35 + math.random() * 0.65,
+			worldPos.Z + math.sin(ang) * dist
+		)
+		local tw = TweenService:Create(spark, TweenInfo.new(0.45 + math.random() * 0.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+			CFrame = CFrame.new(destPos),
+			Size = Vector3.new(0.02, 0.02, 0.02),
+			Transparency = 1,
+		})
+		tw:Play()
+		tw.Completed:Connect(function()
+			if spark.Parent then spark:Destroy() end
+		end)
+	end
+
+	AudioController.PlaySFX("Confirm", 1.25, 0.44)
+end
 
 type BoardCard3D = {
 	part: Part,
@@ -831,11 +901,36 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 				isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 			})
 
+			local isRare = isRareCard(card)
 			local isSelected = (_selectedCardUid == card.uid)
+			local rareGlow: Frame? = nil
+			if isRare then
+				local rg = Instance.new("Frame")
+				rg.Name = "RareHandGlow"
+				rg.Size = UDim2.new(1, 8, 1, 8)
+				rg.Position = UDim2.fromScale(0.5, 0.5)
+				rg.AnchorPoint = Vector2.new(0.5, 0.5)
+				rg.BackgroundTransparency = 1
+				rg.BorderSizePixel = 0
+				rg.ZIndex = 1
+				rg.Parent = v.root
+				Instance.new("UICorner", rg).CornerRadius = UDim.new(0, 8)
+				local rgStroke = Instance.new("UIStroke")
+				rgStroke.Name = "RareGlowStroke"
+				rgStroke.Color = Color3.fromRGB(255, 226, 48)
+				rgStroke.Thickness = 4.5
+				rgStroke.Transparency = 0.35
+				rgStroke.Parent = rg
+				rareGlow = rg
+			end
+
 			local stroke = v.root:FindFirstChildOfClass("UIStroke")
 			if stroke and isSelected then
 				stroke.Color = ThemeConfig.Colors.CandleAmber
 				stroke.Thickness = 3.5
+			elseif stroke and isRare then
+				stroke.Color = Color3.fromRGB(255, 228, 68)
+				stroke.Thickness = 2.6
 			end
 
 			local visual: HandCardVisual = {
@@ -845,6 +940,7 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 				basePosition = UDim2.new(0.5, 0, 0.5, archY),
 				baseRotation = baseRot,
 				phase = idx * 1.1,
+				rareGlow = rareGlow,
 			}
 			table.insert(_handVisuals, visual)
 
@@ -1467,6 +1563,9 @@ local function bind3DBoardInteractions(
 				_animating = true
 				if chosenCard then
 					animate3DCardFlyIn(chosenCard, pPart)
+					if isRareCard(chosenCard) then
+						spawnRareYellowExplosion3D(pPart.Position + Vector3.new(0, 0.14, 0))
+					end
 				end
 				AudioController.PlaySFX("Confirm", 1.0, 0.4)
 				if #res.snapshot.events > 1 then
@@ -1843,8 +1942,14 @@ function CombatController.Show(snapshot: CombatSnapshot)
 				end
 			end
 
-			-- Selected hand card hover float
+			-- Selected hand card hover float & Rare neon-yellow hand glow pulse
 			for _, hv in _handVisuals do
+				if hv.rareGlow and hv.rareGlow.Parent then
+					local gs = hv.rareGlow:FindFirstChild("RareGlowStroke") :: UIStroke?
+					if gs then
+						gs.Transparency = 0.25 + 0.28 * math.sin(_elapsed * 4.2 + hv.phase)
+					end
+				end
 				if _selectedCardUid == hv.uid and hv.cardRoot.Parent then
 					local bobY = -28 + math.sin(_elapsed * 4.2 + hv.phase) * 5
 					local rot = math.sin(_elapsed * 2.8 + hv.phase) * 2.0

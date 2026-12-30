@@ -572,14 +572,17 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 		if action == "Rest" then
 			DeckService.AddGold(player, 5)
 			local upgradedName: string? = nil
+			local chosenCard: CardInstance? = nil
 			if #deck.cards > 0 then
 				local chosen = deck.cards[math.random(1, #deck.cards)]
 				chosen.maxHealth += 1
 				chosen.currentHealth += 1
 				upgradedName = chosen.name
+				chosenCard = chosen
 			end
 			state.completed = true
 			state.rewardCardName = upgradedName
+			state.rewardCard = chosenCard
 			state.resultMessage = if upgradedName
 				then `Descanso concluído! +5 moedas e {upgradedName} ganhou +1 de Vida (custo inalterado).`
 				else "Descanso concluído! Você ganhou +5 moedas."
