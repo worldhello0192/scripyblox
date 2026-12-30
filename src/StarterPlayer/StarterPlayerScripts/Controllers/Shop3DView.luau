@@ -273,7 +273,7 @@ function Shop3DView.Render(
 		for idx, offer in snap.shopOffers do
 			local slot = shop:FindFirstChild(`ShopSlot_{idx}`) :: BasePart?
 			if slot then
-				local baseCF = slot.CFrame + Vector3.new(0, 0.042, 0)
+				local baseCF = (slot.CFrame + Vector3.new(0, 0.042, 0)) * CFrame.Angles(0, math.rad(-90), 0)
 				local part = Instance.new("Part")
 				part.Name = `ShopCard_{idx}_{offer.card.id}`
 				part.Anchored = true
@@ -282,7 +282,8 @@ function Shop3DView.Render(
 				part.CastShadow = true
 				part.Material = Enum.Material.SmoothPlastic
 				part.Color = if offer.purchased then Color3.fromRGB(32, 26, 20) else Color3.fromRGB(204, 168, 122)
-				part.Size = Vector3.new(0.98, 0.045, 1.32)
+				-- Oriented with -90° Y so local X maps along Z (tall card) and local Z maps along X (width)
+				part.Size = Vector3.new(1.32, 0.045, 0.98)
 				part.CFrame = baseCF
 				part:SetAttribute("ShopOfferIndex", idx)
 				part.Parent = cardsFolder
@@ -326,7 +327,7 @@ function Shop3DView.Render(
 					soldBanner.Parent = cardView.root
 				end
 
-				-- Price Tag Plaque right below each card on the table
+				-- Price Tag Plaque right below each card, rotated -90° Y so text reads horizontally toward player
 				local tagPart = Instance.new("Part")
 				tagPart.Name = `ShopPriceTag_{idx}`
 				tagPart.Anchored = true
@@ -334,32 +335,41 @@ function Shop3DView.Render(
 				tagPart.CanQuery = false
 				tagPart.Material = Enum.Material.WoodPlanks
 				tagPart.Color = Color3.fromRGB(30, 22, 16)
-				tagPart.Size = Vector3.new(0.84, 0.03, 0.26)
-				tagPart.CFrame = slot.CFrame + Vector3.new(0, 0.03, 0.84)
+				tagPart.Size = Vector3.new(0.32, 0.03, 0.96)
+				tagPart.CFrame = (slot.CFrame + Vector3.new(0, 0.035, 0.85)) * CFrame.Angles(0, math.rad(-90), 0)
 				tagPart.Parent = cardsFolder
 
 				local tGui = Instance.new("SurfaceGui")
 				tGui.Face = Enum.NormalId.Top
 				tGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-				tGui.CanvasSize = Vector2.new(180, 56)
+				tGui.CanvasSize = Vector2.new(240, 78)
 				tGui.LightInfluence = 0.05
-				tGui.Brightness = 1.2
+				tGui.Brightness = 1.25
 				tGui.Parent = tagPart
 
 				local pLbl = Instance.new("TextLabel")
 				pLbl.Size = UDim2.fromScale(1, 1)
-				pLbl.BackgroundColor3 = Color3.fromRGB(26, 20, 14)
+				pLbl.BackgroundColor3 = Color3.fromRGB(22, 17, 13)
 				pLbl.BorderSizePixel = 0
-				pLbl.Font = ThemeConfig.Fonts.Mono
-				pLbl.Text = if offer.purchased then "---" else `🪙 {offer.price} OURO`
+				pLbl.Font = ThemeConfig.Fonts.Title
+				pLbl.Text = if offer.purchased then "VENDIDA" else `🪙 {offer.price} OURO`
 				local canAfford = snap.gold >= offer.price
 				pLbl.TextColor3 = if offer.purchased
 					then ThemeConfig.Colors.MutedAsh
 					elseif canAfford
 					then Color3.fromRGB(255, 224, 108)
-					else Color3.fromRGB(220, 92, 92)
+					else Color3.fromRGB(235, 96, 96)
+				pLbl.TextStrokeTransparency = 0.25
 				pLbl.TextScaled = true
 				pLbl.Parent = tGui
+				local tagStroke = Instance.new("UIStroke")
+				tagStroke.Color = if offer.purchased
+					then ThemeConfig.Colors.MutedAsh
+					elseif canAfford
+					then Color3.fromRGB(222, 178, 72)
+					else ThemeConfig.Colors.BloodCrimson
+				tagStroke.Thickness = 2
+				tagStroke.Parent = pLbl
 
 				table.insert(_cards, {
 					part = part,

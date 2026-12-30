@@ -93,6 +93,7 @@ export type ActiveEventSnapshot = {
 	shopOffers: { ShopOffer }?,
 	completed: boolean,
 	resultMessage: string?,
+	rewardCardName: string?,
 }
 
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"

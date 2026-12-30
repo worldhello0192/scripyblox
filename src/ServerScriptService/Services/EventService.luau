@@ -28,6 +28,7 @@ export type ActiveEventState = {
 	shopOffers: { ShopOffer },
 	completed: boolean,
 	resultMessage: string?,
+	rewardCardName: string?,
 }
 
 local EventService = {}
@@ -70,7 +71,7 @@ local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 	},
 	MossBank = {
 		title = "Banco de Musgo (Preguiça)",
-		description = "Descanse sobre o musgo: ganhe +5 moedas ou fortaleça todas as cartas (+1 Vida) ao custo de ficarem fatigadas.",
+		description = "Descanse sobre o tronco coberto de musgo: ganhe +5 moedas e uma carta aleatória recebe +1 de Vida (sem aumentar o custo).",
 	},
 	BanquetTable = {
 		title = "Mesa do Banquete (Gula)",
@@ -113,6 +114,7 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 		shopOffers = state.shopOffers,
 		completed = state.completed,
 		resultMessage = state.resultMessage,
+		rewardCardName = state.rewardCardName,
 	}
 end
 
@@ -202,12 +204,24 @@ local SIN_EXCLUSIVE_EVENT: { [string]: EventKind } = {
 	Wrath = "EmberForge",
 }
 
-function EventService.StartEvent(player: Player, nodeKind: string, sinId: string?): (boolean, ActiveEventSnapshot | string)
+local SIN_EXCLUSIVE_BY_LABEL: { [string]: EventKind } = {
+	["Banco de Musgo"] = "MossBank",
+	["Mesa do Banquete"] = "BanquetTable",
+	["Espelho d'Água"] = "WaterMirror",
+	["Leilão do Mineiro"] = "MinerAuction",
+	["Estufa de Vinhas"] = "VineGreenhouse",
+	["Altar do Julgamento"] = "JudgmentAltar",
+	["Forja em Brasas"] = "EmberForge",
+}
+
+function EventService.StartEvent(player: Player, nodeKind: string, sinId: string?, nodeLabel: string?): (boolean, ActiveEventSnapshot | string)
 	local kind: EventKind
 	if nodeKind == "Campfire" then
 		kind = "Campfire"
 	elseif nodeKind == "Shop" then
 		kind = "Shop"
+	elseif nodeLabel and SIN_EXCLUSIVE_BY_LABEL[nodeLabel] then
+		kind = SIN_EXCLUSIVE_BY_LABEL[nodeLabel]
 	elseif sinId and SIN_EXCLUSIVE_EVENT[sinId] and math.random() < 0.5 then
 		kind = SIN_EXCLUSIVE_EVENT[sinId]
 	else
@@ -489,19 +503,28 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 		end
 	elseif state.kind == "MossBank" then
 		if action == "Rest" then
-			for _, c in deck.cards do
-				c.maxHealth += 1
-				c.currentHealth += 1
-			end
 			DeckService.AddGold(player, 5)
+			local upgradedName: string? = nil
+			if #deck.cards > 0 then
+				local chosen = deck.cards[math.random(1, #deck.cards)]
+				chosen.maxHealth += 1
+				chosen.currentHealth += 1
+				upgradedName = chosen.name
+			end
 			state.completed = true
-			state.resultMessage = "Todas as criaturas ganharam +1 Vida e você encontrou 5 moedas."
+			state.rewardCardName = upgradedName
+			state.resultMessage = if upgradedName
+				then `Descanso concluído! +5 moedas e {upgradedName} ganhou +1 de Vida (custo inalterado).`
+				else "Descanso concluído! Você ganhou +5 moedas."
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "BanquetTable" then
 		if action == "Leave" then
+			if #deck.cards >= 2 then
+				return false, "O Banquete da Gula é obrigatório!"
+			end
 			state.completed = true
-			state.resultMessage = "Você deixou a Mesa do Banquete com o prato vazio."
+			state.resultMessage = "Sem criaturas suficientes para o banquete."
 			return true, buildSnapshot(player, state)
 		elseif action == "Devour" then
 			local eater = DeckService.FindCard(player, tostring(payload.eaterUid))

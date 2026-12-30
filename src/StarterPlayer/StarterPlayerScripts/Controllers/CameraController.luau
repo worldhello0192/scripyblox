@@ -20,6 +20,7 @@ export type CameraMode =
 	| "AltarDeckPick"
 	| "BanquetFocus"
 	| "BanquetDeckPick"
+	| "MossFocus"
 	| "ShopTopDown"
 	| "TableMap"
 
@@ -46,6 +47,8 @@ local _altarDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.n
 -- [Banquet] Sand-covered table with center serving table, empty plate & floating pointing arrow
 local _banquetFocusCFrame = CFrame.lookAt(Vector3.new(0, 6.18, 3.88), Vector3.new(0, 4.02, -0.05))
 local _banquetDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
+-- [Moss] Lush green forest floor with central mossy fallen log & dark neon arrow
+local _mossFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.95, 3.85), Vector3.new(0, 3.92, -0.05))
 -- [Shop] Overhead top-down view framing the 2x4 cards grid + Coin Pot on the left (up = -Z prevents lookAt flip)
 local _shopTopDownCFrame = CFrame.lookAt(Vector3.new(-0.15, 9.10, 0.22), Vector3.new(-0.15, 3.50, 0.14), Vector3.new(0, 0, -1))
 -- Top-down parchment map angle
@@ -115,6 +118,8 @@ function CameraController.SetMode(mode: CameraMode)
 		_targetBaseCFrame = _banquetFocusCFrame
 	elseif mode == "BanquetDeckPick" then
 		_targetBaseCFrame = _banquetDeckPickCFrame
+	elseif mode == "MossFocus" then
+		_targetBaseCFrame = _mossFocusCFrame
 	elseif mode == "ShopTopDown" then
 		_targetBaseCFrame = _shopTopDownCFrame
 	elseif mode == "TableMap" then
@@ -186,7 +191,7 @@ function CameraController.Start()
 			then 54
 			elseif _mode == "CombatBoardTopDown"
 			then 52
-			elseif _mode == "CampfireFocus" or _mode == "BanquetFocus"
+			elseif _mode == "CampfireFocus" or _mode == "BanquetFocus" or _mode == "MossFocus"
 			then 52
 			elseif _mode == "CampfireDeckPick" or _mode == "BanquetDeckPick"
 			then 55

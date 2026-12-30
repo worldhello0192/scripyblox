@@ -784,16 +784,18 @@ function Banquet3DView.Render(
 		})
 	end
 
-	UIStyleUtil.CreateActionButton(ctrl, "RECUSAR BANQUETE", UDim2.new(0, 180, 0, 42), UDim2.new(0, 0, 0, 0), {
-		onHover = function() AudioController.PlaySFX("Hover", 0.92, 0.2) end,
-		onClick = function()
-			if _busy then return end
-			AudioController.PlaySFX("Cancel", 1.0, 0.35)
-			sendAction({ action = "Leave" })
-			Banquet3DView.Cleanup()
-			onExitDone()
-		end,
-	})
+	if not hasEnoughCards then
+		UIStyleUtil.CreateActionButton(ctrl, "SAIR (SEM CARTAS)", UDim2.new(0, 190, 0, 42), UDim2.new(0, 0, 0, 0), {
+			onHover = function() AudioController.PlaySFX("Hover", 0.92, 0.2) end,
+			onClick = function()
+				if _busy then return end
+				AudioController.PlaySFX("Cancel", 1.0, 0.35)
+				sendAction({ action = "Leave" })
+				Banquet3DView.Cleanup()
+				onExitDone()
+			end,
+		})
+	end
 
 	-- Animate bobbing 3D arrow + hover highlight on the plate
 	_animConn = RunService.RenderStepped:Connect(function(dt: number)

@@ -241,7 +241,8 @@ startEventFn.OnServerInvoke = function(player: Player, nodeKind: any)
 	end
 	local mapState = MapService.GetState(player)
 	local sinId = if mapState then mapState.currentMap.sinId else nil
-	local ok, res = EventService.StartEvent(player, tostring(nodeKind), sinId)
+	local curNode = if mapState then mapState.currentMap.nodes[mapState.currentMap.currentNodeId] else nil
+	local ok, res = EventService.StartEvent(player, tostring(nodeKind), sinId, curNode and curNode.label or nil)
 	if ok then
 		return { ok = true, event = res }
 	end

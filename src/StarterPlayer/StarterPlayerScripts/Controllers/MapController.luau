@@ -421,8 +421,8 @@ local function isTooCloseToPath(pt: Vector2, nodePositions: { Vector2 }, segment
 	return false
 end
 
--- Bold black-ink encounter emblem matching Image 2's skull / ?-cards / pack / boss icons
-local function buildInkNodeArtwork(btn: TextButton, kind: string, highlightColor: Color3, isCurrent: boolean, isReachable: boolean)
+-- Bold black-ink encounter emblem matching Image 2's skull / ?-cards / pack / boss icons + custom Sin event icons
+local function buildInkNodeArtwork(btn: TextButton, kind: string, nodeLabel: string, highlightColor: Color3, isCurrent: boolean, isReachable: boolean)
 	local fill = if isCurrent then highlightColor else INK_COLOR
 
 	if kind == "Combat" or kind == "ModifiedCombat" or kind == "Start" then
@@ -457,6 +457,138 @@ local function buildInkNodeArtwork(btn: TextButton, kind: string, highlightColor
 			eye.ZIndex = 6
 			eye.Parent = btn
 			Instance.new("UICorner", eye).CornerRadius = UDim.new(1, 0)
+		end
+	elseif kind == "Event" and nodeLabel == "Mesa do Banquete" then
+		-- Plate with fork (left) & knife (right)
+		local forkShaft = Instance.new("Frame")
+		forkShaft.Size = UDim2.fromScale(0.08, 0.56)
+		forkShaft.Position = UDim2.fromScale(0.16, 0.54)
+		forkShaft.AnchorPoint = Vector2.new(0.5, 0.5)
+		forkShaft.BackgroundColor3 = fill
+		forkShaft.BorderSizePixel = 0
+		forkShaft.ZIndex = 5
+		forkShaft.Parent = btn
+
+		for _, tx in { 0.11, 0.16, 0.21 } do
+			local tine = Instance.new("Frame")
+			tine.Size = UDim2.fromScale(0.035, 0.18)
+			tine.Position = UDim2.fromScale(tx, 0.22)
+			tine.AnchorPoint = Vector2.new(0.5, 0.5)
+			tine.BackgroundColor3 = fill
+			tine.BorderSizePixel = 0
+			tine.ZIndex = 5
+			tine.Parent = btn
+		end
+
+		local plateOuter = Instance.new("Frame")
+		plateOuter.Size = UDim2.fromScale(0.52, 0.52)
+		plateOuter.Position = UDim2.fromScale(0.50, 0.52)
+		plateOuter.AnchorPoint = Vector2.new(0.5, 0.5)
+		plateOuter.BackgroundColor3 = fill
+		plateOuter.BorderSizePixel = 0
+		plateOuter.ZIndex = 5
+		plateOuter.Parent = btn
+		Instance.new("UICorner", plateOuter).CornerRadius = UDim.new(1, 0)
+
+		local plateInner = Instance.new("Frame")
+		plateInner.Size = UDim2.fromScale(0.68, 0.68)
+		plateInner.Position = UDim2.fromScale(0.5, 0.5)
+		plateInner.AnchorPoint = Vector2.new(0.5, 0.5)
+		plateInner.BackgroundColor3 = PARCHMENT_BG
+		plateInner.BorderSizePixel = 0
+		plateInner.ZIndex = 6
+		plateInner.Parent = plateOuter
+		Instance.new("UICorner", plateInner).CornerRadius = UDim.new(1, 0)
+		local pRing = Instance.new("UIStroke")
+		pRing.Color = fill
+		pRing.Thickness = 2
+		pRing.Parent = plateInner
+
+		local knifeHandle = Instance.new("Frame")
+		knifeHandle.Size = UDim2.fromScale(0.08, 0.34)
+		knifeHandle.Position = UDim2.fromScale(0.84, 0.65)
+		knifeHandle.AnchorPoint = Vector2.new(0.5, 0.5)
+		knifeHandle.BackgroundColor3 = fill
+		knifeHandle.BorderSizePixel = 0
+		knifeHandle.ZIndex = 5
+		knifeHandle.Parent = btn
+
+		local knifeBlade = Instance.new("Frame")
+		knifeBlade.Size = UDim2.fromScale(0.11, 0.34)
+		knifeBlade.Position = UDim2.fromScale(0.84, 0.32)
+		knifeBlade.AnchorPoint = Vector2.new(0.5, 0.5)
+		knifeBlade.BackgroundColor3 = fill
+		knifeBlade.BorderSizePixel = 0
+		knifeBlade.ZIndex = 5
+		knifeBlade.Parent = btn
+		Instance.new("UICorner", knifeBlade).CornerRadius = UDim.new(0.35, 0)
+	elseif kind == "Event" and nodeLabel == "Banco de Musgo" then
+		-- Tiny grassy flower patch beneath a mossy fallen log
+		local meadow = Instance.new("Frame")
+		meadow.Size = UDim2.fromScale(0.84, 0.24)
+		meadow.Position = UDim2.fromScale(0.5, 0.78)
+		meadow.AnchorPoint = Vector2.new(0.5, 0.5)
+		meadow.BackgroundColor3 = Color3.fromRGB(48, 96, 52)
+		meadow.BorderSizePixel = 0
+		meadow.ZIndex = 4
+		meadow.Parent = btn
+		Instance.new("UICorner", meadow).CornerRadius = UDim.new(1, 0)
+
+		local logBody = Instance.new("Frame")
+		logBody.Size = UDim2.fromScale(0.68, 0.28)
+		logBody.Position = UDim2.fromScale(0.48, 0.52)
+		logBody.AnchorPoint = Vector2.new(0.5, 0.5)
+		logBody.Rotation = -6
+		logBody.BackgroundColor3 = fill
+		logBody.BorderSizePixel = 0
+		logBody.ZIndex = 5
+		logBody.Parent = btn
+		Instance.new("UICorner", logBody).CornerRadius = UDim.new(0.3, 0)
+
+		local logRing = Instance.new("Frame")
+		logRing.Size = UDim2.fromScale(0.24, 0.26)
+		logRing.Position = UDim2.fromScale(0.76, 0.49)
+		logRing.AnchorPoint = Vector2.new(0.5, 0.5)
+		logRing.BackgroundColor3 = Color3.fromRGB(162, 134, 96)
+		logRing.BorderSizePixel = 0
+		logRing.ZIndex = 6
+		logRing.Parent = btn
+		Instance.new("UICorner", logRing).CornerRadius = UDim.new(1, 0)
+		local logStroke = Instance.new("UIStroke")
+		logStroke.Color = fill
+		logStroke.Thickness = 2
+		logStroke.Parent = logRing
+
+		-- Lush moss blanket draped on top of the log
+		for _, m in { { x = 0.34, w = 0.28 }, { x = 0.52, w = 0.30 } } do
+			local mossTop = Instance.new("Frame")
+			mossTop.Size = UDim2.fromScale(m.w, 0.16)
+			mossTop.Position = UDim2.fromScale(m.x, 0.39)
+			mossTop.AnchorPoint = Vector2.new(0.5, 0.5)
+			mossTop.BackgroundColor3 = Color3.fromRGB(54, 148, 72)
+			mossTop.BorderSizePixel = 0
+			mossTop.ZIndex = 7
+			mossTop.Parent = btn
+			Instance.new("UICorner", mossTop).CornerRadius = UDim.new(1, 0)
+		end
+
+		-- Tiny field of flowers on the meadow
+		local flowers = {
+			{ x = 0.22, y = 0.72, col = Color3.fromRGB(246, 212, 74) },
+			{ x = 0.44, y = 0.80, col = Color3.fromRGB(238, 92, 92) },
+			{ x = 0.66, y = 0.75, col = Color3.fromRGB(246, 240, 206) },
+			{ x = 0.80, y = 0.78, col = Color3.fromRGB(246, 212, 74) },
+		}
+		for _, fl in flowers do
+			local pet = Instance.new("Frame")
+			pet.Size = UDim2.fromScale(0.11, 0.11)
+			pet.Position = UDim2.fromScale(fl.x, fl.y)
+			pet.AnchorPoint = Vector2.new(0.5, 0.5)
+			pet.BackgroundColor3 = fl.col
+			pet.BorderSizePixel = 0
+			pet.ZIndex = 8
+			pet.Parent = btn
+			Instance.new("UICorner", pet).CornerRadius = UDim.new(1, 0)
 		end
 	elseif kind == "Event" then
 		-- Mystery [?] Card Stack silhouette (exact Image 2 card icon!)
@@ -762,7 +894,7 @@ local function renderMap(state: RunMapState)
 		btn.ZIndex = 5
 		btn.Parent = _canvas
 
-		buildInkNodeArtwork(btn, node.kind, Color3.fromRGB(132, 32, 18), isCurrent, isReachable)
+		buildInkNodeArtwork(btn, node.kind, node.label, Color3.fromRGB(132, 32, 18), isCurrent, isReachable)
 		registerRevealItem(btn, node.row)
 
 		if isReachable then

@@ -16,8 +16,10 @@ local Banquet3DView = require(script.Parent.Banquet3DView)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
+local Moss3DView = require(script.Parent.Moss3DView)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local Shop3DView = require(script.Parent.Shop3DView)
+local SlothSceneryController = require(script.Parent.SlothSceneryController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
@@ -492,7 +494,9 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		Shop3DView.Cleanup()
 		Altar3DView.Cleanup()
 		Banquet3DView.Cleanup()
+		Moss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
+		SlothSceneryController.SetActive(false)
 		if _dioramaStage then _dioramaStage.Visible = false end
 		renderCampfireEvent(snap)
 		return
@@ -506,7 +510,9 @@ local function renderEvent(snap: ActiveEventSnapshot)
 	if snap.kind == "Shop" and _dioramaStage and _panel then
 		Altar3DView.Cleanup()
 		Banquet3DView.Cleanup()
+		Moss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
+		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
 		setCombatPropsHiddenForCampfire(true)
 		Shop3DView.Render(_dioramaStage, snap, sendAction, function()
@@ -519,7 +525,9 @@ local function renderEvent(snap: ActiveEventSnapshot)
 	if snap.kind == "SacrificeSigil" and _dioramaStage and _panel then
 		Shop3DView.Cleanup()
 		Banquet3DView.Cleanup()
+		Moss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
+		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
 		setCombatPropsHiddenForCampfire(true)
 		Altar3DView.Render(_dioramaStage, snap, sendAction, function()
@@ -532,7 +540,9 @@ local function renderEvent(snap: ActiveEventSnapshot)
 	if snap.kind == "BanquetTable" and _dioramaStage and _panel then
 		Shop3DView.Cleanup()
 		Altar3DView.Cleanup()
+		Moss3DView.Cleanup()
 		DesertSceneryController.SetActive(false)
+		SlothSceneryController.SetActive(false)
 		_panel.Visible = false
 		setCombatPropsHiddenForCampfire(true)
 		Banquet3DView.Render(_dioramaStage, snap, sendAction, function()
@@ -542,9 +552,25 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		return
 	end
 
+	if snap.kind == "MossBank" and _dioramaStage and _panel then
+		Shop3DView.Cleanup()
+		Altar3DView.Cleanup()
+		Banquet3DView.Cleanup()
+		DesertSceneryController.SetActive(false)
+		SlothSceneryController.SetActive(false)
+		_panel.Visible = false
+		setCombatPropsHiddenForCampfire(true)
+		Moss3DView.Render(_dioramaStage, snap, sendAction, function()
+			EventController.Hide()
+			_onDone()
+		end)
+		return
+	end
+
 	Shop3DView.Cleanup()
 	Altar3DView.Cleanup()
 	Banquet3DView.Cleanup()
+	Moss3DView.Cleanup()
 	if _dioramaStage then _dioramaStage.Visible = false end
 	setCombatPropsHiddenForCampfire(false)
 	if _panel then _panel.Visible = true end
@@ -882,6 +908,7 @@ function EventController.Show(snap: ActiveEventSnapshot)
 	_campfirePickingMode = false
 	Altar3DView.ResetSelections()
 	Banquet3DView.ResetSelections()
+	Moss3DView.ResetState()
 	_gui.Enabled = true
 	renderEvent(snap)
 end
@@ -892,6 +919,7 @@ function EventController.Hide()
 	Shop3DView.Cleanup()
 	Altar3DView.Cleanup()
 	Banquet3DView.Cleanup()
+	Moss3DView.Cleanup()
 	setCampfireDioramaVisible(false)
 	setCombatPropsHiddenForCampfire(false)
 	CameraController.SetMode("TableCombat")

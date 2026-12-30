@@ -7,6 +7,7 @@ local TweenService = game:GetService("TweenService")
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local AudioController = require(script.Parent.AudioController)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
+local SlothSceneryController = require(script.Parent.SlothSceneryController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 local MenuController = {}
@@ -211,6 +212,7 @@ end
 
 function MenuController.Show()
 	DesertSceneryController.SetActive(false)
+	SlothSceneryController.SetActive(false)
 	if not _gui or not _root then
 		return
 	end

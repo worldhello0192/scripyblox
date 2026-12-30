@@ -20,6 +20,7 @@ local CardView = require(script.Parent.CardView)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
 local DialogueController = require(script.Parent.DialogueController)
 local SeloJournalController = require(script.Parent.SeloJournalController)
+local SlothSceneryController = require(script.Parent.SlothSceneryController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type CardInstance = GameTypes.CardInstance
@@ -1756,7 +1757,9 @@ function CombatController.Show(snapshot: CombatSnapshot)
 		_camToggleLabel.Text = "[W] Visão Tabuleiro  •  [S] Visão Mão (Ativa)"
 	end
 	_gui.Enabled = true
-	DesertSceneryController.SetActive((snapshot.mapSinId or snapshot.bossSinId) == "Gluttony")
+	local activeSin = snapshot.mapSinId or snapshot.bossSinId
+	DesertSceneryController.SetActive(activeSin == "Gluttony")
+	SlothSceneryController.SetActive(activeSin == "Sloth")
 	applySnapshotToUI(snapshot)
 
 	if snapshot.isBoss and snapshot.bossSinId then
@@ -1887,6 +1890,8 @@ function CombatController.Hide()
 	_tutorialHooks = nil
 	_spoilsPlayed = false
 	_bossDefeatSpoke = false
+	DesertSceneryController.SetActive(false)
+	SlothSceneryController.SetActive(false)
 	if _spoilsLayer then
 		_spoilsLayer:ClearAllChildren()
 	end
