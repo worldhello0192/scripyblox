@@ -118,11 +118,16 @@ local function generateMapGraph(mapIndex: number, sinId: string): MapGraph
 				label = `Chefe: {theme.title}`
 			else
 				kind = pickBalancedKind(rowIdx, theme.exclusiveEvent)
-				if kind == "Event" and math.random() < 0.45 then
-					if sinId == "Greed" then
-						label = if math.random() < 0.5 then "Baú Trancado" else "Pedágio do Mineiro"
+				if kind == "Event" then
+					if math.random() < 0.42 then
+						if sinId == "Greed" then
+							label = if math.random() < 0.5 then "Baú Trancado" else "Pedágio do Mineiro"
+						else
+							label = theme.exclusiveEvent
+						end
 					else
-						label = theme.exclusiveEvent
+						local generalLabels = { "Escolha 3 Cartas", "Evento de Sangue", "Caverna Mágica", KIND_LABELS[kind] }
+						label = generalLabels[math.random(1, #generalLabels)]
 					end
 				else
 					label = KIND_LABELS[kind]

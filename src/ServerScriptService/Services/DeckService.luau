@@ -18,6 +18,7 @@ export type PlayerDeckState = {
 	trophyCards: { CardInstance },
 	envyMirroredCards: { CardInstance },
 	cardUsageCount: { [string]: number },
+	blessings: { GameTypes.BlessingId },
 	starterConfirmed: boolean,
 }
 
@@ -181,6 +182,7 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 		trophyCards = {},
 		envyMirroredCards = {},
 		cardUsageCount = {},
+		blessings = {},
 		starterConfirmed = true,
 	}
 	_playerDecks[player.UserId] = state
@@ -291,6 +293,38 @@ function DeckService.GetMostUsedEligibleCard(player: Player, includeSquirrels: b
 
 	local topCount = math.min(4, #eligible)
 	return eligible[math.random(1, topCount)]
+end
+
+function DeckService.AddBlessing(player: Player, blessingId: GameTypes.BlessingId)
+	local state = _playerDecks[player.UserId]
+	if not state then
+		return
+	end
+	if not state.blessings then
+		state.blessings = {}
+	end
+	-- BoneLordBlessing & TricksterBlessing never stack if rolled again
+	if blessingId == "BoneLordBlessing" or blessingId == "TricksterBlessing" or blessingId == "GoatBloodBlessing" or blessingId == "SquirrelBlessing" then
+		if table.find(state.blessings, blessingId) ~= nil then
+			return
+		end
+	end
+	table.insert(state.blessings, blessingId)
+end
+
+function DeckService.GetBlessings(player: Player): { GameTypes.BlessingId }
+	local state = _playerDecks[player.UserId]
+	if not state or not state.blessings then
+		return {}
+	end
+	return table.clone(state.blessings)
+end
+
+function DeckService.ClearBlessings(player: Player)
+	local state = _playerDecks[player.UserId]
+	if state then
+		state.blessings = {}
+	end
 end
 
 function DeckService.ClearPlayer(player: Player)

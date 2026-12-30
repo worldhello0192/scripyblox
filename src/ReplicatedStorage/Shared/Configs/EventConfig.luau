@@ -15,6 +15,9 @@ EventConfig.CampfireRiskByAttempt = {
 EventConfig.Categories = {
 	SacrificeSigil = "Positive",
 	Merge = "Positive",
+	PickThreeCards = "Positive",
+	CostCardChoice = "Positive",
+	MagicCave = "Positive",
 	Campfire = "Risk",
 	Shred = "Negative",
 	StatLoss = "Negative",
@@ -24,6 +27,9 @@ EventConfig.Categories = {
 EventConfig.GeneralEventPool = {
 	"SacrificeSigil",
 	"Merge",
+	"PickThreeCards",
+	"CostCardChoice",
+	"MagicCave",
 	"Shred",
 	"StatLoss",
 	"NegativeSigil",

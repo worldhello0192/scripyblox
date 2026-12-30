@@ -144,11 +144,11 @@ startCombatFn.OnServerInvoke = function(player: Player)
 	return { ok = false, reason = res }
 end
 
-drawCardFn.OnServerInvoke = function(player: Player, source: any)
+drawCardFn.OnServerInvoke = function(player: Player, source: any, chosenCardUid: any)
 	if not allowRate(player, "DrawCard", 0.15) then
 		return { ok = false, reason = "Rate limited" }
 	end
-	local ok, res = CombatService.DrawCard(player, source)
+	local ok, res = CombatService.DrawCard(player, source, chosenCardUid)
 	if ok then
 		return { ok = true, snapshot = res }
 	end
@@ -230,6 +230,9 @@ reportCombatDefeatFn.OnServerInvoke = function(player: Player)
 	end
 	local ok, res = MapService.HandleCombatDefeat(player)
 	if ok then
+		if type(res) == "table" and (res :: any).gameOver then
+			DeckService.ClearBlessings(player)
+		end
 		return { ok = true, data = res }
 	end
 	return { ok = false, reason = res }

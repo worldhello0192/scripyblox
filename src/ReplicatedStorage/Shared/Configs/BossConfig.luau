@@ -67,14 +67,14 @@ BossConfig.Definitions = {
 		name = "A Inveja",
 		title = "O Olhar do Reflexo",
 		color = ThemeConfig.SinColors.Envy,
-		mechanicSummary = "Fase 1: Prepara nas setinhas réplicas com ataque e vida da sua criatura mais forte EM CAMPO (ou cartas simples se o campo estiver vazio), além de reflexos roubados no espelho. Fase 2: Preenche espaços vazios da linha de frente com Anomalias Amálgamas com seu maior ataque e maior vida (tabuleiro/mão/baralho) e rouba selos aleatórios do seu baralho.",
+		mechanicSummary = "Fase 1: Prepara nas setinhas réplicas com ataque e vida da sua criatura mais forte EM CAMPO (ou cartas simples se o campo estiver vazio), além de reflexos roubados no espelho. Fase 2: Preenche espaços vazios da linha de frente com Anomalias Amálgamas com seu maior ataque e maior vida e rouba selos aleatórios, concedendo 1 turno de vantagem ao jogador antes que ataquem.",
 		introLines = {
 			"Belas cartas você construiu. Posso vê-las daqui...",
 			"Tudo o que é seu fica melhor quando é meu.",
 		},
 		phase2Lines = {
-			"Seu talento me inveja... suas cartas me invejam...",
-			"Eu quero elas, eu PRECISO delas... Tanto quanto você!",
+			"Maior ataque, maior vida, menor preço... E melhor selo...",
+			"TUDO É MEU!!",
 		},
 		defeatLines = {
 			"Não... olhe para mim... Eu só... queria ser como você...",

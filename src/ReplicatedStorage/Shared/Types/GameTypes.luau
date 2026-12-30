@@ -72,6 +72,9 @@ export type EventKind =
 	| "MinerAuction"
 	| "GreedChest"
 	| "MinerToll"
+	| "PickThreeCards"
+	| "CostCardChoice"
+	| "MagicCave"
 	| "VineGreenhouse"
 	| "JudgmentAltar"
 	| "EmberForge"
@@ -81,6 +84,26 @@ export type ShopOffer = {
 	card: CardDefinition,
 	price: number,
 	purchased: boolean,
+}
+
+export type MagicCaveChallenge = "Blood" | "Sigil" | "Bones"
+
+export type BlessingId =
+	| "SquirrelBlessing"
+	| "TricksterBlessing"
+	| "GoatBloodBlessing"
+	| "BoneLordBlessing"
+
+export type BlessingInfo = {
+	id: BlessingId,
+	name: string,
+	description: string,
+}
+
+export type CostSlotOffer = {
+	cost: number,
+	resourceType: ResourceType,
+	label: string,
 }
 
 export type ActiveEventSnapshot = {
@@ -102,6 +125,11 @@ export type ActiveEventSnapshot = {
 	statLossDestroyed: boolean?,
 	waterMirrorChoices: { CardInstance }?,
 	minerTollAmount: number?,
+	costCardSlots: { CostSlotOffer }?,
+	caveChallenge: MagicCaveChallenge?,
+	caveDrawnCards: { CardInstance }?,
+	cavePassed: boolean?,
+	grantedBlessing: BlessingInfo?,
 }
 
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"
@@ -141,6 +169,8 @@ export type CombatSnapshot = {
 	bleedingUids: { [string]: boolean }?,
 	gold: number?,
 	goldAwarded: number?,
+	blessings: { BlessingId }?,
+	drawPilePreview: { CardInstance }?,
 	events: { CombatEvent },
 }
 

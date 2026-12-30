@@ -14,6 +14,9 @@ export type CameraMode =
 	"Seated"
 	| "TableCombat"
 	| "CombatBoardTopDown"
+	| "CombatBoardEnemyZoom"
+	| "CandleEventFocus"
+	| "MagicCaveFocus"
 	| "CampfireFocus"
 	| "CampfireDeckPick"
 	| "AltarFocus"
@@ -49,6 +52,12 @@ local _seatedCFrame = CFrame.lookAt(Vector3.new(0, 6.2, 5.6), Vector3.new(0, 3.8
 local _tableCombatCFrame = CFrame.lookAt(Vector3.new(0.08, 5.88, 3.98), Vector3.new(-0.18, 3.92, -0.55))
 -- [W] Wider top-down combat board view: clear overview of all 4x3 lanes and incoming enemy queue
 local _combatTopDownCFrame = CFrame.lookAt(Vector3.new(0.42, 9.35, 2.70), Vector3.new(0.42, 3.55, 0.35))
+-- [W x2] Closer top-down zoom on opponent lanes & preparation queue
+local _combatEnemyZoomCFrame = CFrame.lookAt(Vector3.new(0.32, 6.85, 0.55), Vector3.new(0.32, 3.55, -1.05))
+-- [CandleEvent] Lone candlelit table & floating cards
+local _candleEventFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.45, 3.85), Vector3.new(0, 4.10, -0.25))
+-- [MagicCave] Glowing blue-eyed cave diorama on empty table
+local _magicCaveFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.55, 4.05), Vector3.new(0, 4.25, -0.55))
 -- [Campfire W / Focus] Focused diorama view (5 spear survivors, palisade & glowing hearth)
 local _campfireFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.05, 3.35), Vector3.new(0, 3.95, -0.35))
 -- [Campfire S / DeckPick] Open lower-table view for choosing which card from the deck to warm
@@ -134,6 +143,12 @@ function CameraController.SetMode(mode: CameraMode)
 		_targetBaseCFrame = _tableCombatCFrame
 	elseif mode == "CombatBoardTopDown" then
 		_targetBaseCFrame = _combatTopDownCFrame
+	elseif mode == "CombatBoardEnemyZoom" then
+		_targetBaseCFrame = _combatEnemyZoomCFrame
+	elseif mode == "CandleEventFocus" then
+		_targetBaseCFrame = _candleEventFocusCFrame
+	elseif mode == "MagicCaveFocus" then
+		_targetBaseCFrame = _magicCaveFocusCFrame
 	elseif mode == "CampfireFocus" then
 		_targetBaseCFrame = _campfireFocusCFrame
 	elseif mode == "CampfireDeckPick" then
@@ -179,6 +194,10 @@ function CameraController.SetMode(mode: CameraMode)
 	else
 		_targetBaseCFrame = _seatedCFrame
 	end
+end
+
+function CameraController.GetMode(): CameraMode
+	return _mode
 end
 
 function CameraController.IsSettled(): boolean

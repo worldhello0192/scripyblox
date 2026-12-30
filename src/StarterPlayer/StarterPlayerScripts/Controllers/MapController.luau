@@ -4,15 +4,20 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
+local CardView = require(script.Parent.CardView)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
+
+type CardInstance = GameTypes.CardInstance
 
 type MapNode = GameTypes.MapNode
 type RunMapState = GameTypes.RunMapState
@@ -41,6 +46,9 @@ local _transitionText: TextLabel? = nil
 local _lastNodeId: string? = nil
 local _dashes: { DashRecord } = {}
 local _onSelectNode: (node: MapNode) -> ()
+local _deckOverlay: Frame? = nil
+local _deckVisible = false
+local _keyConn: RBXScriptConnection? = nil
 
 local INK_COLOR = Color3.fromRGB(16, 12, 9)
 local PARCHMENT_BG = Color3.fromRGB(198, 160, 108)
@@ -819,6 +827,115 @@ local function buildInkNodeArtwork(btn: TextButton, kind: string, nodeLabel: str
 		gunGrip.BorderSizePixel = 0
 		gunGrip.ZIndex = 6
 		gunGrip.Parent = btn
+	elseif kind == "Event" and nodeLabel == "Escolha 3 Cartas" then
+		-- Two crisp overlapping cards icon
+		local backCard = Instance.new("Frame")
+		backCard.Size = UDim2.fromScale(0.46, 0.64)
+		backCard.Position = UDim2.fromScale(0.60, 0.46)
+		backCard.AnchorPoint = Vector2.new(0.5, 0.5)
+		backCard.Rotation = 12
+		backCard.BackgroundColor3 = fill
+		backCard.BorderSizePixel = 0
+		backCard.ZIndex = 5
+		backCard.Parent = btn
+		Instance.new("UICorner", backCard).CornerRadius = UDim.new(0, 4)
+
+		local frontCard = Instance.new("Frame")
+		frontCard.Size = UDim2.fromScale(0.46, 0.64)
+		frontCard.Position = UDim2.fromScale(0.38, 0.56)
+		frontCard.AnchorPoint = Vector2.new(0.5, 0.5)
+		frontCard.Rotation = -8
+		frontCard.BackgroundColor3 = PARCHMENT_BG
+		frontCard.BorderSizePixel = 0
+		frontCard.ZIndex = 6
+		frontCard.Parent = btn
+		Instance.new("UICorner", frontCard).CornerRadius = UDim.new(0, 4)
+		local fStroke = Instance.new("UIStroke")
+		fStroke.Color = fill
+		fStroke.Thickness = 2.4
+		fStroke.Parent = frontCard
+
+		local innerMark = Instance.new("Frame")
+		innerMark.Size = UDim2.fromScale(0.44, 0.42)
+		innerMark.Position = UDim2.fromScale(0.5, 0.48)
+		innerMark.AnchorPoint = Vector2.new(0.5, 0.5)
+		innerMark.BackgroundColor3 = fill
+		innerMark.BorderSizePixel = 0
+		innerMark.ZIndex = 7
+		innerMark.Parent = frontCard
+		Instance.new("UICorner", innerMark).CornerRadius = UDim.new(0, 2)
+	elseif kind == "Event" and nodeLabel == "Evento de Sangue" then
+		-- Card silhouette containing a crimson blood droplet
+		local cFrame = Instance.new("Frame")
+		cFrame.Size = UDim2.fromScale(0.52, 0.72)
+		cFrame.Position = UDim2.fromScale(0.5, 0.52)
+		cFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+		cFrame.BackgroundColor3 = PARCHMENT_BG
+		cFrame.BorderSizePixel = 0
+		cFrame.ZIndex = 5
+		cFrame.Parent = btn
+		Instance.new("UICorner", cFrame).CornerRadius = UDim.new(0, 4)
+		local cStroke = Instance.new("UIStroke")
+		cStroke.Color = fill
+		cStroke.Thickness = 2.5
+		cStroke.Parent = cFrame
+
+		local dropBase = Instance.new("Frame")
+		dropBase.Size = UDim2.fromScale(0.46, 0.36)
+		dropBase.Position = UDim2.fromScale(0.5, 0.60)
+		dropBase.AnchorPoint = Vector2.new(0.5, 0.5)
+		dropBase.BackgroundColor3 = Color3.fromRGB(168, 22, 26)
+		dropBase.BorderSizePixel = 0
+		dropBase.ZIndex = 6
+		dropBase.Parent = cFrame
+		Instance.new("UICorner", dropBase).CornerRadius = UDim.new(1, 0)
+
+		local dropTip = Instance.new("Frame")
+		dropTip.Size = UDim2.fromScale(0.32, 0.28)
+		dropTip.Position = UDim2.fromScale(0.5, 0.42)
+		dropTip.AnchorPoint = Vector2.new(0.5, 0.5)
+		dropTip.Rotation = 45
+		dropTip.BackgroundColor3 = Color3.fromRGB(168, 22, 26)
+		dropTip.BorderSizePixel = 0
+		dropTip.ZIndex = 6
+		dropTip.Parent = cFrame
+	elseif kind == "Event" and nodeLabel == "Caverna Mágica" then
+		-- Dark stone cave arch with 2 glowing neon blue eyes inside
+		local rockOuter = Instance.new("Frame")
+		rockOuter.Size = UDim2.fromScale(0.84, 0.68)
+		rockOuter.Position = UDim2.fromScale(0.5, 0.56)
+		rockOuter.AnchorPoint = Vector2.new(0.5, 0.5)
+		rockOuter.BackgroundColor3 = Color3.fromRGB(48, 44, 42)
+		rockOuter.BorderSizePixel = 0
+		rockOuter.ZIndex = 5
+		rockOuter.Parent = btn
+		Instance.new("UICorner", rockOuter).CornerRadius = UDim.new(0.45, 0)
+		local rStroke = Instance.new("UIStroke")
+		rStroke.Color = fill
+		rStroke.Thickness = 2
+		rStroke.Parent = rockOuter
+
+		local caveMouth = Instance.new("Frame")
+		caveMouth.Size = UDim2.fromScale(0.72, 0.72)
+		caveMouth.Position = UDim2.fromScale(0.5, 0.60)
+		caveMouth.AnchorPoint = Vector2.new(0.5, 0.5)
+		caveMouth.BackgroundColor3 = Color3.fromRGB(10, 12, 16)
+		caveMouth.BorderSizePixel = 0
+		caveMouth.ZIndex = 6
+		caveMouth.Parent = rockOuter
+		Instance.new("UICorner", caveMouth).CornerRadius = UDim.new(0.5, 0)
+
+		for _, ex in { 0.34, 0.66 } do
+			local blueEye = Instance.new("Frame")
+			blueEye.Size = UDim2.fromScale(0.24, 0.22)
+			blueEye.Position = UDim2.fromScale(ex, 0.48)
+			blueEye.AnchorPoint = Vector2.new(0.5, 0.5)
+			blueEye.BackgroundColor3 = Color3.fromRGB(72, 208, 255)
+			blueEye.BorderSizePixel = 0
+			blueEye.ZIndex = 7
+			blueEye.Parent = caveMouth
+			Instance.new("UICorner", blueEye).CornerRadius = UDim.new(1, 0)
+		end
 	elseif kind == "Event" then
 		-- Mystery [?] Card Stack silhouette (exact Image 2 card icon!)
 		local backCard = Instance.new("Frame")
@@ -1336,6 +1453,194 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 
 	gui.Parent = playerGui
 	_gui = gui
+
+	local deckHint = Instance.new("TextLabel")
+	deckHint.Name = "MapDeckHint"
+	deckHint.Size = UDim2.new(0.32, 0, 0, 22)
+	deckHint.Position = UDim2.new(0.02, 0, 0.975, 0)
+	deckHint.AnchorPoint = Vector2.new(0, 1)
+	deckHint.BackgroundColor3 = Color3.fromRGB(14, 10, 8)
+	deckHint.BackgroundTransparency = 0.25
+	deckHint.Font = ThemeConfig.Fonts.Mono
+	deckHint.Text = "[W] Ver Baralho Completo"
+	deckHint.TextColor3 = ThemeConfig.Colors.CandleAmber
+	deckHint.TextScaled = true
+	deckHint.ZIndex = 12
+	deckHint.Parent = gui
+	Instance.new("UICorner", deckHint).CornerRadius = UDim.new(0, 4)
+
+	local deckOverlay = Instance.new("Frame")
+	deckOverlay.Name = "MapDeckViewOverlay"
+	deckOverlay.Size = UDim2.fromScale(1, 1)
+	deckOverlay.BackgroundColor3 = Color3.fromRGB(6, 5, 7)
+	deckOverlay.BackgroundTransparency = 0.14
+	deckOverlay.BorderSizePixel = 0
+	deckOverlay.Visible = false
+	deckOverlay.Active = true
+	deckOverlay.ZIndex = 30
+	deckOverlay.Parent = gui
+	_deckOverlay = deckOverlay
+
+	local function closeDeckView()
+		_deckVisible = false
+		deckOverlay.Visible = false
+	end
+
+	local function populateDeckOverlay()
+		deckOverlay:ClearAllChildren()
+
+		local titleDeck = Instance.new("TextLabel")
+		titleDeck.Size = UDim2.new(0.7, 0, 0, 30)
+		titleDeck.Position = UDim2.new(0.5, 0, 0.04, 0)
+		titleDeck.AnchorPoint = Vector2.new(0.5, 0)
+		titleDeck.BackgroundTransparency = 1
+		titleDeck.Font = ThemeConfig.Fonts.Title
+		titleDeck.Text = "SEU BARALHO ATUAL  •  [W / S] FECHAR"
+		titleDeck.TextColor3 = ThemeConfig.Colors.CandleAmber
+		titleDeck.TextScaled = true
+		titleDeck.ZIndex = 32
+		titleDeck.Parent = deckOverlay
+
+		local closeBtn = UIStyleUtil.CreateActionButton(deckOverlay, "FECHAR [W]", UDim2.fromOffset(150, 36), UDim2.new(0.92, 0, 0.055, 0), {
+			onClick = function()
+				AudioController.PlaySFX("CardSelect", 1.05, 0.35)
+				closeDeckView()
+			end,
+		})
+		closeBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+		closeBtn.ZIndex = 35
+
+		local getDeckFn = RemoteRegistry.GetFunction("GetDeckState")
+		local deckState = getDeckFn:InvokeServer()
+		local cards: { CardInstance } = if deckState and deckState.cards then deckState.cards else {}
+
+		local total = #cards
+		local row1Count = math.ceil(total / 2)
+		local row1Cards: { CardInstance } = {}
+		local row2Cards: { CardInstance } = {}
+		for i, c in cards do
+			if i <= row1Count then
+				table.insert(row1Cards, c)
+			else
+				table.insert(row2Cards, c)
+			end
+		end
+
+		local function buildFannedRow(rowCards: { CardInstance }, yScale: number, baseZ: number)
+			if #rowCards == 0 then
+				return
+			end
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(0.92, 0, 0, 238)
+			row.Position = UDim2.fromScale(0.5, yScale)
+			row.AnchorPoint = Vector2.new(0.5, 0.5)
+			row.BackgroundTransparency = 1
+			row.ZIndex = baseZ
+			row.Parent = deckOverlay
+
+			local count = #rowCards
+			local overlapPad = if count <= 6
+				then 12
+				elseif count <= 10
+				then -46
+				elseif count <= 15
+				then -82
+				else -104
+
+			local layout = Instance.new("UIListLayout")
+			layout.FillDirection = Enum.FillDirection.Horizontal
+			layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+			layout.VerticalAlignment = Enum.VerticalAlignment.Center
+			layout.Padding = UDim.new(0, overlapPad)
+			layout.SortOrder = Enum.SortOrder.LayoutOrder
+			layout.Parent = row
+
+			for idx, c in rowCards do
+				local cardZ = baseZ + idx
+				local slot = Instance.new("TextButton")
+				slot.LayoutOrder = idx
+				slot.Size = UDim2.fromOffset(154, 218)
+				slot.BackgroundTransparency = 1
+				slot.Text = ""
+				slot.AutoButtonColor = false
+				slot.ZIndex = cardZ
+				slot.Parent = row
+
+				local sc = Instance.new("UIScale")
+				sc.Scale = 1
+				sc.Parent = slot
+
+				local glowBg = Instance.new("Frame")
+				glowBg.Size = UDim2.fromScale(1.08, 1.07)
+				glowBg.Position = UDim2.fromScale(0.5, 0.5)
+				glowBg.AnchorPoint = Vector2.new(0.5, 0.5)
+				glowBg.BackgroundColor3 = Color3.fromRGB(255, 162, 42)
+				glowBg.BackgroundTransparency = 1
+				glowBg.BorderSizePixel = 0
+				glowBg.ZIndex = cardZ
+				glowBg.Parent = slot
+				Instance.new("UICorner", glowBg).CornerRadius = UDim.new(0, 8)
+
+				local cv = CardView.Create(slot, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+				cv.root.ZIndex = cardZ + 1
+				cv.setData({
+					name = c.name,
+					species = c.species,
+					race = c.race,
+					illustrationId = c.illustrationId,
+					attack = c.attack,
+					health = c.currentHealth,
+					cost = c.cost,
+					resourceType = c.resourceType,
+					sigils = c.sigils,
+					isMerged = c.permanentModifiers ~= nil and table.find(c.permanentModifiers, "Merged") ~= nil,
+				})
+
+				slot.MouseEnter:Connect(function()
+					slot.ZIndex = 90
+					glowBg.ZIndex = 90
+					cv.root.ZIndex = 91
+					TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.12 }):Play()
+					TweenService:Create(glowBg, TweenInfo.new(0.14), { BackgroundTransparency = 0.32 }):Play()
+					AudioController.PlaySFX("Hover", 1.08, 0.14)
+				end)
+				slot.MouseLeave:Connect(function()
+					slot.ZIndex = cardZ
+					glowBg.ZIndex = cardZ
+					cv.root.ZIndex = cardZ + 1
+					TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+					TweenService:Create(glowBg, TweenInfo.new(0.14), { BackgroundTransparency = 1 }):Play()
+				end)
+			end
+		end
+
+		if #row2Cards == 0 then
+			buildFannedRow(row1Cards, 0.52, 32)
+		else
+			buildFannedRow(row1Cards, 0.34, 32)
+			buildFannedRow(row2Cards, 0.70, 52)
+		end
+	end
+
+	_keyConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if gameProcessed or not _gui or not _gui.Enabled then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.W then
+			_deckVisible = not _deckVisible
+			if _deckVisible then
+				AudioController.PlaySFX("CardSelect", 0.96, 0.4)
+				populateDeckOverlay()
+				deckOverlay.Visible = true
+			else
+				AudioController.PlaySFX("CardSelect", 1.08, 0.35)
+				closeDeckView()
+			end
+		elseif _deckVisible and (input.KeyCode == Enum.KeyCode.S or input.KeyCode == Enum.KeyCode.Escape) then
+			AudioController.PlaySFX("CardSelect", 1.08, 0.35)
+			closeDeckView()
+		end
+	end)
 end
 
 function MapController.PlayMapTransition(nextState: RunMapState)
@@ -1404,6 +1709,10 @@ end
 
 -- Rolls up and removes the physical parchment map completely before Combat (Image 1) begins!
 function MapController.RollUpAndHide()
+	_deckVisible = false
+	if _deckOverlay then
+		_deckOverlay.Visible = false
+	end
 	if _gui and _gui.Enabled and _outerFrame then
 		AudioController.PlaySFX("CardSelect", 1.1, 0.4)
 		local rollTw = TweenService:Create(
@@ -1423,6 +1732,10 @@ function MapController.RollUpAndHide()
 end
 
 function MapController.Hide()
+	_deckVisible = false
+	if _deckOverlay then
+		_deckOverlay.Visible = false
+	end
 	set3DTableScrollOpen(false, false)
 	if _gui then
 		_gui.Enabled = false

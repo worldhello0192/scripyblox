@@ -518,6 +518,33 @@ function CardCatalog.GetPoolForMap(sinId: string?, includeRare: boolean?): { Car
 	return CardCatalog.CommonPool
 end
 
+function CardCatalog.GetAllNonRareCards(): { CardDefinition }
+	local out: { CardDefinition } = {}
+	for _, pool in { CardCatalog.CommonPool, CardCatalog.GluttonyPool, CardCatalog.EnvyPool } do
+		for _, def in pool do
+			if def.rarity ~= "Rare" and def.rarity ~= "BossToken" and def.race ~= "Rara" and (def.race :: any) ~= "Raro" then
+				table.insert(out, def)
+			end
+		end
+	end
+	return out
+end
+
+function CardCatalog.GetNonRareByCostFilter(cost: number, resourceType: string): { CardDefinition }
+	local all = CardCatalog.GetAllNonRareCards()
+	local out: { CardDefinition } = {}
+	for _, def in all do
+		if def.resourceType == resourceType then
+			if resourceType == "Bones" and cost <= 0 then
+				table.insert(out, def)
+			elseif def.cost == cost then
+				table.insert(out, def)
+			end
+		end
+	end
+	return out
+end
+
 function CardCatalog.GetRareForMap(sinId: string?): CardDefinition?
 	if sinId == "Gluttony" then
 		return CardCatalog.Definitions["Pig"]

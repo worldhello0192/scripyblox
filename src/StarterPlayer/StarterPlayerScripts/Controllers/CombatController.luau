@@ -1680,18 +1680,26 @@ local function bind3DBoardInteractions(
 		if not _gui or not _gui.Enabled then
 			return
 		end
-		-- W = Top-down full board view; S = Normal hand/front table view
+		-- W once = Top-down full board view; W twice = Closer zoom on enemy cards; S = Normal hand/front table view
 		if not gameProcessed then
 			if input.KeyCode == Enum.KeyCode.W then
-				CameraController.SetMode("CombatBoardTopDown")
-				if _camToggleLabel then
-					_camToggleLabel.Text = "[W] Visão Tabuleiro (Ativa)  •  [S] Visão Mão"
+				local curMode = CameraController.GetMode()
+				if curMode == "CombatBoardTopDown" then
+					CameraController.SetMode("CombatBoardEnemyZoom")
+					if _camToggleLabel then
+						_camToggleLabel.Text = "[W] Zoom Cartas Inimigas (Ativo)  •  [S] Visão Mão"
+					end
+				else
+					CameraController.SetMode("CombatBoardTopDown")
+					if _camToggleLabel then
+						_camToggleLabel.Text = "[W] Visão Tabuleiro (Ativa • Wx2 = Zoom Inimigo)  •  [S] Visão Mão"
+					end
 				end
 				return
 			elseif input.KeyCode == Enum.KeyCode.S then
 				CameraController.SetMode("TableCombat")
 				if _camToggleLabel then
-					_camToggleLabel.Text = "[W] Visão Tabuleiro  •  [S] Visão Mão (Ativa)"
+					_camToggleLabel.Text = "[W] Visão Tabuleiro (Wx2 Zoom Inimigo)  •  [S] Visão Mão (Ativa)"
 				end
 				return
 			end
@@ -1855,7 +1863,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	camHint.BackgroundTransparency = 1
 	camHint.Font = ThemeConfig.Fonts.Mono
 	camHint.TextXAlignment = Enum.TextXAlignment.Left
-	camHint.Text = "[W] Visão Tabuleiro  •  [S] Visão Mão (Ativa)"
+	camHint.Text = "[W] Visão Tabuleiro (Wx2 Zoom Inimigo)  •  [S] Visão Mão (Ativa)"
 	camHint.TextColor3 = ThemeConfig.Colors.AgedPaperDark
 	camHint.TextStrokeTransparency = 0.5
 	camHint.TextScaled = true
@@ -1869,12 +1877,107 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	controls.BackgroundTransparency = 1
 	controls.Parent = gui
 
+	local function openTricksterPicker(drawPileCards: { CardInstance })
+		local old = gui:FindFirstChild("TricksterDrawModal")
+		if old then
+			old:Destroy()
+		end
+		local modalBg = Instance.new("Frame")
+		modalBg.Name = "TricksterDrawModal"
+		modalBg.Size = UDim2.fromScale(1, 1)
+		modalBg.BackgroundColor3 = Color3.fromRGB(8, 7, 10)
+		modalBg.BackgroundTransparency = 0.25
+		modalBg.ZIndex = 45
+		modalBg.Active = true
+		modalBg.Parent = gui
+
+		local box = Instance.new("Frame")
+		box.Size = UDim2.new(0.84, 0, 0.72, 0)
+		box.Position = UDim2.fromScale(0.5, 0.5)
+		box.AnchorPoint = Vector2.new(0.5, 0.5)
+		box.ZIndex = 46
+		UIStyleUtil.StyleParchmentPanel(box, ThemeConfig.Colors.CandleAmber)
+		box.Parent = modalBg
+
+		local tHdr = Instance.new("TextLabel")
+		tHdr.Size = UDim2.new(0.92, 0, 0, 34)
+		tHdr.Position = UDim2.new(0.5, 0, 0, 14)
+		tHdr.AnchorPoint = Vector2.new(0.5, 0)
+		tHdr.BackgroundTransparency = 1
+		tHdr.Font = ThemeConfig.Fonts.Title
+		tHdr.Text = "BÊNÇÃO DO TRAPACEIRO — ESCOLHA QUAL CARTA COMPRAR DO MONTE"
+		tHdr.TextColor3 = Color3.fromRGB(255, 224, 96)
+		tHdr.TextScaled = true
+		tHdr.ZIndex = 47
+		tHdr.Parent = box
+
+		local scroll = Instance.new("ScrollingFrame")
+		scroll.Size = UDim2.new(0.94, 0, 0.70, 0)
+		scroll.Position = UDim2.new(0.5, 0, 0.14, 0)
+		scroll.AnchorPoint = Vector2.new(0.5, 0)
+		scroll.BackgroundTransparency = 1
+		scroll.BorderSizePixel = 0
+		scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+		scroll.ZIndex = 47
+		scroll.Parent = box
+
+		local grid = Instance.new("UIGridLayout")
+		grid.CellSize = UDim2.fromOffset(146, 204)
+		grid.CellPadding = UDim2.fromOffset(12, 12)
+		grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		grid.Parent = scroll
+
+		for _, card in drawPileCards do
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.fromOffset(146, 204)
+			btn.BackgroundTransparency = 1
+			btn.Text = ""
+			btn.ZIndex = 48
+			btn.Parent = scroll
+
+			local cv = CardView.Create(btn, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+			cv.setData({
+				name = card.name,
+				species = card.species,
+				race = card.race,
+				illustrationId = card.illustrationId,
+				attack = card.attack,
+				health = card.currentHealth,
+				cost = card.cost,
+				resourceType = card.resourceType,
+				sigils = card.sigils,
+				isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
+			})
+
+			btn.Activated:Connect(function()
+				modalBg:Destroy()
+				local res = drawFn:InvokeServer("Deck", card.uid)
+				if res and res.ok and res.snapshot then
+					AudioController.PlaySFX("Confirm", 1.12, 0.35)
+					applySnapshotToUI(res.snapshot)
+				end
+			end)
+		end
+
+		local cancelBtn = UIStyleUtil.CreateActionButton(box, "CANCELAR", UDim2.fromOffset(160, 38), UDim2.new(0.5, 0, 0.91, 0), {
+			onClick = function()
+				modalBg:Destroy()
+			end,
+		})
+		cancelBtn.ZIndex = 48
+	end
+
 	_drawDeckBtn = UIStyleUtil.CreateActionButton(controls, "MONTE", UDim2.new(1, 0, 0, 38), UDim2.new(0.5, 0, 0.24, 0), {
 		onHover = function() AudioController.PlaySFX("Hover", 1.0, 0.25) end,
 		onClick = function()
 			if _animating then return end
 			if _tutorialHooks then
 				_tutorialHooks.onDraw("Deck")
+				return
+			end
+			if _snapshot and _snapshot.blessings and table.find(_snapshot.blessings, "TricksterBlessing") ~= nil and _snapshot.drawPilePreview and #_snapshot.drawPilePreview > 0 then
+				openTricksterPicker(_snapshot.drawPilePreview)
 				return
 			end
 			local res = drawFn:InvokeServer("Deck")
@@ -1993,7 +2096,7 @@ function CombatController.Show(snapshot: CombatSnapshot)
 	_lastDisplayedBalance = snapshot.balance
 	CameraController.SetMode("TableCombat")
 	if _camToggleLabel then
-		_camToggleLabel.Text = "[W] Visão Tabuleiro  •  [S] Visão Mão (Ativa)"
+		_camToggleLabel.Text = "[W] Visão Tabuleiro (Wx2 Zoom Inimigo)  •  [S] Visão Mão (Ativa)"
 	end
 	_gui.Enabled = true
 	local activeSin = snapshot.mapSinId or snapshot.bossSinId
@@ -2156,6 +2259,10 @@ function CombatController.Hide()
 	_hoveredBell = false
 	set3DBellHighlight(false)
 	if _gui then
+		local tModal = _gui:FindFirstChild("TricksterDrawModal")
+		if tModal then
+			tModal:Destroy()
+		end
 		_gui.Enabled = false
 	end
 	if _floatConn then

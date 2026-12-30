@@ -50,6 +50,8 @@ export type CombatState = {
 	evolvedUids: { [string]: boolean },
 	envyMirroredQueue: { CardInstance },
 	envyQuoteCounter: number,
+	blessings: { GameTypes.BlessingId },
+	skipFirstAttackUids: { [string]: boolean },
 	rewardGranted: boolean,
 	goldAwarded: number,
 	currentGold: number,
@@ -83,12 +85,6 @@ local function grantVictoryRewardsIfNeeded(state: CombatState, player: Player?)
 	state.goldAwarded = if state.isBoss then math.random(12, 20) else math.random(5, 15)
 	if player then
 		state.currentGold = DeckService.AddGold(player, state.goldAwarded)
-		if state.isBoss then
-			local rDef = CardCatalog.GetRareForMap(state.bossSinId or state.mapSinId)
-			if rDef then
-				DeckService.AddCardFromDef(player, rDef)
-			end
-		end
 	else
 		state.currentGold += state.goldAwarded
 	end
@@ -267,6 +263,8 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		bleedingUids = table.clone(state.bleedingUids),
 		gold = state.currentGold,
 		goldAwarded = state.goldAwarded,
+		blessings = table.clone(state.blessings),
+		drawPilePreview = if table.find(state.blessings, "TricksterBlessing") ~= nil then state.drawPile else nil,
 		events = state.events,
 	}
 end
@@ -487,6 +485,7 @@ local function triggerBossPhase2(state: CombatState)
 				local anom = createEnvyAnomalyCard(maxAtk, maxHp, cardSigils, variantOrder[l])
 				state.enemyLanes[l] = anom
 				state.boardTurns[anom.uid] = 0
+				state.skipFirstAttackUids[anom.uid] = true
 				pushEvent(state, {
 					kind = "Play",
 					side = "Enemy",
@@ -1115,10 +1114,22 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 
 	-- 2. Active enemy lanes attack
 	for lane = 1, LANE_COUNT do
-		if state.enemyLanes[lane] ~= nil then
-			resolveSingleAttack(state, "Enemy", lane, 1)
-			if checkVictoryOrDefeat(state) then
-				return
+		local atk = state.enemyLanes[lane]
+		if atk ~= nil then
+			if state.skipFirstAttackUids[atk.uid] then
+				state.skipFirstAttackUids[atk.uid] = nil
+				pushEvent(state, {
+					kind = "Sigil",
+					side = "Enemy",
+					lane = lane,
+					sigil = "Atraso",
+					text = `{atk.name} ainda está tomando forma e não ataca neste turno.`,
+				})
+			else
+				resolveSingleAttack(state, "Enemy", lane, 1)
+				if checkVictoryOrDefeat(state) then
+					return
+				end
 			end
 		end
 	end
@@ -1279,16 +1290,75 @@ function CombatService.StartCombat(
 		end
 	end
 
+	local activeBlessings = DeckService.GetBlessings(player)
+	local startBones = if table.find(activeBlessings, "BoneLordBlessing") ~= nil then 8 else 0
+
+	if table.find(activeBlessings, "SquirrelBlessing") ~= nil then
+		local sqDef = CardCatalog.Get("Squirrel")
+		if sqDef then
+			for _ = 1, 2 do
+				table.insert(handCopy, cloneCard({
+					uid = "",
+					definitionId = sqDef.id,
+					name = sqDef.name,
+					species = sqDef.species,
+					race = sqDef.race,
+					category = sqDef.category,
+					illustrationId = sqDef.illustrationId,
+					attack = sqDef.attack,
+					maxHealth = sqDef.maxHealth,
+					currentHealth = sqDef.maxHealth,
+					cost = sqDef.cost,
+					resourceType = sqDef.resourceType,
+					sigils = sqDef.sigils,
+					rarity = sqDef.rarity,
+					description = sqDef.description,
+					permanentModifiers = {},
+					temporaryModifiers = {},
+				}))
+			end
+		end
+	end
+
+	local startPlayerLanes: { [number]: CardInstance? } = {}
+	local startBoardTurns: { [string]: number } = {}
+	if table.find(activeBlessings, "GoatBloodBlessing") ~= nil then
+		local goatDef = CardCatalog.Get("BlackGoat")
+		if goatDef then
+			local goatInst = cloneCard({
+				uid = "",
+				definitionId = goatDef.id,
+				name = goatDef.name,
+				species = goatDef.species,
+				race = goatDef.race,
+				category = goatDef.category,
+				illustrationId = goatDef.illustrationId,
+				attack = goatDef.attack,
+				maxHealth = goatDef.maxHealth,
+				currentHealth = goatDef.maxHealth,
+				cost = goatDef.cost,
+				resourceType = goatDef.resourceType,
+				sigils = goatDef.sigils,
+				rarity = goatDef.rarity,
+				description = goatDef.description,
+				permanentModifiers = {},
+				temporaryModifiers = {},
+			})
+			startPlayerLanes[1] = goatInst
+			startBoardTurns[goatInst.uid] = 0
+		end
+	end
+
 	local state: CombatState = {
 		turn = 1,
 		phase = "Action", -- Turn 1 starts with randomized 4 cards already in hand
 		balance = 0,
 		blood = 0,
-		bones = 0,
+		bones = startBones,
 		hasDrawnThisTurn = true,
 		hand = handCopy,
 		drawPile = drawCopy,
-		playerLanes = {},
+		playerLanes = startPlayerLanes,
 		enemyLanes = {},
 		enemyQueue = {},
 		enemyHealthMult = hpMult,
@@ -1307,10 +1377,12 @@ function CombatService.StartCombat(
 		gluttonyFirstDevourSpoken = false,
 		gluttonyReserveBones = 0,
 		gluttonyLastBalance = 0,
-		boardTurns = {},
+		boardTurns = startBoardTurns,
 		evolvedUids = {},
 		envyMirroredQueue = mirroredPool,
 		envyQuoteCounter = 0,
+		blessings = activeBlessings,
+		skipFirstAttackUids = {},
 		rewardGranted = false,
 		goldAwarded = 0,
 		currentGold = deck.gold,
@@ -1346,7 +1418,7 @@ function CombatService.StartCombat(
 	return true, buildSnapshot(state)
 end
 
-function CombatService.DrawCard(player: Player, source: any): (boolean, CombatSnapshot | string)
+function CombatService.DrawCard(player: Player, source: any, chosenCardUid: any): (boolean, CombatSnapshot | string)
 	local state = _combats[player.UserId]
 	if not state then
 		return false, "Nenhum combate ativo."
@@ -1384,7 +1456,16 @@ function CombatService.DrawCard(player: Player, source: any): (boolean, CombatSn
 		if #state.drawPile == 0 then
 			return false, "Monte de compras vazio."
 		end
-		local drawn = table.remove(state.drawPile, 1) :: CardInstance
+		local pickIdx = 1
+		if table.find(state.blessings, "TricksterBlessing") ~= nil and type(chosenCardUid) == "string" then
+			for i, c in state.drawPile do
+				if c.uid == chosenCardUid then
+					pickIdx = i
+					break
+				end
+			end
+		end
+		local drawn = table.remove(state.drawPile, pickIdx) :: CardInstance
 		table.insert(state.hand, drawn)
 	else
 		return false, "Fonte de compra inválida."

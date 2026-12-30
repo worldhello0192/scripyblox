@@ -14,9 +14,13 @@ local DifficultyService = require(script.Parent.DifficultyService)
 local MapService = require(script.Parent.MapService)
 
 type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
+type BlessingId = GameTypes.BlessingId
+type BlessingInfo = GameTypes.BlessingInfo
 type CardDefinition = GameTypes.CardDefinition
 type CardInstance = GameTypes.CardInstance
+type CostSlotOffer = GameTypes.CostSlotOffer
 type EventKind = GameTypes.EventKind
+type MagicCaveChallenge = GameTypes.MagicCaveChallenge
 type ShopOffer = GameTypes.ShopOffer
 
 export type ActiveEventState = {
@@ -36,6 +40,12 @@ export type ActiveEventState = {
 	statLossDestroyed: boolean?,
 	waterMirrorChoices: { CardInstance }?,
 	minerTollAmount: number?,
+	pickThreeChoices: { CardDefinition }?,
+	costCardSlots: { CostSlotOffer }?,
+	caveChallenge: MagicCaveChallenge?,
+	caveDrawnCards: { CardInstance }?,
+	cavePassed: boolean?,
+	grantedBlessing: BlessingInfo?,
 }
 
 local EventService = {}
@@ -96,6 +106,18 @@ local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 		title = "Pedágio do Mineiro (Avareza)",
 		description = "Pague o pedágio exigido pelo pistoleiro da mina ou deixe sua carta mais usada marcada com Pedágio (+1 de custo).",
 	},
+	PickThreeCards = {
+		title = "Escolha 3 Cartas",
+		description = "Três cartas ocultas de todos os mapas flutuam sob uma única vela. Escolha uma e fique com ela.",
+	},
+	CostCardChoice = {
+		title = "Evento de Sangue",
+		description = "Escolha entre três cartas ocultas revelando apenas o custo (1, 2, 3 Sangue ou Ossos).",
+	},
+	MagicCave = {
+		title = "Caverna Mágica",
+		description = "Escolha uma prova (Sangue, Selo ou Ossos): se as 3 cartas puxadas do seu baralho passarem, receba uma bênção.",
+	},
 	VineGreenhouse = {
 		title = "Estufa de Vinhas (Luxúria)",
 		description = "Entrelace duas criaturas com vinhas vermelhas: ambas ganham +1 Ataque e +1 Vida.",
@@ -133,6 +155,11 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 		statLossDestroyed = state.statLossDestroyed,
 		waterMirrorChoices = state.waterMirrorChoices,
 		minerTollAmount = state.minerTollAmount,
+		costCardSlots = state.costCardSlots,
+		caveChallenge = state.caveChallenge,
+		caveDrawnCards = state.caveDrawnCards,
+		cavePassed = state.cavePassed,
+		grantedBlessing = state.grantedBlessing,
 	}
 end
 
@@ -235,10 +262,63 @@ local SIN_EXCLUSIVE_BY_LABEL: { [string]: EventKind } = {
 	["Leilão do Mineiro"] = "MinerAuction",
 	["Baú Trancado"] = "GreedChest",
 	["Pedágio do Mineiro"] = "MinerToll",
+	["Escolha 3 Cartas"] = "PickThreeCards",
+	["Evento de Sangue"] = "CostCardChoice",
+	["Caverna Mágica"] = "MagicCave",
 	["Estufa de Vinhas"] = "VineGreenhouse",
 	["Altar do Julgamento"] = "JudgmentAltar",
 	["Forja em Brasas"] = "EmberForge",
 }
+
+local CAVE_BLESSINGS: { BlessingInfo } = {
+	{
+		id = "SquirrelBlessing",
+		name = "Bênção dos Esquilos",
+		description = "Você sempre começará com 2 Esquilos extras no início de cada batalha.",
+	},
+	{
+		id = "TricksterBlessing",
+		name = "Bênção do Trapaceiro",
+		description = "Sempre que comprar do seu baralho principal, escolha exatamente qual carta puxar.",
+	},
+	{
+		id = "GoatBloodBlessing",
+		name = "Bênção do Sangue de Bode",
+		description = "Comece toda batalha com uma Cabra Preta já posicionada no seu tabuleiro.",
+	},
+	{
+		id = "BoneLordBlessing",
+		name = "Bênção do Senhor dos Ossos",
+		description = "Comece toda batalha com 8 Ossos extras (não acumula).",
+	},
+}
+
+local function buildPickThreePool(): { CardDefinition }
+	local pool = table.clone(CardCatalog.GetAllNonRareCards())
+	for i = #pool, 2, -1 do
+		local j = math.random(1, i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+	local out: { CardDefinition } = {}
+	for i = 1, math.min(3, #pool) do
+		table.insert(out, pool[i])
+	end
+	return out
+end
+
+local function buildCostCardSlots(): { CostSlotOffer }
+	local candidates: { CostSlotOffer } = {
+		{ cost = 1, resourceType = "Blood", label = "1 Sangue" },
+		{ cost = 2, resourceType = "Blood", label = "2 Sangue" },
+		{ cost = 3, resourceType = "Blood", label = "3 Sangue" },
+		{ cost = 0, resourceType = "Bones", label = "Ossos" },
+	}
+	for i = #candidates, 2, -1 do
+		local j = math.random(1, i)
+		candidates[i], candidates[j] = candidates[j], candidates[i]
+	end
+	return { candidates[1], candidates[2], candidates[3] }
+end
 
 local function computeProportionalToll(gold: number): number
 	if gold <= 0 then
@@ -293,6 +373,8 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 		completed = false,
 		resultMessage = nil,
 		minerTollAmount = if kind == "MinerToll" then computeProportionalToll(playerGold) else nil,
+		pickThreeChoices = if kind == "PickThreeCards" then buildPickThreePool() else nil,
+		costCardSlots = if kind == "CostCardChoice" then buildCostCardSlots() else nil,
 	}
 
 	_activeEvents[player.UserId] = state
@@ -323,6 +405,8 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 		completed = false,
 		resultMessage = nil,
 		minerTollAmount = if exactKind == "MinerToll" then computeProportionalToll(playerGold) else nil,
+		pickThreeChoices = if exactKind == "PickThreeCards" then buildPickThreePool() else nil,
+		costCardSlots = if exactKind == "CostCardChoice" then buildCostCardSlots() else nil,
 	}
 
 	_activeEvents[player.UserId] = state
@@ -851,6 +935,96 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			state.cursedCardUid = victim.uid
 			state.cursedSigilName = "Pedágio"
 			state.resultMessage = `{victim.name} recebeu o selo Pedágio (+1 de custo)!`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "PickThreeCards" then
+		if action == "PickCard" then
+			local slot = tonumber(payload.slot) or 0
+			local pool = state.pickThreeChoices
+			if not pool or slot < 1 or slot > #pool then
+				return false, "Carta inválida."
+			end
+			local def = pool[slot]
+			local added = DeckService.AddCardFromDef(player, def)
+			state.rewardCard = added
+			state.rewardCardName = def.name
+			state.completed = true
+			state.resultMessage = `Você escolheu {def.name} para o seu baralho!`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "CostCardChoice" then
+		if action == "PickCostSlot" then
+			local slot = tonumber(payload.slot) or 0
+			local slots = state.costCardSlots
+			if not slots or slot < 1 or slot > #slots then
+				return false, "Opção de custo inválida."
+			end
+			local offer = slots[slot]
+			local matching = CardCatalog.GetNonRareByCostFilter(offer.cost, offer.resourceType)
+			if #matching == 0 then
+				matching = CardCatalog.GetAllNonRareCards()
+			end
+			local def = matching[math.random(1, #matching)]
+			local added = DeckService.AddCardFromDef(player, def)
+			state.rewardCard = added
+			state.rewardCardName = def.name
+			state.completed = true
+			state.resultMessage = `É a carta {def.name}. O que você esperava?`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "MagicCave" then
+		if action == "ChooseCaveTrial" then
+			local trial = tostring(payload.trial or "") :: MagicCaveChallenge
+			if trial ~= "Blood" and trial ~= "Sigil" and trial ~= "Bones" then
+				return false, "Desafio inválido."
+			end
+			state.caveChallenge = trial
+
+			local source = table.clone(deck.cards)
+			for i = #source, 2, -1 do
+				local j = math.random(1, i)
+				source[i], source[j] = source[j], source[i]
+			end
+			local drawn: { CardInstance } = {}
+			if #source > 0 then
+				for i = 1, 3 do
+					local pick = if i <= #source then source[i] else source[((i - 1) % #source) + 1]
+					table.insert(drawn, pick)
+				end
+			end
+			state.caveDrawnCards = drawn
+
+			local passed = (#drawn == 3)
+			for _, c in drawn do
+				if trial == "Blood" then
+					if c.resourceType ~= "Blood" then
+						passed = false
+						break
+					end
+				elseif trial == "Sigil" then
+					if not c.sigils or #c.sigils == 0 then
+						passed = false
+						break
+					end
+				elseif trial == "Bones" then
+					if c.resourceType ~= "Bones" then
+						passed = false
+						break
+					end
+				end
+			end
+
+			state.cavePassed = passed
+			state.completed = true
+			if passed then
+				local blessing = CAVE_BLESSINGS[math.random(1, #CAVE_BLESSINGS)]
+				DeckService.AddBlessing(player, blessing.id)
+				state.grantedBlessing = blessing
+				state.resultMessage = `{blessing.name} absorvida no seu baralho!`
+			else
+				state.grantedBlessing = nil
+				state.resultMessage = "Você falhou..."
+			end
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "MinerAuction" then

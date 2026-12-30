@@ -775,7 +775,40 @@ function GreedChest3DView.Render(
 			rSc.Scale = 0.35
 			rSc.Parent = rewardWrap
 
+			-- Matching Mandíbula Trituradora signature yellow neon halos for Rare reward cards
+			local glowOuter = Instance.new("Frame")
+			glowOuter.Name = "YellowNeonOuter"
+			glowOuter.Size = UDim2.new(1, 56, 1, 56)
+			glowOuter.Position = UDim2.fromScale(0.5, 0.5)
+			glowOuter.AnchorPoint = Vector2.new(0.5, 0.5)
+			glowOuter.BackgroundColor3 = Color3.fromRGB(255, 224, 36)
+			glowOuter.BackgroundTransparency = 0.70
+			glowOuter.BorderSizePixel = 0
+			glowOuter.ZIndex = 18
+			glowOuter.Parent = rewardWrap
+			Instance.new("UICorner", glowOuter).CornerRadius = UDim.new(0, 26)
+
+			local glowInner = Instance.new("Frame")
+			glowInner.Name = "YellowNeonInner"
+			glowInner.Size = UDim2.new(1, 24, 1, 24)
+			glowInner.Position = UDim2.fromScale(0.5, 0.5)
+			glowInner.AnchorPoint = Vector2.new(0.5, 0.5)
+			glowInner.BackgroundColor3 = Color3.fromRGB(255, 234, 58)
+			glowInner.BackgroundTransparency = 0.42
+			glowInner.BorderSizePixel = 0
+			glowInner.ZIndex = 19
+			glowInner.Parent = rewardWrap
+			Instance.new("UICorner", glowInner).CornerRadius = UDim.new(0, 14)
+
+			TweenService:Create(glowOuter, TweenInfo.new(0.75, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+				BackgroundTransparency = 0.48,
+			}):Play()
+			TweenService:Create(glowInner, TweenInfo.new(0.65, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+				BackgroundTransparency = 0.18,
+			}):Play()
+
 			local rView = CardView.Create(rewardWrap, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+			rView.root.ZIndex = 20
 			rView.setData({
 				name = rewardCard.name,
 				species = rewardCard.species,
@@ -788,6 +821,11 @@ function GreedChest3DView.Render(
 				sigils = rewardCard.sigils,
 				isMerged = isMergedCard(rewardCard),
 			})
+			local rStroke = rView.root:FindFirstChildOfClass("UIStroke")
+			if rStroke then
+				rStroke.Color = Color3.fromRGB(255, 232, 54)
+				rStroke.Thickness = 3.2
+			end
 
 			TweenService:Create(rewardWrap, TweenInfo.new(0.58, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 				Position = UDim2.new(0.5, 0, 0.40, 0),
