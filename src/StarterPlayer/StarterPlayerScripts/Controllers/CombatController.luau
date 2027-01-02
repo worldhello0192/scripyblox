@@ -743,6 +743,7 @@ local function render3DCardAtSlot(
 	isQueue: boolean,
 	isSleeping: boolean?,
 	isBleeding: boolean?,
+	poisonCount: number?,
 	isShielded: boolean?,
 	isBurrowed: boolean?,
 	isExhaustedSacrifice: boolean?
@@ -777,7 +778,7 @@ local function render3DCardAtSlot(
 	part.CastShadow = true
 	part.Material = Enum.Material.Cardboard
 	part.Color = if isBurrowed
-		then Color3.fromRGB(48, 34, 24)
+		then Color3.fromRGB(166, 134, 92)
 		elseif isQueue
 		then Color3.fromRGB(122, 96, 66)
 		else Color3.fromRGB(172, 136, 92)
@@ -788,46 +789,24 @@ local function render3DCardAtSlot(
 	part:SetAttribute("CardZoomSide", if isQueue then "EnemyQueue" elseif store == _enemyCards3D then "Enemy" else "Player")
 	part:SetAttribute("CardZoomLane", lane)
 
-	-- All cards lie flat on the wooden board; burrowed Mole sinks slightly and shows flipped excavation seal back
-	local yOff = if isBurrowed then 0.036 else 0.066
+	-- All cards lie flat on the wooden board; burrowed Mole sits slightly closer and flips onto its mystic back face upright
+	local yOff = if isBurrowed then 0.044 else 0.066
 	local baseCF = slotPart.CFrame + Vector3.new(0, yOff, 0)
 	part.CFrame = baseCF
 	part.Parent = cardsFolder
 
-	-- Subtle dark cut-parchment edge trim band + double-sided engraved woodcut back face
+	-- Double-sided Inscryption mystic woodcut card back face
 	local backGui = Instance.new("SurfaceGui")
 	backGui.Name = "CardBackGui"
 	backGui.Face = Enum.NormalId.Bottom
 	backGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	backGui.CanvasSize = Vector2.new(236, 316)
-	backGui.LightInfluence = 0.25
+	backGui.LightInfluence = 0.20
 	backGui.Parent = part
 	local backFrame = Instance.new("Frame")
 	backFrame.Size = UDim2.fromScale(1, 1)
-	backFrame.BackgroundColor3 = Color3.fromRGB(142, 108, 68)
-	backFrame.BorderSizePixel = 0
 	backFrame.Parent = backGui
-	local bInner = Instance.new("Frame")
-	bInner.Size = UDim2.new(0.84, 0, 0.88, 0)
-	bInner.Position = UDim2.fromScale(0.5, 0.5)
-	bInner.AnchorPoint = Vector2.new(0.5, 0.5)
-	bInner.BackgroundTransparency = 1
-	bInner.Parent = backFrame
-	local bStroke = Instance.new("UIStroke")
-	bStroke.Color = Color3.fromRGB(28, 18, 12)
-	bStroke.Thickness = 5
-	bStroke.Parent = bInner
-	local bRing = Instance.new("Frame")
-	bRing.Size = UDim2.fromOffset(102, 102)
-	bRing.Position = UDim2.fromScale(0.5, 0.5)
-	bRing.AnchorPoint = Vector2.new(0.5, 0.5)
-	bRing.Rotation = 45
-	bRing.BackgroundTransparency = 1
-	bRing.Parent = bInner
-	local bRingStroke = Instance.new("UIStroke")
-	bRingStroke.Color = Color3.fromRGB(28, 18, 12)
-	bRingStroke.Thickness = 4
-	bRingStroke.Parent = bRing
+	CardView.BuildMysticCardBack(backFrame, 2, nil)
 
 	local shieldHalo: Part? = nil
 	if isShielded then
@@ -1053,6 +1032,22 @@ local function render3DCardAtSlot(
 		bleedTag.ZIndex = 12
 		bleedTag.Parent = v.root
 		Instance.new("UICorner", bleedTag).CornerRadius = UDim.new(0, 4)
+	end
+	if (poisonCount or 0) > 0 then
+		local poisonTag = Instance.new("TextLabel")
+		poisonTag.Name = "PoisonTag"
+		poisonTag.Size = UDim2.new(0.92, 0, 0, 22)
+		poisonTag.Position = UDim2.new(0.5, 0, if isBleeding then 0.64 else 0.52, 0)
+		poisonTag.AnchorPoint = Vector2.new(0.5, 0.5)
+		poisonTag.BackgroundColor3 = Color3.fromRGB(22, 46, 18)
+		poisonTag.BackgroundTransparency = 0.12
+		poisonTag.Font = ThemeConfig.Fonts.Title
+		poisonTag.Text = `🧪 VENENO x{poisonCount}`
+		poisonTag.TextColor3 = Color3.fromRGB(142, 255, 108)
+		poisonTag.TextScaled = true
+		poisonTag.ZIndex = 12
+		poisonTag.Parent = v.root
+		Instance.new("UICorner", poisonTag).CornerRadius = UDim.new(0, 4)
 	end
 	if isExhaustedSacrifice then
 		v.root.BackgroundColor3 = Color3.fromRGB(132, 122, 128)
@@ -1301,6 +1296,98 @@ local function animate3DCardDevour(card3D: BoardCard3D?, feederSlotPart: BasePar
 	end
 end
 
+local function animate3DFierceBite(targetSlotPart: BasePart?, dmg: number)
+	if not targetSlotPart then
+		return
+	end
+	local room = getRoom()
+	local board = if room then room:FindFirstChild("CombatBoard3D") else nil
+	local fxParent: Instance = if board then board else Workspace
+	local hitPos = targetSlotPart.Position + Vector3.new(0, 0.18, 0)
+
+	local jawParts: { Part } = {}
+	local function makeJaw(name: string, zOffset: number, yOffset: number, pitchDeg: number, fangSign: number): Part
+		local bar = Instance.new("Part")
+		bar.Name = name
+		bar.Anchored = true
+		bar.CanCollide = false
+		bar.CanQuery = false
+		bar.Material = Enum.Material.SmoothPlastic
+		bar.Color = Color3.fromRGB(58, 14, 16)
+		bar.Size = Vector3.new(1.08, 0.16, 0.22)
+		bar.CFrame = CFrame.new(hitPos + Vector3.new(0, yOffset, zOffset)) * CFrame.Angles(math.rad(pitchDeg), 0, 0)
+		bar.Parent = fxParent
+		table.insert(jawParts, bar)
+
+		for _, fx in { -0.38, -0.19, 0, 0.19, 0.38 } do
+			local fang = Instance.new("Part")
+			fang.Name = "Fang"
+			fang.Anchored = true
+			fang.CanCollide = false
+			fang.CanQuery = false
+			fang.Material = Enum.Material.Neon
+			fang.Color = Color3.fromRGB(248, 240, 224)
+			fang.Size = Vector3.new(0.08, 0.26, 0.08)
+			fang.CFrame = bar.CFrame * CFrame.new(fx, fangSign * 0.16, 0)
+			fang.Parent = fxParent
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = bar
+			weld.Part1 = fang
+			weld.Parent = bar
+			fang.Anchored = false
+			table.insert(jawParts, fang)
+		end
+		return bar
+	end
+
+	local upperJaw = makeJaw("FierceUpperJaw", -0.32, 0.62, 28, -1)
+	local lowerJaw = makeJaw("FierceLowerJaw", 0.32, 0.30, -28, 1)
+
+	local snapUp = TweenService:Create(upperJaw, TweenInfo.new(0.10, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), {
+		CFrame = CFrame.new(hitPos + Vector3.new(0, 0.20, -0.08)),
+	})
+	local snapLow = TweenService:Create(lowerJaw, TweenInfo.new(0.10, Enum.EasingStyle.Exponential, Enum.EasingDirection.In), {
+		CFrame = CFrame.new(hitPos + Vector3.new(0, 0.14, 0.08)),
+	})
+	snapUp:Play()
+	snapLow:Play()
+	snapUp.Completed:Wait()
+
+	-- Bite closed: red blood & spark burst explosion around struck card
+	AudioController.PlaySFX("Cancel", 0.65, 0.55)
+	CameraController.Shake(0.18, 0.28)
+	spawn3DFloatingPopup(hitPos + Vector3.new(0, 0.42, 0), `🐺 MORDIDA FEROZ! -{dmg}♥`, Color3.fromRGB(255, 58, 58))
+	for i = 1, 18 do
+		local ang = ((i - 1) / 18) * math.pi * 2 + (math.random() - 0.5) * 0.35
+		local dist = 0.48 + math.random() * 0.66
+		local shard = Instance.new("Part")
+		shard.Name = "FierceBiteBurst"
+		shard.Anchored = true
+		shard.CanCollide = false
+		shard.CanQuery = false
+		shard.Material = if i % 2 == 0 then Enum.Material.Neon else Enum.Material.Cardboard
+		shard.Color = if i % 3 == 0 then Color3.fromRGB(255, 118, 72) elseif i % 2 == 0 then Color3.fromRGB(224, 24, 32) else ThemeConfig.Colors.AgedPaper
+		shard.Size = Vector3.new(math.random(10, 18) * 0.014, 0.06, math.random(10, 18) * 0.014)
+		shard.CFrame = CFrame.new(hitPos) * CFrame.Angles(math.random(), math.random(), math.random())
+		shard.Parent = fxParent
+		local dest = Vector3.new(hitPos.X + math.cos(ang) * dist, hitPos.Y + 0.34 + math.random() * 0.52, hitPos.Z + math.sin(ang) * dist)
+		local sTw = TweenService:Create(shard, TweenInfo.new(0.40, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = CFrame.new(dest) * CFrame.Angles(math.random() * 5, math.random() * 5, 0),
+			Transparency = 1,
+		})
+		sTw:Play()
+		sTw.Completed:Connect(function()
+			if shard.Parent then shard:Destroy() end
+		end)
+	end
+	task.wait(0.14)
+	for _, jp in jawParts do
+		if jp.Parent then
+			jp:Destroy()
+		end
+	end
+end
+
 local function flashScreenDamage()
 	if not _damageFlash then
 		return
@@ -1416,14 +1503,16 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		local isEnemySleeping = eCard ~= nil and snap.sleepingUids ~= nil and snap.sleepingUids[eCard.uid] == true
 		local pBleeding = pCard ~= nil and snap.bleedingUids ~= nil and snap.bleedingUids[pCard.uid] == true
 		local eBleeding = eCard ~= nil and snap.bleedingUids ~= nil and snap.bleedingUids[eCard.uid] == true
+		local pPoison = if pCard and snap.poisonStacks then (snap.poisonStacks[pCard.uid] or 0) else 0
+		local ePoison = if eCard and snap.poisonStacks then (snap.poisonStacks[eCard.uid] or 0) else 0
 		local pShielded = pCard ~= nil and snap.shieldedUids ~= nil and snap.shieldedUids[pCard.uid] == true
 		local eShielded = eCard ~= nil and snap.shieldedUids ~= nil and snap.shieldedUids[eCard.uid] == true
 		local pBurrowed = pCard ~= nil and snap.burrowedUids ~= nil and snap.burrowedUids[pCard.uid] == true
 		local eBurrowed = eCard ~= nil and snap.burrowedUids ~= nil and snap.burrowedUids[eCard.uid] == true
 		local pExhaustedSac = isCardExhaustedSacrifice(snap, pCard)
-		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true, false, false, false, false, false)
-		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], eCard, false, isEnemySleeping, eBleeding, eShielded, eBurrowed, false)
-		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], pCard, false, isSleeping, pBleeding, pShielded, pBurrowed, pExhaustedSac)
+		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true, false, false, 0, false, false, false)
+		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], eCard, false, isEnemySleeping, eBleeding, ePoison, eShielded, eBurrowed, false)
+		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], pCard, false, isSleeping, pBleeding, pPoison, pShielded, pBurrowed, pExhaustedSac)
 	end
 	refreshPlayerLaneHighlights()
 	if snap.pendingEnvyCopy and _openEnvyCopyModalFn and _gui and _gui.Enabled and not _bossIntroPlaying and not _animating and not _gui:FindFirstChild("EnvyCopyModal") then
@@ -2060,6 +2149,9 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 				spawnScalePopup("Fase 2 do Chefe!", ThemeConfig.Colors.CandleAmber)
 				CameraController.Shake(0.14, 0.25)
 				task.wait(0.28)
+			elseif ev.kind == "Sigil" and ev.sigil == "Emboscada Feroz" and ev.targetLane then
+				local targetSlotPart = if ev.side == "Player" then _enemySlotParts[ev.targetLane] else _playerSlotParts[ev.targetLane]
+				animate3DFierceBite(targetSlotPart, ev.amount or 0)
 			elseif ev.kind == "Sigil" and ev.lane and ev.sigil then
 				local store = if ev.side == "Player" then _playerCards3D else _enemyCards3D
 				local c3d = store[ev.lane]
@@ -2068,14 +2160,42 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 						then Color3.fromRGB(72, 208, 255)
 						elseif ev.sigil == "Cavar"
 						then Color3.fromRGB(224, 178, 114)
+						elseif ev.sigil == "Morte Instantânea"
+						then Color3.fromRGB(232, 54, 128)
+						elseif ev.sigil == "Veneno"
+						then Color3.fromRGB(132, 248, 86)
+						elseif ev.sigil == "Usurpar"
+						then Color3.fromRGB(182, 108, 255)
+						elseif ev.sigil == "Atrapalhão"
+						then Color3.fromRGB(246, 196, 78)
 						else ThemeConfig.Colors.CandleAmber
 					spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.28, 0), ev.sigil .. "!", popCol)
 					if ev.sigil == "Cavar" and string.find(ev.text or "", "escondeu") then
 						c3d.isBurrowed = true
-						TweenService:Create(c3d.part, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-							CFrame = c3d.baseCFrame * CFrame.Angles(0, math.rad(180), 0) - Vector3.new(0, 0.025, 0),
-							Color = Color3.fromRGB(48, 34, 24),
-						}):Play()
+						task.spawn(function()
+							if c3d.part.Parent then
+								local flipOut = TweenService:Create(c3d.part, TweenInfo.new(0.11, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+									CFrame = c3d.baseCFrame * CFrame.Angles(0, 0, math.rad(90)) + Vector3.new(0, 0.28, 0),
+								})
+								flipOut:Play()
+								flipOut.Completed:Wait()
+							end
+							if c3d.part.Parent then
+								CardView.SetBurrowedVisual(c3d.cardRoot, true)
+								c3d.part.Color = Color3.fromRGB(166, 134, 92)
+								c3d.part.CFrame = c3d.baseCFrame * CFrame.Angles(0, 0, math.rad(-90)) + Vector3.new(0, 0.28, 0)
+								TweenService:Create(c3d.part, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+									CFrame = c3d.baseCFrame - Vector3.new(0, 0.02, 0),
+								}):Play()
+							end
+						end)
+					elseif ev.sigil == "Atrapalhão" then
+						local pNew = getLaneCard(nextSnap.playerLanes, ev.lane)
+						local eNew = getLaneCard(nextSnap.enemyLanes, ev.lane)
+						render3DCardAtSlot(_playerCards3D, ev.lane, _playerSlotParts[ev.lane], pNew, false)
+						render3DCardAtSlot(_enemyCards3D, ev.lane, _enemySlotParts[ev.lane], eNew, false)
+						CameraController.Shake(0.08, 0.16)
+						task.wait(0.16)
 					elseif ev.sigil == "Segurança" and string.find(ev.text or "", "anulou") then
 						c3d.hasShield = false
 						if c3d.shieldHalo and c3d.shieldHalo.Parent then
@@ -2954,6 +3074,8 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		if isSh then table.insert(condParts, "🛡️ Escudo de Segurança Ativo") end
 		if isBur then table.insert(condParts, "⛏ Enterrada (Cavar)") end
 		if _snapshot and _snapshot.bleedingUids and _snapshot.bleedingUids[card.uid] then table.insert(condParts, "🩸 Sangrando (-1♥/turno)") end
+		local pStk = if _snapshot and _snapshot.poisonStacks then (_snapshot.poisonStacks[card.uid] or 0) else 0
+		if pStk > 0 then table.insert(condParts, `🧪 Envenenado ({pStk}♥/turno antes de atacar)`) end
 		if card.definitionId == "Starvation" then table.insert(condParts, "💀 Fome (+1⚔/turno)") end
 		if card.permanentModifiers and table.find(card.permanentModifiers, "EnvyMirrored") then table.insert(condParts, "🪞 Reflexo Roubado") end
 

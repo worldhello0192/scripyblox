@@ -1094,6 +1094,85 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		add(UDim2.fromScale(0.055, 0.045), UDim2.fromScale(0.44, 0.34), 0, crimsonEye, true, 8)
 		add(UDim2.fromScale(0.055, 0.045), UDim2.fromScale(0.56, 0.34), 0, crimsonEye, true, 8)
 
+	elseif motif == "Viper" then
+		-- Víbora: coiled emerald-olive body, triangular horned head, forked tongue & glinting venom fangs
+		add(UDim2.fromScale(0.62, 0.20), UDim2.fromScale(0.46, 0.72), 0, INK, true, 2)
+		add(UDim2.fromScale(0.50, 0.14), UDim2.fromScale(0.46, 0.72), 0, accent, true, 3)
+		add(UDim2.fromScale(0.46, 0.18), UDim2.fromScale(0.54, 0.56), -14, INK, true, 3)
+		add(UDim2.fromScale(0.36, 0.12), UDim2.fromScale(0.54, 0.56), -14, accent, true, 4)
+		add(UDim2.fromScale(0.16, 0.28), UDim2.fromScale(0.38, 0.42), -24, INK, true, 4)
+		add(UDim2.fromScale(0.32, 0.22), UDim2.fromScale(0.54, 0.30), 8, INK, true, 5)
+		add(UDim2.fromScale(0.24, 0.15), UDim2.fromScale(0.54, 0.30), 8, accent, true, 6)
+		add(UDim2.fromScale(0.06, 0.05), UDim2.fromScale(0.60, 0.27), 0, Color3.fromRGB(255, 224, 96), true, 7)
+		add(UDim2.fromScale(0.16, 0.03), UDim2.fromScale(0.76, 0.32), 12, Color3.fromRGB(218, 48, 72), false, 6)
+		add(UDim2.fromScale(0.04, 0.10), UDim2.fromScale(0.66, 0.38), 0, PARCHMENT_HIGHLIGHT, false, 7)
+		add(UDim2.fromScale(0.04, 0.10), UDim2.fromScale(0.71, 0.38), 0, PARCHMENT_HIGHLIGHT, false, 7)
+
+	elseif motif == "Cat" then
+		-- Gato: slim agile grey tabby profile with high S-tail, tall ears & bright eyes
+		add(UDim2.fromScale(0.08, 0.38), UDim2.fromScale(0.24, 0.44), -16, INK, true, 2)
+		add(UDim2.fromScale(0.42, 0.22), UDim2.fromScale(0.46, 0.60), 0, INK, true, 3)
+		add(UDim2.fromScale(0.34, 0.16), UDim2.fromScale(0.46, 0.60), 0, accent, true, 4)
+		add(UDim2.fromScale(0.07, 0.20), UDim2.fromScale(0.32, 0.74), 0, INK, false, 3)
+		add(UDim2.fromScale(0.07, 0.20), UDim2.fromScale(0.58, 0.74), 0, INK, false, 3)
+		add(UDim2.fromScale(0.26, 0.24), UDim2.fromScale(0.64, 0.44), 0, INK, true, 5)
+		add(UDim2.fromScale(0.20, 0.18), UDim2.fromScale(0.64, 0.44), 0, accent, true, 6)
+		add(UDim2.fromScale(0.09, 0.14), UDim2.fromScale(0.57, 0.30), -14, INK, false, 5)
+		add(UDim2.fromScale(0.09, 0.14), UDim2.fromScale(0.71, 0.30), 14, INK, false, 5)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.60, 0.43), 0, PARCHMENT_HIGHLIGHT, true, 7)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.70, 0.43), 0, PARCHMENT_HIGHLIGHT, true, 7)
+
+	elseif motif == "ManedWolf" then
+		-- Lobo-guará: tall stilt dark legs, bright rufous-amber coat, dark dorsal mane, huge upright ears
+		add(UDim2.fromScale(0.08, 0.34), UDim2.fromScale(0.28, 0.74), 0, INK, false, 2)
+		add(UDim2.fromScale(0.08, 0.34), UDim2.fromScale(0.60, 0.74), 0, INK, false, 2)
+		add(UDim2.fromScale(0.46, 0.24), UDim2.fromScale(0.45, 0.50), -6, INK, true, 3)
+		add(UDim2.fromScale(0.40, 0.18), UDim2.fromScale(0.45, 0.50), -6, accent, true, 4)
+		add(UDim2.fromScale(0.24, 0.10), UDim2.fromScale(0.44, 0.39), -10, INK, true, 5)
+		add(UDim2.fromScale(0.24, 0.20), UDim2.fromScale(0.68, 0.36), 10, INK, true, 5)
+		add(UDim2.fromScale(0.18, 0.14), UDim2.fromScale(0.68, 0.36), 10, accent, true, 6)
+		add(UDim2.fromScale(0.20, 0.09), UDim2.fromScale(0.80, 0.40), 12, INK, true, 5)
+		add(UDim2.fromScale(0.10, 0.20), UDim2.fromScale(0.60, 0.22), -10, INK, false, 4)
+		add(UDim2.fromScale(0.10, 0.20), UDim2.fromScale(0.70, 0.22), 10, INK, false, 4)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.71, 0.34), 0, Color3.fromRGB(255, 198, 72), true, 7)
+
+	elseif motif == "PersianCat" then
+		-- Gato-persa: plush broad fluffy silhouette, flat pug-like face, big round eyes, bushy curled plume tail
+		add(UDim2.fromScale(0.26, 0.34), UDim2.fromScale(0.22, 0.52), -24, INK, true, 2)
+		add(UDim2.fromScale(0.20, 0.26), UDim2.fromScale(0.22, 0.52), -24, accent, true, 3)
+		add(UDim2.fromScale(0.48, 0.32), UDim2.fromScale(0.48, 0.62), 0, INK, true, 3)
+		add(UDim2.fromScale(0.40, 0.24), UDim2.fromScale(0.48, 0.62), 0, accent, true, 4)
+		add(UDim2.fromScale(0.36, 0.30), UDim2.fromScale(0.60, 0.42), 0, INK, true, 5)
+		add(UDim2.fromScale(0.30, 0.24), UDim2.fromScale(0.60, 0.42), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.09, 0.09), UDim2.fromScale(0.49, 0.28), -16, INK, true, 4)
+		add(UDim2.fromScale(0.09, 0.09), UDim2.fromScale(0.71, 0.28), 16, INK, true, 4)
+		add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(0.54, 0.40), 0, Color3.fromRGB(255, 196, 68), true, 7)
+		add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(0.66, 0.40), 0, Color3.fromRGB(255, 196, 68), true, 7)
+		add(UDim2.fromScale(0.05, 0.04), UDim2.fromScale(0.60, 0.47), 0, Color3.fromRGB(224, 138, 138), true, 7)
+
+	elseif motif == "GralhaPicaca" then
+		-- Gralha-picaça: pied blue-and-black magpie-jay, white cheek/belly breast, black hood & crest, long tail
+		add(UDim2.fromScale(0.14, 0.48), UDim2.fromScale(0.24, 0.72), 40, INK, false, 2)
+		add(UDim2.fromScale(0.34, 0.40), UDim2.fromScale(0.48, 0.52), -20, INK, true, 3)
+		add(UDim2.fromScale(0.24, 0.30), UDim2.fromScale(0.48, 0.52), -20, accent, true, 4)
+		add(UDim2.fromScale(0.18, 0.22), UDim2.fromScale(0.55, 0.58), -10, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.62, 0.32), 0, INK, true, 6)
+		add(UDim2.fromScale(0.14, 0.09), UDim2.fromScale(0.55, 0.20), -18, INK, false, 6)
+		add(UDim2.fromScale(0.18, 0.07), UDim2.fromScale(0.76, 0.33), 6, INK, false, 6)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.64, 0.31), 0, Color3.fromRGB(246, 212, 84), true, 7)
+
+	elseif motif == "Jararaca" then
+		-- Jararaca: S-striking spotted pit viper, speckled diamond dorsal bands, gaping venom mouth
+		add(UDim2.fromScale(0.58, 0.16), UDim2.fromScale(0.44, 0.74), 0, INK, true, 2)
+		add(UDim2.fromScale(0.46, 0.10), UDim2.fromScale(0.44, 0.74), 0, accent, true, 3)
+		add(UDim2.fromScale(0.18, 0.34), UDim2.fromScale(0.32, 0.56), 24, INK, true, 3)
+		add(UDim2.fromScale(0.14, 0.28), UDim2.fromScale(0.56, 0.44), -22, accent, true, 4)
+		add(UDim2.fromScale(0.28, 0.20), UDim2.fromScale(0.66, 0.28), 16, INK, true, 5)
+		add(UDim2.fromScale(0.20, 0.14), UDim2.fromScale(0.66, 0.28), 16, accent, true, 6)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.66, 0.25), 0, Color3.fromRGB(142, 248, 86), true, 7)
+		add(UDim2.fromScale(0.12, 0.08), UDim2.fromScale(0.44, 0.74), 45, INK, false, 4)
+		add(UDim2.fromScale(0.14, 0.04), UDim2.fromScale(0.84, 0.30), -8, Color3.fromRGB(132, 244, 86), false, 6)
+
 	else
 		-- Esquilo: classic Inscryption SQUIRREL side silhouette with S-curved upright bushy tail
 		add(UDim2.fromScale(0.24, 0.46), UDim2.fromScale(0.30, 0.46), -18, INK, true, 2)
@@ -1427,41 +1506,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			existingShield:Destroy()
 		end
 		if data.isBurrowed then
-			local burrowOverlay = Instance.new("Frame")
-			burrowOverlay.Name = "BurrowedBackOverlay"
-			burrowOverlay.Size = UDim2.fromScale(1, 1)
-			burrowOverlay.BackgroundColor3 = Color3.fromRGB(26, 18, 14)
-			burrowOverlay.BorderSizePixel = 0
-			burrowOverlay.ZIndex = 20
-			burrowOverlay.Parent = root
-			Instance.new("UICorner", burrowOverlay).CornerRadius = UDim.new(0, 6)
-
-			local bStroke = Instance.new("UIStroke")
-			bStroke.Color = Color3.fromRGB(214, 172, 112)
-			bStroke.Thickness = 2.4
-			bStroke.Parent = burrowOverlay
-
-			local centerSeal = Instance.new("Frame")
-			centerSeal.Size = UDim2.fromOffset(74, 74)
-			centerSeal.Position = UDim2.fromScale(0.5, 0.46)
-			centerSeal.AnchorPoint = Vector2.new(0.5, 0.5)
-			centerSeal.BackgroundColor3 = Color3.fromRGB(38, 22, 16)
-			centerSeal.BorderSizePixel = 0
-			centerSeal.ZIndex = 21
-			centerSeal.Parent = burrowOverlay
-			SeloIconRenderer.DrawIcon(centerSeal, "Cavar")
-
-			local burrowLbl = Instance.new("TextLabel")
-			burrowLbl.Size = UDim2.new(0.90, 0, 0, 26)
-			burrowLbl.Position = UDim2.fromScale(0.5, 0.78)
-			burrowLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-			burrowLbl.BackgroundTransparency = 1
-			burrowLbl.Font = ThemeConfig.Fonts.Title
-			burrowLbl.Text = "⛏ ENTERRADA"
-			burrowLbl.TextColor3 = Color3.fromRGB(234, 198, 138)
-			burrowLbl.TextScaled = true
-			burrowLbl.ZIndex = 22
-			burrowLbl.Parent = burrowOverlay
+			CardView.SetBurrowedVisual(root, true)
 		end
 		if data.isShielded then
 			local shOv = Instance.new("Frame")
@@ -1775,6 +1820,126 @@ function CardView.AnimateGoldUpgrade(cardRoot: Frame)
 	fade.Completed:Connect(function()
 		glow:Destroy()
 	end)
+end
+
+--[=[
+	Draws the engraved Inscryption-style mystic card back art (eye + slashed eclipse diamond + margin vines).
+]=]
+function CardView.BuildMysticCardBack(container: GuiObject, zBase: number?, footerText: string?)
+	local zb = zBase or 2
+	local PARCHMENT_BACK = Color3.fromRGB(208, 178, 132)
+	local WOODCUT_INK = Color3.fromRGB(32, 26, 22)
+
+	container.BackgroundColor3 = PARCHMENT_BACK
+	container.BorderSizePixel = 0
+
+	local function draw(sz: UDim2, pos: UDim2, rot: number, col: Color3, isRound: boolean?, zOff: number?)
+		local f = Instance.new("Frame")
+		f.Size = sz
+		f.Position = pos
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Rotation = rot
+		f.BackgroundColor3 = col
+		f.BorderSizePixel = 0
+		f.ZIndex = zb + (zOff or 0)
+		f.Parent = container
+		if isRound then
+			Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+		end
+		return f
+	end
+
+	local outerFrame = Instance.new("Frame")
+	outerFrame.Size = UDim2.new(0.88, 0, 0.90, 0)
+	outerFrame.Position = UDim2.fromScale(0.5, 0.5)
+	outerFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	outerFrame.BackgroundTransparency = 1
+	outerFrame.ZIndex = zb + 1
+	outerFrame.Parent = container
+	local outerStroke = Instance.new("UIStroke")
+	outerStroke.Color = WOODCUT_INK
+	outerStroke.Thickness = 4
+	outerStroke.Parent = outerFrame
+
+	draw(UDim2.fromScale(0.32, 0.03), UDim2.fromScale(0.34, 0.36), 44, WOODCUT_INK, false, 2)
+	draw(UDim2.fromScale(0.32, 0.03), UDim2.fromScale(0.66, 0.36), -44, WOODCUT_INK, false, 2)
+	draw(UDim2.fromScale(0.24, 0.028), UDim2.fromScale(0.36, 0.14), -36, WOODCUT_INK, false, 2)
+	draw(UDim2.fromScale(0.24, 0.028), UDim2.fromScale(0.64, 0.14), 36, WOODCUT_INK, false, 2)
+	local leftRing = draw(UDim2.fromScale(0.13, 0.10), UDim2.fromScale(0.26, 0.24), 0, WOODCUT_INK, true, 2)
+	leftRing.ZIndex = zb + 2
+	draw(UDim2.fromScale(0.10, 0.078), UDim2.fromScale(0.26, 0.24), 0, PARCHMENT_BACK, true, 3)
+	local rightRing = draw(UDim2.fromScale(0.13, 0.10), UDim2.fromScale(0.74, 0.24), 0, WOODCUT_INK, true, 2)
+	rightRing.ZIndex = zb + 2
+	draw(UDim2.fromScale(0.10, 0.078), UDim2.fromScale(0.74, 0.24), 0, PARCHMENT_BACK, true, 3)
+
+	draw(UDim2.fromScale(0.22, 0.16), UDim2.fromScale(0.50, 0.24), 0, WOODCUT_INK, true, 3)
+	draw(UDim2.fromScale(0.13, 0.10), UDim2.fromScale(0.50, 0.24), 0, PARCHMENT_BACK, true, 4)
+	draw(UDim2.fromScale(0.08, 0.07), UDim2.fromScale(0.50, 0.24), 0, WOODCUT_INK, true, 5)
+	draw(UDim2.fromScale(0.025, 0.02), UDim2.fromScale(0.47, 0.22), 0, PARCHMENT_BACK, true, 6)
+
+	draw(UDim2.fromScale(0.11, 0.085), UDim2.fromScale(0.50, 0.48), 0, WOODCUT_INK, true, 4)
+	draw(UDim2.fromScale(0.055, 0.042), UDim2.fromScale(0.50, 0.48), 0, PARCHMENT_BACK, true, 5)
+
+	local bDiam = Instance.new("Frame")
+	bDiam.Size = UDim2.fromScale(0.44, 0.34)
+	bDiam.Position = UDim2.fromScale(0.50, 0.72)
+	bDiam.AnchorPoint = Vector2.new(0.5, 0.5)
+	bDiam.Rotation = 45
+	bDiam.BackgroundTransparency = 1
+	bDiam.ZIndex = zb + 2
+	bDiam.Parent = container
+	local bDiamSt = Instance.new("UIStroke")
+	bDiamSt.Color = WOODCUT_INK
+	bDiamSt.Thickness = 4
+	bDiamSt.Parent = bDiam
+
+	draw(UDim2.fromScale(0.25, 0.19), UDim2.fromScale(0.50, 0.72), 0, WOODCUT_INK, true, 4)
+	draw(UDim2.fromScale(0.27, 0.03), UDim2.fromScale(0.50, 0.72), 28, PARCHMENT_BACK, false, 5)
+
+	draw(UDim2.fromScale(0.03, 0.11), UDim2.fromScale(0.22, 0.48), -22, WOODCUT_INK, true, 3)
+	draw(UDim2.fromScale(0.03, 0.11), UDim2.fromScale(0.78, 0.48), 22, WOODCUT_INK, true, 3)
+	draw(UDim2.fromScale(0.09, 0.025), UDim2.fromScale(0.14, 0.12), -32, WOODCUT_INK, false, 3)
+	draw(UDim2.fromScale(0.09, 0.025), UDim2.fromScale(0.86, 0.12), 32, WOODCUT_INK, false, 3)
+
+	if footerText and footerText ~= "" then
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(0.88, 0, 0, 22)
+		lbl.Position = UDim2.fromScale(0.50, 0.90)
+		lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+		lbl.BackgroundColor3 = Color3.fromRGB(28, 20, 16)
+		lbl.BackgroundTransparency = 0.22
+		lbl.Font = ThemeConfig.Fonts.Title
+		lbl.Text = footerText
+		lbl.TextColor3 = Color3.fromRGB(246, 224, 178)
+		lbl.TextScaled = true
+		lbl.ZIndex = zb + 7
+		lbl.Parent = container
+		Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 4)
+	end
+end
+
+function CardView.SetBurrowedVisual(cardRoot: Frame, active: boolean)
+	if not cardRoot then
+		return
+	end
+	local existing = cardRoot:FindFirstChild("BurrowedBackOverlay")
+	if existing then
+		existing:Destroy()
+	end
+	if not active then
+		return
+	end
+	local burrowOverlay = Instance.new("Frame")
+	burrowOverlay.Name = "BurrowedBackOverlay"
+	burrowOverlay.Size = UDim2.fromScale(1, 1)
+	burrowOverlay.ZIndex = 20
+	burrowOverlay.Parent = cardRoot
+	Instance.new("UICorner", burrowOverlay).CornerRadius = UDim.new(0, 6)
+	local bStroke = Instance.new("UIStroke")
+	bStroke.Color = Color3.fromRGB(48, 36, 28)
+	bStroke.Thickness = 2.6
+	bStroke.Parent = burrowOverlay
+	CardView.BuildMysticCardBack(burrowOverlay, 21, "⛏ ENTERRADA")
 end
 
 return CardView

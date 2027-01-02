@@ -501,6 +501,8 @@ function DeckService.RollSinStarterPack(player: Player, sinId: any): (boolean, {
 
 	local targetCount = if sinKey == "Gluttony"
 		then math.min(12, #pool)
+		elseif sinKey == "Envy"
+		then math.min(10, #pool)
 		else math.min(12, math.max(4, math.floor(#pool * 0.75)))
 	local grantCount = math.min(#pool, targetCount)
 	local pickedDefs: { CardDefinition } = {}

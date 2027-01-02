@@ -205,6 +205,7 @@ export type CombatSnapshot = {
 	sleepingUids: { [string]: boolean }?,
 	exhaustedSacrificeUids: { [string]: boolean }?,
 	bleedingUids: { [string]: boolean }?,
+	poisonStacks: { [string]: number }?,
 	shieldedUids: { [string]: boolean }?,
 	burrowedUids: { [string]: boolean }?,
 	pendingTutorPick: boolean?,
@@ -270,7 +271,7 @@ export type StatModifier = {
 	source: string,
 }
 
-export type CardRace = "Selvagem" | "Ave" | "Sacrifício" | "Rara" | "Raro" | "Inseto" | "Anfíbio" | "Fome" | "Caverna" | "Pecado Capital"
+export type CardRace = "Selvagem" | "Ave" | "Sacrifício" | "Rara" | "Raro" | "Inseto" | "Anfíbio" | "Répteis" | "Fome" | "Caverna" | "Pecado Capital"
 
 export type CardDefinition = {
 	id: string,

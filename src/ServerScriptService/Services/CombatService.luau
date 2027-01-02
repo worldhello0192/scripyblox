@@ -55,8 +55,11 @@ export type CombatState = {
 	envyCopyPending: GameTypes.EnvyCopyOffer?,
 	exhaustedSacrificeUids: { [string]: boolean },
 	bleedingUids: { [string]: boolean },
+	poisonStacks: { [string]: number },
 	shieldedUids: { [string]: boolean },
 	burrowedUids: { [string]: boolean },
+	usedInstantDeathUids: { [string]: boolean },
+	usedFierceAmbushUids: { [string]: boolean },
 	scavengedUids: { [string]: boolean },
 	pendingTutorPick: boolean,
 	killedThisTurnUids: { [string]: boolean },
@@ -318,7 +321,7 @@ end
 
 local AMBUSH_TOTEM_SIGILS = {
 	"Aéreo",
-	"Ataque Duplo",
+	"Bifurcado",
 	"Arranhão",
 	"Fome",
 	"Segurança",
@@ -666,6 +669,7 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		sleepingUids = allSleeping,
 		exhaustedSacrificeUids = table.clone(state.exhaustedSacrificeUids),
 		bleedingUids = table.clone(state.bleedingUids),
+		poisonStacks = table.clone(state.poisonStacks),
 		shieldedUids = table.clone(state.shieldedUids),
 		burrowedUids = table.clone(state.burrowedUids),
 		pendingTutorPick = state.pendingTutorPick,
@@ -1008,8 +1012,11 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 	state.sleepingEnemyTurns[card.uid] = nil
 	state.exhaustedSacrificeUids[card.uid] = nil
 	state.bleedingUids[card.uid] = nil
+	state.poisonStacks[card.uid] = nil
 	state.shieldedUids[card.uid] = nil
 	state.burrowedUids[card.uid] = nil
+	state.usedInstantDeathUids[card.uid] = nil
+	state.usedFierceAmbushUids[card.uid] = nil
 	state.killedThisTurnUids[card.uid] = nil
 	state.dryTurnsUids[card.uid] = nil
 	state.bloodthirstPenalizedUids[card.uid] = nil
@@ -1162,6 +1169,126 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 	end
 end
 
+local function trySideUsurp(state: CombatState, usurperSide: "Player" | "Enemy", lane: number, usurper: CardInstance, victim: CardInstance)
+	if not SigilSystem.HasSigil(usurper, "Usurpar") or #victim.sigils == 0 then
+		return
+	end
+	local stolen: { string } = {}
+	usurper.sigils = table.clone(usurper.sigils)
+	for _, s in victim.sigils do
+		if s ~= "" then
+			table.insert(stolen, s)
+			if s == "Segurança" then
+				state.shieldedUids[victim.uid] = nil
+			end
+			if not SigilSystem.HasSigil(usurper, s) then
+				table.insert(usurper.sigils, s)
+			end
+		end
+	end
+	victim.sigils = {}
+	if #stolen > 0 then
+		if table.find(stolen, "Segurança") then
+			tryRollSafetyShield(state, usurperSide, lane, usurper)
+		end
+		syncLeaderHealthAuras(state)
+		pushEvent(state, {
+			kind = "Sigil",
+			side = usurperSide,
+			lane = lane,
+			targetLane = lane,
+			sigil = "Usurpar",
+			text = `{usurper.name} usurpou os selos de {victim.name}: {table.concat(stolen, ", ")}!`,
+		})
+	end
+end
+
+local function applyUsurpForLane(state: CombatState, enteredSide: "Player" | "Enemy", lane: number)
+	local pCard = state.playerLanes[lane]
+	local eCard = state.enemyLanes[lane]
+	if not pCard or not eCard then
+		return
+	end
+	if enteredSide == "Player" then
+		trySideUsurp(state, "Enemy", lane, eCard, pCard)
+		trySideUsurp(state, "Player", lane, pCard, eCard)
+	else
+		trySideUsurp(state, "Player", lane, pCard, eCard)
+		trySideUsurp(state, "Enemy", lane, eCard, pCard)
+	end
+end
+
+local function resolveAtrapalhaoOnPlay(state: CombatState, side: "Player" | "Enemy", lane: number, card: CardInstance): boolean
+	if not SigilSystem.HasSigil(card, "Atrapalhão") then
+		return false
+	end
+	local oppSide: "Player" | "Enemy" = if side == "Player" then "Enemy" else "Player"
+	local myLanes = if side == "Player" then state.playerLanes else state.enemyLanes
+	local oppLanes = if side == "Player" then state.enemyLanes else state.playerLanes
+	local opp = oppLanes[lane]
+	if myLanes[lane] ~= card or not opp then
+		return false
+	end
+	myLanes[lane] = opp
+	oppLanes[lane] = card
+	state.boardTurns[card.uid] = 0
+	state.boardTurns[opp.uid] = 0
+	-- Migrate side-keyed sleep state cleanly across the lane swap
+	local mySleep = if side == "Player" then state.sleepingPlayerUids else state.sleepingEnemyUids
+	local oppSleep = if side == "Player" then state.sleepingEnemyUids else state.sleepingPlayerUids
+	local mySleepT = if side == "Player" then state.sleepingPlayerTurns else state.sleepingEnemyTurns
+	local oppSleepT = if side == "Player" then state.sleepingEnemyTurns else state.sleepingPlayerTurns
+	if oppSleep[opp.uid] then
+		mySleep[opp.uid] = true
+		mySleepT[opp.uid] = oppSleepT[opp.uid]
+		oppSleep[opp.uid] = nil
+		oppSleepT[opp.uid] = nil
+	end
+	syncLeaderHealthAuras(state)
+	pushEvent(state, {
+		kind = "Sigil",
+		side = side,
+		lane = lane,
+		targetLane = lane,
+		sigil = "Atrapalhão",
+		text = `{card.name} ativou Atrapalhão e trocou de lado com {opp.name}!`,
+	})
+	return true
+end
+
+local function tickPoisonBeforeAttack(state: CombatState, side: "Player" | "Enemy", lane: number): boolean
+	local lanes = if side == "Player" then state.playerLanes else state.enemyLanes
+	local card = lanes[lane]
+	if not card then
+		return false
+	end
+	local stacks = state.poisonStacks[card.uid] or 0
+	if stacks <= 0 then
+		return true
+	end
+	card.currentHealth -= stacks
+	pushEvent(state, {
+		kind = "Sigil",
+		side = side,
+		lane = lane,
+		sigil = "Veneno",
+		amount = stacks,
+		text = `{card.name} sofreu {stacks} de dano de Veneno antes de atacar!`,
+	})
+	pushEvent(state, {
+		kind = "Damage",
+		side = side,
+		lane = lane,
+		amount = stacks,
+		remainingHealth = math.max(0, card.currentHealth),
+	})
+	if card.currentHealth <= 0 then
+		handleDeath(state, side, lane, 1)
+		return false
+	end
+	return true
+end
+
 local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | "Enemy", lane: number, depth: number)
 	if depth > MAX_TRIGGER_DEPTH or state.phase == "Victory" or state.phase == "Defeat" then
 		return
@@ -1197,7 +1324,7 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 	end
 
 	local isFlying = SigilSystem.HasSigil(attacker, "Aéreo")
-	local isDouble = SigilSystem.HasSigil(attacker, "Ataque Duplo") or SigilSystem.HasSigil(attacker, "Bifurcado")
+	local isDouble = SigilSystem.HasSigil(attacker, "Bifurcado")
 	local targets: { number } = if isDouble then { lane - 1, lane + 1 } else { lane }
 
 	for _, tLane in targets do
@@ -1251,17 +1378,48 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 				})
 			else
 				local hpBefore = math.max(0, defender.currentHealth)
-				defender.currentHealth -= dmgAmount
+				local strikeDmg = dmgAmount
+				if strikeDmg > 0 and SigilSystem.HasSigil(attacker, "Morte Instantânea") and not state.usedInstantDeathUids[attacker.uid] then
+					state.usedInstantDeathUids[attacker.uid] = true
+					strikeDmg = math.max(strikeDmg, hpBefore)
+					pushEvent(state, {
+						kind = "Sigil",
+						side = attackerSide,
+						lane = lane,
+						targetLane = actualTargetLane,
+						sigil = "Morte Instantânea",
+						amount = strikeDmg,
+						text = `{attacker.name} desferiu Morte Instantânea em {defender.name}!`,
+					})
+				end
+				defender.currentHealth -= strikeDmg
 				pushEvent(state, {
 					kind = "Damage",
 					side = defSide,
 					lane = actualTargetLane,
-					amount = dmgAmount,
+					amount = strikeDmg,
 					remainingHealth = math.max(0, defender.currentHealth),
 				})
 
+				-- Veneno (Jararaca): inflicts cumulative poison stacks on hit
+				if defender.currentHealth > 0 and strikeDmg > 0 then
+					local venomStacks = SigilSystem.CountSigil(attacker, "Veneno")
+					if venomStacks > 0 then
+						local totalVenom = (state.poisonStacks[defender.uid] or 0) + venomStacks
+						state.poisonStacks[defender.uid] = totalVenom
+						pushEvent(state, {
+							kind = "Sigil",
+							side = defSide,
+							lane = actualTargetLane,
+							sigil = "Veneno",
+							amount = venomStacks,
+							text = `{defender.name} foi envenenado (+{venomStacks}, total {totalVenom})!`,
+						})
+					end
+				end
+
 				-- Drenar (Sanguessuga): gains +1 temporary max/current HP when dealing >0 damage
-				if dmgAmount > 0 and atkLanes[lane] == attacker then
+				if strikeDmg > 0 and atkLanes[lane] == attacker then
 					local drainStacks = SigilSystem.CountSigil(attacker, "Drenar")
 					if drainStacks > 0 then
 						attacker.maxHealth += drainStacks
@@ -1278,7 +1436,7 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 				end
 
 				-- Arranhão (Wolverine): inflicts bleeding (-1 HP/turn until death or end of battle)
-				if defender.currentHealth > 0 and dmgAmount > 0 and SigilSystem.HasSigil(attacker, "Arranhão") then
+				if defender.currentHealth > 0 and strikeDmg > 0 and SigilSystem.HasSigil(attacker, "Arranhão") then
 					state.bleedingUids[defender.uid] = true
 					pushEvent(state, {
 						kind = "Sigil",
@@ -1289,7 +1447,7 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 					})
 				end
 
-				if defSide == "Enemy" and state.isBoss and state.bossSinId == "Wrath" and defender.currentHealth > 0 and dmgAmount > 0 then
+				if defSide == "Enemy" and state.isBoss and state.bossSinId == "Wrath" and defender.currentHealth > 0 and strikeDmg > 0 then
 					local rageGain = if state.bossPhase >= 2 then 2 else 1
 					defender.attack += rageGain
 					pushEvent(state, {
@@ -1301,6 +1459,45 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 				end
 
 				if defender.currentHealth <= 0 then
+					-- Emboscada Feroz (Lobo-guará): 1x per battle, on fatal damage before dying, bites attacker back for 2x damage received
+					if strikeDmg > 0 and SigilSystem.HasSigil(defender, "Emboscada Feroz") and not state.usedFierceAmbushUids[defender.uid] then
+						state.usedFierceAmbushUids[defender.uid] = true
+						local retDmg = strikeDmg * 2
+						pushEvent(state, {
+							kind = "Sigil",
+							side = defSide,
+							lane = actualTargetLane,
+							targetLane = lane,
+							sigil = "Emboscada Feroz",
+							amount = retDmg,
+							text = `{defender.name} ativou Emboscada Feroz e mordeu {attacker.name} causando {retDmg} de dano!`,
+						})
+						if atkLanes[lane] == attacker then
+							if state.shieldedUids[attacker.uid] then
+								state.shieldedUids[attacker.uid] = nil
+								pushEvent(state, {
+									kind = "Sigil",
+									side = attackerSide,
+									lane = lane,
+									sigil = "Segurança",
+									text = `Escudo de Segurança de {attacker.name} anulou a Emboscada Feroz!`,
+								})
+							else
+								attacker.currentHealth -= retDmg
+								pushEvent(state, {
+									kind = "Damage",
+									side = attackerSide,
+									lane = lane,
+									amount = retDmg,
+									remainingHealth = math.max(0, attacker.currentHealth),
+								})
+								if attacker.currentHealth <= 0 then
+									handleDeath(state, attackerSide, lane, depth + 1)
+								end
+							end
+						end
+					end
+
 					state.killedThisTurnUids[attacker.uid] = true
 					handleDeath(state, defSide, actualTargetLane, depth + 1)
 					-- Cobrança (Dragão-de-komodo): +1 extra bone per kill
@@ -1350,8 +1547,8 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 						})
 					end
 					-- Perfuração Máxima (Pavão-real): overkill damage beyond defender's remaining HP hits opposing scale directly
-					if atkLanes[lane] == attacker and SigilSystem.HasSigil(attacker, "Perfuração Máxima") and dmgAmount > hpBefore then
-						local overkill = dmgAmount - hpBefore
+					if atkLanes[lane] == attacker and SigilSystem.HasSigil(attacker, "Perfuração Máxima") and strikeDmg > hpBefore then
+						local overkill = strikeDmg - hpBefore
 						applyBalanceDamage(state, defSide, overkill)
 						pushEvent(state, {
 							kind = "Sigil",
@@ -1861,6 +2058,8 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 				text = `{queued.name} avançou para a coluna {lane}!`,
 			})
 			applyRivalidadeOnEnter(state, "Enemy", lane, queued)
+			resolveAtrapalhaoOnPlay(state, "Enemy", lane, queued)
+			applyUsurpForLane(state, "Enemy", lane)
 			if state.isBoss and state.bossSinId == "Envy" and queued.permanentModifiers and table.find(queued.permanentModifiers, "EnvyMirrored") ~= nil then
 				state.envyQuoteCounter += 1
 				local quoteFmt = ENVY_MIRROR_QUOTES[((state.envyQuoteCounter - 1) % #ENVY_MIRROR_QUOTES) + 1]
@@ -1907,7 +2106,9 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 					text = `{atk.name} está dormindo e não atacou!`,
 				})
 			else
-				resolveSingleAttack(state, "Enemy", lane, 1)
+				if tickPoisonBeforeAttack(state, "Enemy", lane) then
+					resolveSingleAttack(state, "Enemy", lane, 1)
+				end
 				if checkVictoryOrDefeat(state) then
 					return
 				end
@@ -2270,8 +2471,11 @@ function CombatService.StartCombat(
 		envyCopyPending = nil,
 		exhaustedSacrificeUids = {},
 		bleedingUids = {},
+		poisonStacks = {},
 		shieldedUids = {},
 		burrowedUids = {},
+		usedInstantDeathUids = {},
+		usedFierceAmbushUids = {},
 		scavengedUids = {},
 		pendingTutorPick = false,
 		killedThisTurnUids = {},
@@ -2726,6 +2930,9 @@ local function executeCardPlay(state: CombatState, player: Player, handIndex: nu
 		})
 	end
 
+	resolveAtrapalhaoOnPlay(state, "Player", lane, card)
+	applyUsurpForLane(state, "Player", lane)
+
 	if checkVictoryOrDefeat(state) then
 		grantVictoryRewardsIfNeeded(state, player)
 	end
@@ -2999,6 +3206,7 @@ function CombatService.HandleBossAction(player: Player, payload: any): (boolean,
 					end
 				end
 				applyRivalidadeOnEnter(state, "Player", offer.lane, card)
+				applyUsurpForLane(state, "Player", offer.lane)
 				syncLeaderHealthAuras(state)
 				tryRollSafetyShield(state, "Player", offer.lane, card)
 				pushEvent(state, {
@@ -3068,7 +3276,9 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 	local phaseBeforePlayerAttack = state.bossPhase
 	for lane = 1, LANE_COUNT do
 		if state.playerLanes[lane] ~= nil then
-			resolveSingleAttack(state, "Player", lane, 1)
+			if tickPoisonBeforeAttack(state, "Player", lane) then
+				resolveSingleAttack(state, "Player", lane, 1)
+			end
 			if checkVictoryOrDefeat(state) then
 				grantVictoryRewardsIfNeeded(state, player)
 				return true, buildSnapshot(state)

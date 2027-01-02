@@ -125,7 +125,7 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.50, 0.52), 0, col)
 		part(UDim2.fromScale(0.38, 0.14), UDim2.fromScale(0.36, 0.34), -32, col)
 		part(UDim2.fromScale(0.38, 0.14), UDim2.fromScale(0.64, 0.34), 32, col)
-	elseif seloId == "Ataque Duplo" or seloId == "Bifurcado" then
+	elseif seloId == "Bifurcado" then
 		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.32, 0.44), -32, col)
 		part(UDim2.fromScale(0.16, 0.56), UDim2.fromScale(0.68, 0.44), 32, col)
 		part(UDim2.fromScale(0.28, 0.16), UDim2.fromScale(0.50, 0.72), 0, col)
@@ -351,6 +351,45 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 		part(UDim2.fromScale(0.13, 0.13), UDim2.fromScale(0.61, 0.40), 0, PATCH_REST_BG, true, 1, false)
 		part(UDim2.fromScale(0.06, 0.14), UDim2.fromScale(0.42, 0.74), 0, PATCH_REST_BG, false, 1, false)
 		part(UDim2.fromScale(0.06, 0.14), UDim2.fromScale(0.58, 0.74), 0, PATCH_REST_BG, false, 1, false)
+	elseif seloId == "Morte Instantânea" then
+		-- Twin venomous viper fangs + crimson skull droplet (Víbora)
+		local fangCol = Color3.fromRGB(224, 62, 118)
+		part(UDim2.fromScale(0.54, 0.24), UDim2.fromScale(0.50, 0.26), 0, col, true)
+		part(UDim2.fromScale(0.12, 0.44), UDim2.fromScale(0.36, 0.48), 8, Color3.fromRGB(248, 240, 228))
+		part(UDim2.fromScale(0.12, 0.44), UDim2.fromScale(0.64, 0.48), -8, Color3.fromRGB(248, 240, 228))
+		part(UDim2.fromScale(0.18, 0.24), UDim2.fromScale(0.36, 0.76), 45, fangCol)
+		part(UDim2.fromScale(0.18, 0.24), UDim2.fromScale(0.64, 0.76), 45, fangCol)
+	elseif seloId == "Emboscada Feroz" then
+		-- Snapping toothed wolf jaws counter-bite (Lobo-guará)
+		local biteCol = Color3.fromRGB(246, 86, 62)
+		part(UDim2.fromScale(0.72, 0.14), UDim2.fromScale(0.50, 0.26), 0, biteCol)
+		part(UDim2.fromScale(0.72, 0.14), UDim2.fromScale(0.50, 0.74), 0, biteCol)
+		for _, fx in { 0.28, 0.44, 0.60, 0.72 } do
+			part(UDim2.fromScale(0.10, 0.18), UDim2.fromScale(fx, 0.38), 0, Color3.fromRGB(248, 240, 228))
+			part(UDim2.fromScale(0.10, 0.18), UDim2.fromScale(fx, 0.62), 0, Color3.fromRGB(248, 240, 228))
+		end
+	elseif seloId == "Atrapalhão" then
+		-- Counter-crossing swap arrows (Gato-persa)
+		local swapCol = Color3.fromRGB(238, 184, 72)
+		part(UDim2.fromScale(0.64, 0.13), UDim2.fromScale(0.46, 0.36), 0, swapCol)
+		part(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.74, 0.36), 45, swapCol)
+		part(UDim2.fromScale(0.64, 0.13), UDim2.fromScale(0.54, 0.66), 0, Color3.fromRGB(168, 118, 248))
+		part(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.26, 0.66), 45, Color3.fromRGB(168, 118, 248))
+	elseif seloId == "Usurpar" then
+		-- Grasping talon claw stealing a glowing diamond seal (Gralha-picaça)
+		local stealCol = Color3.fromRGB(178, 108, 255)
+		part(UDim2.fromScale(0.28, 0.28), UDim2.fromScale(0.50, 0.62), 45, stealCol)
+		part(UDim2.fromScale(0.12, 0.44), UDim2.fromScale(0.28, 0.38), 22, col)
+		part(UDim2.fromScale(0.12, 0.48), UDim2.fromScale(0.50, 0.32), 0, col)
+		part(UDim2.fromScale(0.12, 0.44), UDim2.fromScale(0.72, 0.38), -22, col)
+	elseif seloId == "Veneno" then
+		-- Bubbling toxic venom flask / drop (Jararaca)
+		local venCol = Color3.fromRGB(122, 236, 78)
+		part(UDim2.fromScale(0.48, 0.48), UDim2.fromScale(0.50, 0.62), 0, venCol, true)
+		part(UDim2.fromScale(0.26, 0.26), UDim2.fromScale(0.50, 0.40), 45, venCol)
+		part(UDim2.fromScale(0.14, 0.14), UDim2.fromScale(0.38, 0.20), 0, venCol, true)
+		part(UDim2.fromScale(0.11, 0.11), UDim2.fromScale(0.64, 0.24), 0, Color3.fromRGB(200, 255, 160), true)
+		part(UDim2.fromScale(0.18, 0.18), UDim2.fromScale(0.50, 0.62), 45, PATCH_REST_BG, false, 1, false)
 	else
 		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.5, 0.5), 45, col)
 	end

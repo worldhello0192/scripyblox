@@ -214,7 +214,7 @@ local function resolveSingleAttack(session: TutorialSession, attackerSide: "Play
 	end
 
 	local isFlying = SigilSystem.HasSigil(attacker, "Aéreo")
-	local targets: { number } = if SigilSystem.HasSigil(attacker, "Ataque Duplo") then { lane - 1, lane + 1 } else { lane }
+	local targets: { number } = if SigilSystem.HasSigil(attacker, "Bifurcado") then { lane - 1, lane + 1 } else { lane }
 
 	for _, tLane in targets do
 		if tLane < 1 or tLane > LANE_COUNT or atkLanes[lane] ~= attacker then
