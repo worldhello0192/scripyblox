@@ -4,6 +4,7 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
@@ -15,6 +16,7 @@ local CardView = require(script.Parent.CardView)
 local DialogueController = require(script.Parent.DialogueController)
 local GamepadController = require(script.Parent.GamepadController)
 local PickThreeCardsView = require(script.Parent.PickThreeCardsView)
+local SeloJournalController = require(script.Parent.SeloJournalController)
 
 type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
 type CardInstance = GameTypes.CardInstance
@@ -208,7 +210,9 @@ function CostCardChoiceView.Render(
 				revSc.Parent = btn
 
 				if reward then
+					btn.Active = false
 					local cv = CardView.Create(btn, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+					cv.root.ZIndex = 16
 					cv.setData({
 						name = reward.name,
 						species = reward.species,
@@ -236,6 +240,54 @@ function CostCardChoiceView.Render(
 					voicePitch = 0.54,
 				})
 				if token ~= _runToken then return end
+
+				if reward and reward.sigils and #reward.sigils > 0 then
+					local pickPrompt = Instance.new("TextLabel")
+					pickPrompt.Size = UDim2.new(0, 446, 0, 34)
+					pickPrompt.Position = UDim2.new(0.5, 0, 0.72, 0)
+					pickPrompt.AnchorPoint = Vector2.new(0.5, 0.5)
+					pickPrompt.BackgroundColor3 = Color3.fromRGB(20, 14, 14)
+					pickPrompt.BackgroundTransparency = 0.14
+					pickPrompt.Font = ThemeConfig.Fonts.Mono
+					pickPrompt.Text = "✦ CLIQUE NA CARTA PARA GUARDAR (OU NO SELO PARA LER) ✦"
+					pickPrompt.TextColor3 = ThemeConfig.Colors.CandleAmber
+					pickPrompt.TextSize = 14
+					pickPrompt.ZIndex = 24
+					pickPrompt.Parent = root
+					Instance.new("UICorner", pickPrompt).CornerRadius = UDim.new(0, 6)
+
+					local claimBtn = Instance.new("TextButton")
+					claimBtn.Size = UDim2.fromScale(1, 1)
+					claimBtn.BackgroundTransparency = 1
+					claimBtn.Text = ""
+					claimBtn.AutoButtonColor = false
+					claimBtn.ZIndex = 12
+					claimBtn.Parent = btn
+
+					local doneClaim = false
+					local claimConn: RBXScriptConnection? = nil
+					local function finishClaim()
+						if doneClaim then return end
+						doneClaim = true
+						if claimConn then claimConn:Disconnect(); claimConn = nil end
+					end
+					claimBtn.Activated:Connect(function()
+						if CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then return end
+						finishClaim()
+					end)
+					claimConn = UserInputService.InputBegan:Connect(function(inp: InputObject)
+						if token ~= _runToken or SeloJournalController.IsBlockingClick() then return end
+						if inp.KeyCode == Enum.KeyCode.ButtonA or inp.KeyCode == Enum.KeyCode.Space or inp.KeyCode == Enum.KeyCode.Return then
+							finishClaim()
+						end
+					end)
+					while not doneClaim and token == _runToken do
+						task.wait(0.05)
+					end
+					if claimConn then claimConn:Disconnect() end
+					if pickPrompt.Parent then pickPrompt:Destroy() end
+					if token ~= _runToken then return end
+				end
 
 				AudioController.PlaySFX("CardSelect", 0.85, 0.35)
 				local tuck = TweenService:Create(btn, TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.In), {

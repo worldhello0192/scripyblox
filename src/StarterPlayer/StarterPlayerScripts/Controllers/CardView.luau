@@ -1029,6 +1029,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	ensureSeloTracker()
 	local is3DSurface = parent:IsA("SurfaceGui") or parent:FindFirstAncestorWhichIsA("SurfaceGui") ~= nil
+	sigilsRow.ZIndex = if is3DSurface then 5 else 58
 
 	local function setData(data: CardViewData)
 		atkLabel.Text = `⚔ {data.attack}`
@@ -1052,7 +1053,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 				badge.AutoButtonColor = false
 				badge.Selectable = false
 				badge.Active = not is3DSurface
-				badge.ZIndex = if is3DSurface then 6 else 18
+				badge.ZIndex = if is3DSurface then 6 else 59
 				badge.Parent = sigilsRow
 
 				SeloIconRenderer.DrawIcon(badge, sigilId)

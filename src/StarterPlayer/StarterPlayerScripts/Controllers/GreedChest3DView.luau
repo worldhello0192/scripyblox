@@ -851,16 +851,16 @@ function GreedChest3DView.Render(
 			-- Require explicit player click / ButtonA on the revealed Rare card so fast clicks never skip seeing it
 			local pickPrompt = Instance.new("TextLabel")
 			pickPrompt.Name = "ClaimRarePrompt"
-			pickPrompt.Size = UDim2.new(0, 320, 0, 34)
+			pickPrompt.Size = UDim2.new(0, 446, 0, 34)
 			pickPrompt.Position = UDim2.new(0.5, 0, 0.72, 0)
 			pickPrompt.AnchorPoint = Vector2.new(0.5, 0.5)
 			pickPrompt.BackgroundColor3 = Color3.fromRGB(22, 16, 10)
 			pickPrompt.BackgroundTransparency = 0.12
 			pickPrompt.Font = ThemeConfig.Fonts.Mono
-			pickPrompt.Text = "✦ CLIQUE NA CARTA PARA PEGAR ✦"
+			pickPrompt.Text = "✦ CLIQUE NA CARTA PARA PEGAR (PASSE NO SELO PARA LER) ✦"
 			pickPrompt.TextColor3 = Color3.fromRGB(255, 228, 76)
-			pickPrompt.TextSize = 16
-			pickPrompt.ZIndex = 24
+			pickPrompt.TextSize = 14
+			pickPrompt.ZIndex = 28
 			pickPrompt.Parent = fxLayer
 			Instance.new("UICorner", pickPrompt).CornerRadius = UDim.new(0, 6)
 			local ppStroke = Instance.new("UIStroke")
@@ -868,6 +868,7 @@ function GreedChest3DView.Render(
 			ppStroke.Thickness = 1.6
 			ppStroke.Parent = pickPrompt
 
+			rView.root.ZIndex = 26
 			local claimBtn = Instance.new("TextButton")
 			claimBtn.Name = "ClaimRareCardBtn"
 			claimBtn.Size = UDim2.fromScale(1, 1)
@@ -875,7 +876,7 @@ function GreedChest3DView.Render(
 			claimBtn.Text = ""
 			claimBtn.AutoButtonColor = false
 			claimBtn.Selectable = true
-			claimBtn.ZIndex = 25
+			claimBtn.ZIndex = 24
 			claimBtn.Parent = rewardWrap
 
 			local claimed = false

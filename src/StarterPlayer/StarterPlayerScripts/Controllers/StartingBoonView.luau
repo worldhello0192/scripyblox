@@ -18,6 +18,7 @@ local AudioController = require(script.Parent.AudioController)
 local CardView = require(script.Parent.CardView)
 local DialogueController = require(script.Parent.DialogueController)
 local GamepadController = require(script.Parent.GamepadController)
+local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type CardInstance = GameTypes.CardInstance
@@ -220,6 +221,7 @@ local function run(cards: { CardInstance }, bgGui: ScreenGui, bg: Frame, bgGrad:
 			end
 			slot.revealed = true
 			btn.Selectable = false
+			btn.Active = false
 			revealedCount += 1
 			AudioController.PlaySFX("CardSelect", 0.95 + i * 0.06, 0.4)
 
@@ -292,7 +294,7 @@ local function run(cards: { CardInstance }, bgGui: ScreenGui, bg: Frame, bgGrad:
 	end)
 
 	local function confirm()
-		if not confirmReady or confirmed then
+		if not confirmReady or confirmed or CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
 			return
 		end
 		confirmed = true
@@ -319,7 +321,7 @@ local function run(cards: { CardInstance }, bgGui: ScreenGui, bg: Frame, bgGrad:
 
 	local catcherConn = catcher.Activated:Connect(confirm)
 	local keyConn = UserInputService.InputBegan:Connect(function(input: InputObject, _processed: boolean)
-		if not confirmReady or confirmed then
+		if not confirmReady or confirmed or SeloJournalController.IsBlockingClick() then
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then

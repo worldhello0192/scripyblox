@@ -39,6 +39,10 @@ export type CombatState = {
 	isBoss: boolean,
 	bossSinId: string?,
 	bossPhase: number,
+	isAmbush: boolean,
+	totemKind: ("Wolf" | "Bird" | "Bear" | "Rare")?,
+	totemName: string?,
+	totemSigil: string?,
 	mapSinId: string?,
 	sleepingPlayerUids: { [string]: boolean },
 	sleepingPlayerTurns: { [string]: number },
@@ -150,34 +154,115 @@ local function createStarvationCard(state: CombatState): CardInstance
 	}
 end
 
+local AMBUSH_TOTEM_SIGILS = {
+	"Aéreo",
+	"Ataque Duplo",
+	"Arranhão",
+	"Fome",
+	"Segurança",
+	"Conforto",
+	"Medo",
+	"Coragem",
+	"Rivalidade",
+	"Carniça",
+	"Perfuração Máxima",
+}
+
+local function rollAmbushTotem(): ("Wolf" | "Bird" | "Bear" | "Rare", string, string)
+	local r = math.random()
+	local kind: "Wolf" | "Bird" | "Bear" | "Rare"
+	local name: string
+	if r < 0.35 then
+		kind = "Wolf"
+		name = "Totem do Lobo"
+	elseif r < 0.67 then
+		kind = "Bird"
+		name = "Totem das Aves"
+	elseif r < 0.88 then
+		kind = "Rare"
+		name = "Totem das Raras"
+	else
+		kind = "Bear" -- Rarest (12%): Blood cost 3 predators
+		name = "Totem do Urso (Sangue III)"
+	end
+	local sigil = AMBUSH_TOTEM_SIGILS[math.random(1, #AMBUSH_TOTEM_SIGILS)]
+	return kind, name, sigil
+end
+
 local function createEnemyCard(state: CombatState, _player: Player?): CardInstance
 	local sinFilter = state.bossSinId or state.mapSinId
 
 	local rawPool = EnemyCatalog.GetPoolForMap(sinFilter)
-	local filtered = {}
-	for _, entry in rawPool do
-		-- Keep normal early encounters fair by avoiding heavy rare/apex predators outside boss fights
-		if sinFilter == "Gluttony" then
-			if state.isBoss or entry.id ~= "Enemy_Pig" then
+	local filtered: { GameTypes.CardDefinition } = {}
+
+	if state.isAmbush and not state.isBoss and state.totemKind then
+		local allPools = { EnemyCatalog.Pool, EnemyCatalog.GluttonyPool, EnemyCatalog.EnvyPool, EnemyCatalog.GreedPool }
+		local tk = state.totemKind
+		for _, poolRef in allPools do
+			for _, entry in poolRef do
+				if tk == "Wolf" then
+					if entry.id == "Enemy_Wolf" or entry.id == "Enemy_WolfCub" or entry.id == "Enemy_Fox" or entry.id == "Enemy_Fennec"
+						or entry.id == "Enemy_GreyJackal" or entry.id == "Enemy_SpottedHyena" then
+						table.insert(filtered, entry)
+						-- Bias primary wolf/canine family frequency even higher
+						if entry.id == "Enemy_Wolf" or entry.id == "Enemy_WolfCub" or entry.id == "Enemy_Fox" then
+							table.insert(filtered, entry)
+						end
+					end
+				elseif tk == "Bird" then
+					if entry.race == "Ave" and entry.id ~= "Enemy_Magpie" then
+						table.insert(filtered, entry)
+					end
+				elseif tk == "Bear" then
+					-- Balanced Blood-3 pool so Bear totem doesn't flood exclusively with 4/6 Bears
+					if entry.resourceType == "Blood" and entry.cost == 3 then
+						table.insert(filtered, entry)
+						if entry.id ~= "Enemy_Bear" then
+							table.insert(filtered, entry)
+						end
+					end
+				elseif tk == "Rare" then
+					if entry.rarity == "Rare" or entry.race == "Raro" or (entry.race :: any) == "Rara" then
+						table.insert(filtered, entry)
+					end
+				end
+			end
+		end
+	else
+		for _, entry in rawPool do
+			-- Keep normal early encounters fair by avoiding heavy rare/apex predators outside boss fights
+			if sinFilter == "Gluttony" then
+				if state.isBoss or entry.id ~= "Enemy_Pig" then
+					table.insert(filtered, entry)
+				end
+			elseif sinFilter == "Envy" then
+				if state.isBoss or entry.id ~= "Enemy_Peacock" then
+					table.insert(filtered, entry)
+				end
+			elseif sinFilter == "Greed" then
+				if state.isBoss or (entry.id ~= "Enemy_TreasureRat" and entry.id ~= "Enemy_VaultToad" and entry.id ~= "Enemy_KomodoDragon") then
+					table.insert(filtered, entry)
+				end
+			elseif not (state.mapIndex <= 1 and not state.isBoss and (entry.id == "Enemy_Bear" or entry.id == "Enemy_Lion" or entry.id == "Enemy_Hawk")) then
 				table.insert(filtered, entry)
 			end
-		elseif sinFilter == "Envy" then
-			if state.isBoss or entry.id ~= "Enemy_Peacock" then
-				table.insert(filtered, entry)
-			end
-		elseif sinFilter == "Greed" then
-			if state.isBoss or (entry.id ~= "Enemy_TreasureRat" and entry.id ~= "Enemy_VaultToad" and entry.id ~= "Enemy_KomodoDragon") then
-				table.insert(filtered, entry)
-			end
-		elseif not (state.mapIndex <= 1 and not state.isBoss and (entry.id == "Enemy_Bear" or entry.id == "Enemy_Lion" or entry.id == "Enemy_Hawk")) then
-			table.insert(filtered, entry)
 		end
 	end
+
 	local pool = if #filtered > 0 then filtered else rawPool
 	local def = pool[math.random(1, #pool)]
 	local mapScale = 0.78 + (math.max(1, state.mapIndex) - 1) * 0.05
 	local hp = math.max(1, math.round(def.maxHealth * state.enemyHealthMult * mapScale))
 	local atk = if def.attack > 0 then math.max(1, math.round(def.attack * state.enemyAttackMult * mapScale)) else 0
+
+	local sigils = table.clone(def.sigils)
+	local tempMods: { string } = {}
+	if state.isAmbush and not state.isBoss and state.totemSigil then
+		if not table.find(sigils, state.totemSigil) then
+			table.insert(sigils, state.totemSigil)
+		end
+		table.insert(tempMods, "TotemSigil")
+	end
 
 	return {
 		uid = HttpService:GenerateGUID(false),
@@ -192,11 +277,11 @@ local function createEnemyCard(state: CombatState, _player: Player?): CardInstan
 		currentHealth = hp,
 		cost = def.cost,
 		resourceType = def.resourceType,
-		sigils = table.clone(def.sigils),
+		sigils = sigils,
 		rarity = def.rarity,
 		description = def.description,
 		permanentModifiers = {},
-		temporaryModifiers = {},
+		temporaryModifiers = tempMods,
 	}
 end
 
@@ -313,6 +398,10 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		bossSinId = state.bossSinId,
 		bossName = if bossDef then bossDef.name else nil,
 		bossPhase = state.bossPhase,
+		isAmbush = state.isAmbush,
+		totemKind = state.totemKind,
+		totemName = state.totemName,
+		totemSigil = state.totemSigil,
 		mapSinId = state.mapSinId,
 		sleepingUids = table.clone(state.sleepingPlayerUids),
 		bleedingUids = table.clone(state.bleedingUids),
@@ -1387,7 +1476,8 @@ function CombatService.StartCombat(
 	bossSinId: string?,
 	mapIndex: number?,
 	candles: number?,
-	maxCandles: number?
+	maxCandles: number?,
+	isAmbush: boolean?
 ): (boolean, CombatSnapshot | string)
 	local deck = DeckService.GetDeckState(player)
 	if not deck or not deck.starterConfirmed then
@@ -1510,6 +1600,14 @@ function CombatService.StartCombat(
 		end
 	end
 
+	local activeAmbush = (isAmbush == true) and not isBoss
+	local totemKind: ("Wolf" | "Bird" | "Bear" | "Rare")? = nil
+	local totemName: string? = nil
+	local totemSigil: string? = nil
+	if activeAmbush then
+		totemKind, totemName, totemSigil = rollAmbushTotem()
+	end
+
 	local state: CombatState = {
 		turn = 1,
 		phase = "Action", -- Turn 1 starts with randomized 4 cards already in hand
@@ -1531,6 +1629,10 @@ function CombatService.StartCombat(
 		isBoss = if isBoss then true else false,
 		bossSinId = if isBoss then bossSinId else nil,
 		bossPhase = 1,
+		isAmbush = activeAmbush,
+		totemKind = totemKind,
+		totemName = totemName,
+		totemSigil = totemSigil,
 		mapSinId = bossSinId,
 		sleepingPlayerUids = {},
 		sleepingPlayerTurns = {},
@@ -1568,7 +1670,7 @@ function CombatService.StartCombat(
 		else
 			state.enemyQueue[prepLane] = createEnvyBoardMimicCard(state)
 		end
-	if state.isBoss or state.difficultyId == "Hard" or state.difficultyId == "Insane" then
+	elseif state.isBoss or ((state.difficultyId == "Hard" or state.difficultyId == "Insane") and state.totemKind ~= "Bear") then
 		local firstEnemy = createEnemyCard(state, player)
 		state.enemyLanes[startLane] = firstEnemy
 		tryRollSafetyShield(state, "Enemy", startLane, firstEnemy)
@@ -1581,7 +1683,9 @@ function CombatService.StartCombat(
 		kind = "Turn",
 		side = "Enemy",
 		lane = startLane,
-		text = "O combate começou!",
+		text = if state.isAmbush and state.totemName and state.totemSigil
+			then `⚠ EMBOSCADA! {state.totemName} concedeu o selo "{state.totemSigil}" aos inimigos!`
+			else "O combate começou!",
 	})
 
 	_combats[player.UserId] = state

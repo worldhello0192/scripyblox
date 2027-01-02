@@ -15,6 +15,7 @@ local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local AudioController = require(script.Parent.AudioController)
+local AmbushSceneryController = require(script.Parent.AmbushSceneryController)
 local BossVisualController = require(script.Parent.BossVisualController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
@@ -242,15 +243,34 @@ local function getRoom(): Instance?
 	return Workspace:FindFirstChild("DarkOmensRoom")
 end
 
-local function setOpponentEyesVisible(visible: boolean)
+local function setOpponentEyesVisible(visible: boolean, isRedAmbush: boolean?)
 	local room = getRoom()
 	local oppEyes = if room then room:FindFirstChild("OpponentEyes3D") else nil
 	if not oppEyes then
 		return
 	end
+	local eyeCol = if isRedAmbush then Color3.fromRGB(255, 34, 42) else Color3.fromRGB(245, 245, 245)
 	for _, d in oppEyes:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Transparency = if visible then 0 else 1
+			if string.sub(d.Name, 1, 9) == "EyeSclera" then
+				d.Color = eyeCol
+				d.Material = if isRedAmbush then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				local glow = d:FindFirstChild("AmbushEyeRedGlow") :: PointLight?
+				if visible and isRedAmbush then
+					if not glow then
+						glow = Instance.new("PointLight")
+						glow.Name = "AmbushEyeRedGlow"
+						glow.Range = 5.0
+						glow.Brightness = 1.25
+						glow.Color = Color3.fromRGB(255, 38, 42)
+						glow.Parent = d
+					end
+					glow.Enabled = true
+				elseif glow then
+					glow.Enabled = false
+				end
+			end
 		end
 	end
 end
@@ -1049,10 +1069,12 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		local icons = string.rep("🕯", curCandles) .. string.rep("✕", math.max(0, maxC - curCandles))
 		if snap.isBoss then
 			_candlesLabel.Text = `Velas: {icons}   •   {snap.bossName or "Chefe"} (Fase {snap.bossPhase or 1}/2)`
+		elseif snap.isAmbush and snap.totemName and snap.totemSigil then
+			_candlesLabel.Text = `Velas: {icons}   •   ⚠ {snap.totemName} ({snap.totemSigil})`
 		else
 			_candlesLabel.Text = `Velas: {icons}`
 		end
-		_candlesLabel.TextColor3 = if curCandles <= 1 then ThemeConfig.Colors.BloodCrimson else ThemeConfig.Colors.CandleAmber
+		_candlesLabel.TextColor3 = if curCandles <= 1 or snap.isAmbush then ThemeConfig.Colors.BloodCrimson else ThemeConfig.Colors.CandleAmber
 	end
 
 	if _statusLabel then
@@ -2714,6 +2736,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 			end
 
 			local cv = CardView.Create(btn, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+			cv.root.ZIndex = 49
 			cv.setData({
 				name = card.name,
 				species = card.species,
@@ -2728,6 +2751,9 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 			})
 
 			btn.Activated:Connect(function()
+				if CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
+					return
+				end
 				modalBg:Destroy()
 				GamepadController.ClearFocus()
 				local res = drawFn:InvokeServer(activeSource, card.uid)
@@ -3127,10 +3153,15 @@ function CombatController.Show(snapshot: CombatSnapshot)
 	local activeSin = snapshot.mapSinId or snapshot.bossSinId
 	DesertSceneryController.SetActive(activeSin == "Gluttony")
 	SlothSceneryController.SetActive(activeSin == "Sloth")
+	AmbushSceneryController.SetActive(
+		snapshot.isAmbush == true and not snapshot.isBoss,
+		snapshot.totemKind :: any,
+		snapshot.totemSigil
+	)
 	applySnapshotToUI(snapshot)
 
 	if snapshot.isBoss and snapshot.bossSinId then
-		setOpponentEyesVisible(false)
+		setOpponentEyesVisible(false, false)
 		BossVisualController.Show(snapshot.bossSinId)
 		local bDef = BossConfig.Get(snapshot.bossSinId)
 		if bDef then
@@ -3140,7 +3171,7 @@ function CombatController.Show(snapshot: CombatSnapshot)
 		end
 	else
 		BossVisualController.Hide()
-		setOpponentEyesVisible(true)
+		setOpponentEyesVisible(true, snapshot.isAmbush == true)
 	end
 
 	if not _floatConn then
@@ -3346,11 +3377,12 @@ function CombatController.Hide()
 	GamepadController.SetManualContext(nil)
 	DesertSceneryController.SetActive(false)
 	SlothSceneryController.SetActive(false)
+	AmbushSceneryController.SetActive(false)
 	if _spoilsLayer then
 		_spoilsLayer:ClearAllChildren()
 	end
 	BossVisualController.Hide()
-	setOpponentEyesVisible(false)
+	setOpponentEyesVisible(false, false)
 	clearAll3DBoardCards()
 	CameraController.SetMode("TableCombat")
 	_hoveredLane = nil

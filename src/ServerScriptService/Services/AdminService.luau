@@ -83,7 +83,8 @@ function AdminService.HandleAction(player: Player, payload: any): { [string]: an
 		local sinId = if state then state.currentMap.sinId else nil
 		local candles = if state then state.candles else 2
 		local maxC = if state then state.maxCandles else 2
-		local ok, res = CombatService.StartCombat(player, false, sinId, mapIdx, candles, maxC)
+		local isAmbush = (payload.isModified == true)
+		local ok, res = CombatService.StartCombat(player, false, sinId, mapIdx, candles, maxC, isAmbush)
 		if ok then
 			return { ok = true, kind = "Combat", snapshot = res }
 		end

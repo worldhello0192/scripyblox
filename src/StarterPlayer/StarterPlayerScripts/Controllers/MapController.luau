@@ -3,6 +3,7 @@
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -16,6 +17,7 @@ local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
 local GamepadController = require(script.Parent.GamepadController)
+local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type CardInstance = GameTypes.CardInstance
@@ -49,9 +51,31 @@ local _dashes: { DashRecord } = {}
 local _onSelectNode: (node: MapNode) -> ()
 local _deckOverlay: Frame? = nil
 local _deckVisible = false
+local _deckClosing = false
 local _keyConn: RBXScriptConnection? = nil
+local _fxConn: RBXScriptConnection? = nil
 local _nodePreviewLabel: TextLabel? = nil
 local _firstReachableBtn: TextButton? = nil
+
+type AmbushFlameFx = {
+	glow: Frame,
+	stroke: UIStroke,
+	grad: UIGradient,
+	embers: { { frame: Frame, x0: number, y0: number, phase: number, speed: number } },
+}
+type DeckFloatCard = {
+	slot: TextButton,
+	cvRoot: Frame,
+	scale: UIScale,
+	phase: number,
+	hovered: boolean,
+	entering: boolean,
+	isRare: boolean,
+	rareStroke: UIStroke?,
+}
+
+local _ambushFlames: { AmbushFlameFx } = {}
+local _deckFloatCards: { DeckFloatCard } = {}
 
 local INK_COLOR = Color3.fromRGB(16, 12, 9)
 local PARCHMENT_BG = Color3.fromRGB(198, 160, 108)
@@ -502,6 +526,70 @@ local function buildInkNodeArtwork(btn: TextButton, kind: string, nodeLabel: str
 			Instance.new("UICorner", eye).CornerRadius = UDim.new(1, 0)
 		end
 	elseif kind == "ModifiedCombat" then
+		-- Red neon / dark-red gradient halo & soft rising flame wisps around Ambush Bear Trap
+		local halo = Instance.new("Frame")
+		halo.Name = "AmbushGlowHalo"
+		halo.Size = UDim2.fromScale(1.18, 1.18)
+		halo.Position = UDim2.fromScale(0.5, 0.5)
+		halo.AnchorPoint = Vector2.new(0.5, 0.5)
+		halo.BackgroundColor3 = Color3.new(1, 1, 1)
+		halo.BackgroundTransparency = 0.58
+		halo.BorderSizePixel = 0
+		halo.ZIndex = 3
+		halo.Parent = btn
+		Instance.new("UICorner", halo).CornerRadius = UDim.new(1, 0)
+
+		local haloGrad = Instance.new("UIGradient")
+		haloGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(98, 8, 14)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 42, 46)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(78, 6, 10)),
+		})
+		haloGrad.Parent = halo
+
+		local haloStroke = Instance.new("UIStroke")
+		haloStroke.Color = Color3.fromRGB(255, 48, 52)
+		haloStroke.Thickness = 2.2
+		haloStroke.Transparency = 0.18
+		haloStroke.Parent = halo
+
+		local embers: { { frame: Frame, x0: number, y0: number, phase: number, speed: number } } = {}
+		local flameSeeds = {
+			{ x = 0.16, y = 0.52, spd = 2.2 },
+			{ x = 0.30, y = 0.24, spd = 2.8 },
+			{ x = 0.50, y = 0.18, spd = 2.5 },
+			{ x = 0.70, y = 0.24, spd = 2.9 },
+			{ x = 0.84, y = 0.52, spd = 2.3 },
+			{ x = 0.50, y = 0.82, spd = 2.0 },
+		}
+		for fIdx, fs in flameSeeds do
+			local ember = Instance.new("Frame")
+			ember.Name = `AmbushEmber_{fIdx}`
+			ember.Size = UDim2.fromScale(0.11, 0.19)
+			ember.Position = UDim2.fromScale(fs.x, fs.y)
+			ember.AnchorPoint = Vector2.new(0.5, 0.5)
+			ember.Rotation = 45
+			ember.BackgroundColor3 = if fIdx % 2 == 0 then Color3.fromRGB(255, 68, 42) else Color3.fromRGB(218, 22, 28)
+			ember.BackgroundTransparency = 0.15
+			ember.BorderSizePixel = 0
+			ember.ZIndex = 4
+			ember.Parent = btn
+			Instance.new("UICorner", ember).CornerRadius = UDim.new(0.3, 0)
+			table.insert(embers, {
+				frame = ember,
+				x0 = fs.x,
+				y0 = fs.y,
+				phase = fIdx * 1.15,
+				speed = fs.spd,
+			})
+		end
+		table.insert(_ambushFlames, {
+			glow = halo,
+			stroke = haloStroke,
+			grad = haloGrad,
+			embers = embers,
+		})
+
 		-- Hand-inked jagged Bear Trap for Ambush encounters (inspired by Inscryption map trap symbol!)
 		local outerJaw = Instance.new("Frame")
 		outerJaw.Size = UDim2.fromScale(0.74, 0.66)
@@ -1352,6 +1440,7 @@ local function renderMap(state: RunMapState)
 
 	table.clear(_dashes)
 	table.clear(_revealItems)
+	table.clear(_ambushFlames)
 	_artLayer:ClearAllChildren()
 	for _, ch in _canvas:GetChildren() do
 		if ch.Name ~= "PlayerAvatarToken" and ch.Name ~= "ArtLayer" then
@@ -1708,8 +1797,8 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 	local deckOverlay = Instance.new("Frame")
 	deckOverlay.Name = "MapDeckViewOverlay"
 	deckOverlay.Size = UDim2.fromScale(1, 1)
-	deckOverlay.BackgroundColor3 = Color3.fromRGB(6, 5, 7)
-	deckOverlay.BackgroundTransparency = 0.14
+	deckOverlay.BackgroundColor3 = Color3.new(1, 1, 1)
+	deckOverlay.BackgroundTransparency = 1
 	deckOverlay.BorderSizePixel = 0
 	deckOverlay.Visible = false
 	deckOverlay.Active = true
@@ -1717,16 +1806,65 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 	deckOverlay.Parent = gui
 	_deckOverlay = deckOverlay
 
+	local deckGrad = Instance.new("UIGradient")
+	deckGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(4, 3, 5)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(16, 7, 4)),
+		ColorSequenceKeypoint.new(0.85, Color3.fromRGB(46, 17, 4)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 3, 3)),
+	})
+	deckGrad.Rotation = 90
+	deckGrad.Parent = deckOverlay
+
 	local function closeDeckView()
-		_deckVisible = false
-		deckOverlay.Visible = false
-		if _canvas then
-			GamepadController.FocusFirst(_canvas, _firstReachableBtn)
+		if _deckClosing or not _deckVisible then
+			return
 		end
+		_deckClosing = true
+		for idx, df in _deckFloatCards do
+			if df.cvRoot.Parent then
+				local d = math.min(0.18, idx * 0.015)
+				task.delay(d, function()
+					if df.cvRoot.Parent then
+						TweenService:Create(df.cvRoot, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+							Position = UDim2.new(0.5, 0, 1.55, 0),
+						}):Play()
+					end
+					if df.scale.Parent then
+						TweenService:Create(df.scale, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+							Scale = 0.65,
+						}):Play()
+					end
+				end)
+			end
+		end
+		TweenService:Create(deckOverlay, TweenInfo.new(0.34, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 1,
+		}):Play()
+		task.delay(0.36, function()
+			_deckVisible = false
+			_deckClosing = false
+			table.clear(_deckFloatCards)
+			deckOverlay.Visible = false
+			if _canvas then
+				GamepadController.FocusFirst(_canvas, _firstReachableBtn)
+			end
+		end)
 	end
 
 	local function populateDeckOverlay()
-		deckOverlay:ClearAllChildren()
+		table.clear(_deckFloatCards)
+		for _, ch in deckOverlay:GetChildren() do
+			if not ch:IsA("UIGradient") then
+				ch:Destroy()
+			end
+		end
+		_deckClosing = false
+		deckOverlay.BackgroundTransparency = 1
+		deckOverlay.Visible = true
+		TweenService:Create(deckOverlay, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 0.08,
+		}):Play()
 
 		local titleDeck = Instance.new("TextLabel")
 		titleDeck.Size = UDim2.new(0.7, 0, 0, 30)
@@ -1765,6 +1903,7 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 			end
 		end
 
+		local cardStaggerIdx = 0
 		local function buildFannedRow(rowCards: { CardInstance }, yScale: number, baseZ: number)
 			if #rowCards == 0 then
 				return
@@ -1795,7 +1934,11 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 			layout.Parent = row
 
 			for idx, c in rowCards do
+				cardStaggerIdx += 1
+				local orderIdx = cardStaggerIdx
 				local cardZ = baseZ + idx
+				local isRare = (c.rarity == "Rare" or c.race == "Rara" or (c.race :: any) == "Raro")
+
 				local slot = Instance.new("TextButton")
 				slot.LayoutOrder = idx
 				slot.Size = UDim2.fromOffset(154, 218)
@@ -1813,14 +1956,14 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 				glowBg.Size = UDim2.fromScale(1.08, 1.07)
 				glowBg.Position = UDim2.fromScale(0.5, 0.5)
 				glowBg.AnchorPoint = Vector2.new(0.5, 0.5)
-				glowBg.BackgroundColor3 = Color3.fromRGB(255, 162, 42)
+				glowBg.BackgroundColor3 = if isRare then Color3.fromRGB(255, 224, 52) else Color3.fromRGB(255, 162, 42)
 				glowBg.BackgroundTransparency = 1
 				glowBg.BorderSizePixel = 0
 				glowBg.ZIndex = cardZ
 				glowBg.Parent = slot
 				Instance.new("UICorner", glowBg).CornerRadius = UDim.new(0, 8)
 
-				local cv = CardView.Create(slot, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+				local cv = CardView.Create(slot, UDim2.fromScale(1, 1), UDim2.new(0.5, 0, -0.75, 0), false)
 				cv.root.ZIndex = cardZ + 1
 				cv.setData({
 					name = c.name,
@@ -1835,15 +1978,70 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 					isMerged = c.permanentModifiers ~= nil and table.find(c.permanentModifiers, "Merged") ~= nil,
 				})
 
+				local rareStroke: UIStroke? = nil
+				if isRare then
+					local rareFrame = Instance.new("Frame")
+					rareFrame.Name = "RareDeckAura"
+					rareFrame.Size = UDim2.new(1, 8, 1, 8)
+					rareFrame.Position = UDim2.fromScale(0.5, 0.5)
+					rareFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+					rareFrame.BackgroundTransparency = 1
+					rareFrame.BorderSizePixel = 0
+					rareFrame.ZIndex = 2
+					rareFrame.Parent = cv.root
+					Instance.new("UICorner", rareFrame).CornerRadius = UDim.new(0, 8)
+					local rs = Instance.new("UIStroke")
+					rs.Color = Color3.fromRGB(255, 228, 56)
+					rs.Thickness = 4.0
+					rs.Transparency = 0.25
+					rs.Parent = rareFrame
+					rareStroke = rs
+					local baseStroke = cv.root:FindFirstChildOfClass("UIStroke")
+					if baseStroke then
+						baseStroke.Color = Color3.fromRGB(255, 228, 68)
+						baseStroke.Thickness = 2.8
+					end
+				end
+
+				local entry: DeckFloatCard = {
+					slot = slot,
+					cvRoot = cv.root,
+					scale = sc,
+					phase = orderIdx * 0.72,
+					hovered = false,
+					entering = true,
+					isRare = isRare,
+					rareStroke = rareStroke,
+				}
+				table.insert(_deckFloatCards, entry)
+
+				task.delay(math.min(0.42, orderIdx * 0.032), function()
+					if cv.root.Parent and not _deckClosing then
+						local tw = TweenService:Create(
+							cv.root,
+							TweenInfo.new(0.44, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+							{ Position = UDim2.fromScale(0.5, 0.5) }
+						)
+						tw:Play()
+						tw.Completed:Connect(function()
+							entry.entering = false
+						end)
+					else
+						entry.entering = false
+					end
+				end)
+
 				local function focusCard()
+					entry.hovered = true
 					slot.ZIndex = 90
 					glowBg.ZIndex = 90
 					cv.root.ZIndex = 91
 					TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.12 }):Play()
-					TweenService:Create(glowBg, TweenInfo.new(0.14), { BackgroundTransparency = 0.32 }):Play()
+					TweenService:Create(glowBg, TweenInfo.new(0.14), { BackgroundTransparency = 0.30 }):Play()
 					AudioController.PlaySFX("Hover", 1.08, 0.14)
 				end
 				local function unfocusCard()
+					entry.hovered = false
 					slot.ZIndex = cardZ
 					glowBg.ZIndex = cardZ
 					cv.root.ZIndex = cardZ + 1
@@ -1854,6 +2052,11 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 				slot.SelectionGained:Connect(focusCard)
 				slot.MouseLeave:Connect(unfocusCard)
 				slot.SelectionLost:Connect(unfocusCard)
+				slot.Activated:Connect(function()
+					if CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
+						return
+					end
+				end)
 			end
 		end
 
@@ -1867,18 +2070,57 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 		GamepadController.FocusFirst(deckOverlay, closeBtn)
 	end
 
-	_keyConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+	_fxConn = RunService.RenderStepped:Connect(function()
 		if not _gui or not _gui.Enabled then
+			return
+		end
+		local t = os.clock()
+		if _deckVisible and not _deckClosing then
+			for _, df in _deckFloatCards do
+				if df.cvRoot.Parent then
+					if not df.entering and not df.hovered then
+						local bobPx = math.sin(t * 2.1 + df.phase) * 5
+						df.cvRoot.Position = UDim2.new(0.5, 0, 0.5, bobPx)
+					end
+					if df.rareStroke and df.rareStroke.Parent then
+						df.rareStroke.Transparency = 0.16 + 0.32 * (0.5 + 0.5 * math.sin(t * 4.2 + df.phase))
+					end
+				end
+			end
+		elseif not _deckVisible then
+			for _, af in _ambushFlames do
+				if af.glow.Parent then
+					local pulse = 0.5 + 0.5 * math.sin(t * 3.8)
+					af.grad.Rotation = (t * 65) % 360
+					af.glow.BackgroundTransparency = 0.48 + pulse * 0.24
+					af.stroke.Transparency = 0.08 + pulse * 0.32
+					for _, em in af.embers do
+						if em.frame.Parent then
+							local cycle = (t * em.speed * 0.35 + em.phase) % 1
+							em.frame.Position = UDim2.fromScale(
+								em.x0 + math.sin(t * 5.0 + em.phase) * 0.035,
+								em.y0 - cycle * 0.16
+							)
+							em.frame.BackgroundTransparency = 0.12 + cycle * 0.85
+							em.frame.Size = UDim2.fromScale(0.11 * (1 - cycle * 0.45), 0.19 * (1 - cycle * 0.35))
+						end
+					end
+				end
+			end
+		end
+	end)
+
+	_keyConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if not _gui or not _gui.Enabled or _deckClosing or SeloJournalController.IsOpen() then
 			return
 		end
 		local kc = input.KeyCode
 		if kc == Enum.KeyCode.W or kc == Enum.KeyCode.ButtonY then
 			if gameProcessed and kc == Enum.KeyCode.W then return end
-			_deckVisible = not _deckVisible
-			if _deckVisible then
+			if not _deckVisible then
+				_deckVisible = true
 				AudioController.PlaySFX("CardSelect", 0.96, 0.4)
 				populateDeckOverlay()
-				deckOverlay.Visible = true
 			else
 				AudioController.PlaySFX("CardSelect", 1.08, 0.35)
 				closeDeckView()
@@ -1963,6 +2205,7 @@ end
 -- Rolls up and removes the physical parchment map completely before Combat (Image 1) begins!
 function MapController.RollUpAndHide()
 	_deckVisible = false
+	_deckClosing = false
 	if _deckOverlay then
 		_deckOverlay.Visible = false
 	end
@@ -1986,6 +2229,7 @@ end
 
 function MapController.Hide()
 	_deckVisible = false
+	_deckClosing = false
 	if _deckOverlay then
 		_deckOverlay.Visible = false
 	end

@@ -140,6 +140,7 @@ startCombatFn.OnServerInvoke = function(player: Player)
 	end
 	local mapState = MapService.GetState(player)
 	local isBoss = false
+	local isAmbush = false
 	local sinId: string? = nil
 	local mapIdx = 1
 	local candles = 2
@@ -148,13 +149,15 @@ startCombatFn.OnServerInvoke = function(player: Player)
 		local node = mapState.currentMap.nodes[mapState.currentMap.currentNodeId]
 		if node and node.kind == "Boss" then
 			isBoss = true
+		elseif node and node.kind == "ModifiedCombat" then
+			isAmbush = true
 		end
 		sinId = mapState.currentMap.sinId
 		mapIdx = mapState.currentMapIndex
 		candles = mapState.candles
 		maxCandles = mapState.maxCandles
 	end
-	local ok, res = CombatService.StartCombat(player, isBoss, sinId, mapIdx, candles, maxCandles)
+	local ok, res = CombatService.StartCombat(player, isBoss, sinId, mapIdx, candles, maxCandles, isAmbush)
 	if ok then
 		return { ok = true, snapshot = res }
 	end
