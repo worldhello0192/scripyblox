@@ -91,7 +91,7 @@ local function ensureGui()
 
 	local panel = Instance.new("Frame")
 	panel.Name = "RulebookStrip"
-	panel.Size = UDim2.new(0.68, 0, 0, 178)
+	panel.Size = UDim2.new(0.70, 0, 0, 198)
 	panel.Position = UDim2.fromScale(0.5, 0.48)
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.BackgroundColor3 = PARCHMENT_OCHRE
@@ -102,7 +102,7 @@ local function ensureGui()
 
 	local outerStroke = Instance.new("UIStroke")
 	outerStroke.Color = PARCHMENT_BORDER
-	outerStroke.Thickness = 3.6
+	outerStroke.Thickness = 3.8
 	outerStroke.Parent = panel
 
 	local innerLine = Instance.new("Frame")
@@ -114,7 +114,7 @@ local function ensureGui()
 	innerLine.Parent = panel
 	local inStroke = Instance.new("UIStroke")
 	inStroke.Color = INK_CHARCOAL
-	inStroke.Thickness = 1.6
+	inStroke.Thickness = 1.8
 	inStroke.Parent = innerLine
 
 	local pScale = Instance.new("UIScale")
@@ -123,11 +123,11 @@ local function ensureGui()
 
 	local header = Instance.new("TextLabel")
 	header.Name = "AppendixHeader"
-	header.Size = UDim2.new(0.70, 0, 0, 18)
-	header.Position = UDim2.new(0.5, 0, 0.06, 0)
+	header.Size = UDim2.new(0.72, 0, 0, 20)
+	header.Position = UDim2.new(0.5, 0, 0.05, 0)
 	header.AnchorPoint = Vector2.new(0.5, 0)
 	header.BackgroundTransparency = 1
-	header.Font = ThemeConfig.Fonts.Mono
+	header.Font = ThemeConfig.Fonts.Heavyweight
 	header.Text = "APÊNDICE — DICIONÁRIO DE SELOS"
 	header.TextColor3 = INK_CHARCOAL
 	header.TextScaled = true
@@ -137,8 +137,8 @@ local function ensureGui()
 	-- Left stitched dark leather icon patch
 	local iconPatch = Instance.new("Frame")
 	iconPatch.Name = "JournalSeloPatch"
-	iconPatch.Size = UDim2.new(0, 98, 0, 98)
-	iconPatch.Position = UDim2.new(0.038, 0, 0.52, 0)
+	iconPatch.Size = UDim2.new(0, 102, 0, 102)
+	iconPatch.Position = UDim2.new(0.035, 0, 0.52, 0)
 	iconPatch.AnchorPoint = Vector2.new(0, 0.5)
 	iconPatch.BackgroundColor3 = Color3.fromRGB(36, 22, 16)
 	iconPatch.BorderSizePixel = 0
@@ -148,10 +148,10 @@ local function ensureGui()
 
 	local titleLbl = Instance.new("TextLabel")
 	titleLbl.Name = "SeloTitle"
-	titleLbl.Size = UDim2.new(0.62, 0, 0, 40)
-	titleLbl.Position = UDim2.new(0.21, 0, 0.22, 0)
+	titleLbl.Size = UDim2.new(0.63, 0, 0, 42)
+	titleLbl.Position = UDim2.new(0.205, 0, 0.19, 0)
 	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = ThemeConfig.Fonts.Title
+	titleLbl.Font = ThemeConfig.Fonts.Heavyweight
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	titleLbl.TextColor3 = INK_CHARCOAL
 	titleLbl.Text = "SELO"
@@ -162,21 +162,22 @@ local function ensureGui()
 
 	local descLbl = Instance.new("TextLabel")
 	descLbl.Name = "SeloDescription"
-	descLbl.Size = UDim2.new(0.63, 0, 0, 68)
-	descLbl.Position = UDim2.new(0.21, 0, 0.48, 0)
+	descLbl.Size = UDim2.new(0.64, 0, 0, 84)
+	descLbl.Position = UDim2.new(0.205, 0, 0.43, 0)
 	descLbl.BackgroundTransparency = 1
-	descLbl.Font = ThemeConfig.Fonts.Title
+	descLbl.Font = ThemeConfig.Fonts.Heavyweight
+	descLbl.RichText = true
 	descLbl.TextXAlignment = Enum.TextXAlignment.Left
 	descLbl.TextYAlignment = Enum.TextYAlignment.Top
 	descLbl.TextWrapped = true
-	descLbl.TextColor3 = Color3.fromRGB(30, 18, 12)
+	descLbl.TextColor3 = Color3.fromRGB(24, 15, 10)
 	descLbl.Text = ""
-	descLbl.TextSize = 21
+	descLbl.TextSize = 20
 	descLbl.ZIndex = 94
 	descLbl.Parent = panel
 	local tc = Instance.new("UITextSizeConstraint")
-	tc.MinTextSize = 14
-	tc.MaxTextSize = 22
+	tc.MinTextSize = 15
+	tc.MaxTextSize = 26
 	tc.Parent = descLbl
 	_descLabel = descLbl
 
@@ -184,11 +185,11 @@ local function ensureGui()
 
 	local closeHint = Instance.new("TextLabel")
 	closeHint.Name = "CloseHint"
-	closeHint.Size = UDim2.new(0.68, 0, 0, 16)
-	closeHint.Position = UDim2.new(0.5, 0, 0.93, 0)
+	closeHint.Size = UDim2.new(0.70, 0, 0, 17)
+	closeHint.Position = UDim2.new(0.5, 0, 0.94, 0)
 	closeHint.AnchorPoint = Vector2.new(0.5, 1)
 	closeHint.BackgroundTransparency = 1
-	closeHint.Font = ThemeConfig.Fonts.Mono
+	closeHint.Font = ThemeConfig.Fonts.Heavyweight
 	closeHint.Text = "[Clique em qualquer lugar ou pressione A/B para fechar]"
 	closeHint.TextColor3 = Color3.fromRGB(48, 28, 16)
 	closeHint.TextScaled = true
@@ -249,7 +250,7 @@ local function renderActiveSelo()
 	local descText = if def then string.upper(def.description) else "HABILIDADE ESPECIAL DE CRIATURA."
 
 	_titleLabel.Text = titleText
-	_descLabel.Text = descText
+	_descLabel.Text = UIStyleUtil.FormatHeavyweightRichText(descText, 24)
 	local closeHint = _panel:FindFirstChild("CloseHint")
 	if closeHint and closeHint:IsA("TextLabel") then
 		closeHint.Text = if #_activeSeloList > 1
@@ -258,7 +259,7 @@ local function renderActiveSelo()
 	end
 
 	SeloIconRenderer.DrawIcon(_iconPatch, seloId)
-	SeloIconRenderer.UpdatePatchVisual(_iconPatch, seloId, true, 0, 0)
+	SeloIconRenderer.UpdatePatchVisual(_iconPatch, seloId, false, 0, 0)
 end
 
 function SeloJournalController.Open(seloId: string)

@@ -1132,41 +1132,43 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Name = "CardName"
-	nameLabel.Size = UDim2.new(0.65, 0, 0.115, 0)
+	nameLabel.Size = UDim2.new(0.565, 0, 0.115, 0)
 	nameLabel.Position = UDim2.new(0.055, 0, 0.03, 0)
 	nameLabel.BackgroundTransparency = 1
-	nameLabel.Font = ThemeConfig.Fonts.Mono
+	nameLabel.Font = ThemeConfig.Fonts.Heavyweight
 	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 	nameLabel.TextColor3 = INK
 	nameLabel.TextScaled = true
+	nameLabel.ZIndex = 4
 	nameLabel.Text = "Sem Nome"
 	nameLabel.Parent = root
 
 	local costLabel = Instance.new("TextLabel")
 	costLabel.Name = "CostLabel"
-	costLabel.Size = UDim2.new(0.29, 0, 0.13, 0)
-	costLabel.Position = UDim2.new(0.95, 0, 0.028, 0)
+	costLabel.Size = UDim2.new(0.32, 0, 0.145, 0)
+	costLabel.Position = UDim2.new(0.95, 0, 0.025, 0)
 	costLabel.AnchorPoint = Vector2.new(1, 0)
 	costLabel.BackgroundColor3 = INK
 	costLabel.Font = ThemeConfig.Fonts.Numbers
 	costLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
 	costLabel.TextScaled = true
+	costLabel.ZIndex = 6
 	costLabel.Text = ""
 	costLabel.Parent = root
 	Instance.new("UICorner", costLabel).CornerRadius = UDim.new(0, 4)
 	local costPad = Instance.new("UIPadding")
-	costPad.PaddingLeft = UDim.new(0, 2)
-	costPad.PaddingRight = UDim.new(0, 2)
-	costPad.PaddingTop = UDim.new(0, 1)
-	costPad.PaddingBottom = UDim.new(0, 1)
+	costPad.PaddingLeft = UDim.new(0, 3)
+	costPad.PaddingRight = UDim.new(0, 3)
+	costPad.PaddingTop = UDim.new(0, 2)
+	costPad.PaddingBottom = UDim.new(0, 2)
 	costPad.Parent = costLabel
 
 	local raceLabel = Instance.new("TextLabel")
 	raceLabel.Name = "RaceLabel"
 	raceLabel.Size = UDim2.new(0.88, 0, 0.065, 0)
-	raceLabel.Position = UDim2.new(0.055, 0, 0.145, 0)
+	raceLabel.Position = UDim2.new(0.055, 0, 0.148, 0)
 	raceLabel.BackgroundTransparency = 1
-	raceLabel.Font = ThemeConfig.Fonts.Mono
+	raceLabel.Font = Enum.Font.SpecialElite
 	raceLabel.TextXAlignment = Enum.TextXAlignment.Left
 	raceLabel.TextColor3 = SHADOW_INK
 	raceLabel.Text = ""
@@ -1262,40 +1264,40 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	local atkLabel = Instance.new("TextLabel")
 	atkLabel.Name = "AttackLabel"
-	atkLabel.Size = UDim2.new(0.32, 0, 0.175, 0)
+	atkLabel.Size = UDim2.new(0.34, 0, 0.19, 0)
 	atkLabel.Position = UDim2.new(0.05, 0, 0.95, 0)
 	atkLabel.AnchorPoint = Vector2.new(0, 1)
 	atkLabel.BackgroundColor3 = INK
 	atkLabel.Font = ThemeConfig.Fonts.Numbers
 	atkLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
 	atkLabel.TextScaled = true
-	atkLabel.Text = "⚔ 0"
+	atkLabel.Text = "⚔0"
 	atkLabel.Parent = root
 	Instance.new("UICorner", atkLabel).CornerRadius = UDim.new(0, 5)
 	local atkPad = Instance.new("UIPadding")
 	atkPad.PaddingLeft = UDim.new(0, 2)
 	atkPad.PaddingRight = UDim.new(0, 2)
-	atkPad.PaddingTop = UDim.new(0, 1)
-	atkPad.PaddingBottom = UDim.new(0, 1)
+	atkPad.PaddingTop = UDim.new(0, 2)
+	atkPad.PaddingBottom = UDim.new(0, 2)
 	atkPad.Parent = atkLabel
 
 	local hpLabel = Instance.new("TextLabel")
 	hpLabel.Name = "HealthLabel"
-	hpLabel.Size = UDim2.new(0.32, 0, 0.175, 0)
+	hpLabel.Size = UDim2.new(0.34, 0, 0.19, 0)
 	hpLabel.Position = UDim2.new(0.95, 0, 0.95, 0)
 	hpLabel.AnchorPoint = Vector2.new(1, 1)
 	hpLabel.BackgroundColor3 = ThemeConfig.Colors.BloodCrimson
 	hpLabel.Font = ThemeConfig.Fonts.Numbers
 	hpLabel.TextColor3 = ThemeConfig.Colors.BoneWhite
 	hpLabel.TextScaled = true
-	hpLabel.Text = "♥ 1"
+	hpLabel.Text = "♥1"
 	hpLabel.Parent = root
 	Instance.new("UICorner", hpLabel).CornerRadius = UDim.new(0, 5)
 	local hpPad = Instance.new("UIPadding")
 	hpPad.PaddingLeft = UDim.new(0, 2)
 	hpPad.PaddingRight = UDim.new(0, 2)
-	hpPad.PaddingTop = UDim.new(0, 1)
-	hpPad.PaddingBottom = UDim.new(0, 1)
+	hpPad.PaddingTop = UDim.new(0, 2)
+	hpPad.PaddingBottom = UDim.new(0, 2)
 	hpPad.Parent = hpLabel
 
 	root.MouseEnter:Connect(function()
@@ -1311,8 +1313,8 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	local function setData(data: CardViewData)
 		local isUnknownEnvy = (data.illustrationId == "Sin_Envy" and (data :: any).unresolvedEnvy == true)
-		atkLabel.Text = if isUnknownEnvy then "⚔ ?" else `⚔ {data.attack}`
-		hpLabel.Text = if isUnknownEnvy then "♥ ?" else `♥ {data.health}`
+		atkLabel.Text = if isUnknownEnvy then "⚔?" else `⚔{data.attack}`
+		hpLabel.Text = if isUnknownEnvy then "♥?" else `♥{data.health}`
 
 		for _, ch in sigilsRow:GetChildren() do
 			if not ch:IsA("UIListLayout") then

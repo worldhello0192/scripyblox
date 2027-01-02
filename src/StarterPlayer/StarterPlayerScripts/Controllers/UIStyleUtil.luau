@@ -133,4 +133,20 @@ function UIStyleUtil.CreateActionButton(
 	return button
 end
 
+--[=[
+	Formats prose with Heavyweight-inspired chunky full-height numbers (e.g. +1, 25%, 3/4)
+	so numeric stats never shrink in serif or display text.
+]=]
+function UIStyleUtil.FormatHeavyweightRichText(text: string, numberSize: number?, numberColorHex: string?): string
+	local escaped = string.gsub(text, "&", "&amp;")
+	escaped = string.gsub(escaped, "<", "&lt;")
+	escaped = string.gsub(escaped, ">", "&gt;")
+
+	local sizeAttr = if numberSize then ` size="{math.round(numberSize)}"` else ""
+	local colAttr = if numberColorHex then ` color="{numberColorHex}"` else ""
+	return string.gsub(escaped, "([+-]?%d+[/%d]*%%?)", function(tok: string): string
+		return `<font face="DenkOne"{sizeAttr}{colAttr}><b>{tok}</b></font>`
+	end)
+end
+
 return UIStyleUtil

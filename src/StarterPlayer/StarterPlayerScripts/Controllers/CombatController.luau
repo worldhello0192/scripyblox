@@ -2914,11 +2914,11 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		local badgeLbl = Instance.new("TextLabel")
 		badgeLbl.Size = UDim2.new(1, 0, 0, 26)
 		badgeLbl.BackgroundTransparency = 1
-		badgeLbl.Font = ThemeConfig.Fonts.Mono
+		badgeLbl.Font = ThemeConfig.Fonts.Heavyweight
 		badgeLbl.TextXAlignment = Enum.TextXAlignment.Left
 		badgeLbl.Text = if isQueue then `ZOOM DA CARTA • PREPARAÇÃO (COLUNA {lane})` else `ZOOM DA CARTA • OPONENTE (COLUNA {lane})`
 		badgeLbl.TextColor3 = ThemeConfig.Colors.CandleAmber
-		badgeLbl.TextSize = 15
+		badgeLbl.TextSize = 16
 		badgeLbl.ZIndex = 47
 		badgeLbl.Parent = infoCol
 
@@ -2926,9 +2926,9 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		nameLbl.Size = UDim2.new(1, 0, 0, 44)
 		nameLbl.Position = UDim2.new(0, 0, 0, 28)
 		nameLbl.BackgroundTransparency = 1
-		nameLbl.Font = ThemeConfig.Fonts.Title
+		nameLbl.Font = ThemeConfig.Fonts.Heavyweight
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-		nameLbl.Text = card.name
+		nameLbl.Text = string.upper(card.name)
 		nameLbl.TextColor3 = ThemeConfig.Colors.BoneWhite
 		nameLbl.TextScaled = true
 		nameLbl.ZIndex = 47
@@ -2939,10 +2939,10 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		local atkStr = if isUnresolvedEnvy(card) then "?" else tostring(card.attack)
 		local hpStr = if isUnresolvedEnvy(card) then "?" else `{card.currentHealth}/{card.maxHealth}`
 		local statsLbl = Instance.new("TextLabel")
-		statsLbl.Size = UDim2.new(1, 0, 0, 34)
+		statsLbl.Size = UDim2.new(1, 0, 0, 36)
 		statsLbl.Position = UDim2.new(0, 0, 0, 74)
 		statsLbl.BackgroundTransparency = 1
-		statsLbl.Font = ThemeConfig.Fonts.Numbers
+		statsLbl.Font = ThemeConfig.Fonts.Heavyweight
 		statsLbl.TextXAlignment = Enum.TextXAlignment.Left
 		statsLbl.Text = `⚔ Ataque: {atkStr}  •  ♥ Vida: {hpStr}  •  Custo: {costStr}  •  {raceStr}`
 		statsLbl.TextColor3 = ThemeConfig.Colors.AgedPaper
@@ -2961,13 +2961,15 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		descLbl.Size = UDim2.new(1, 0, 0, 68)
 		descLbl.Position = UDim2.new(0, 0, 0, 112)
 		descLbl.BackgroundTransparency = 1
-		descLbl.Font = ThemeConfig.Fonts.Body
+		descLbl.Font = ThemeConfig.Fonts.Heavyweight
+		descLbl.RichText = true
 		descLbl.TextWrapped = true
 		descLbl.TextXAlignment = Enum.TextXAlignment.Left
 		descLbl.TextYAlignment = Enum.TextYAlignment.Top
-		descLbl.Text = card.description .. (if #condParts > 0 then `\nEstado atual: {table.concat(condParts, " | ")}` else "")
+		local rawDesc = card.description .. (if #condParts > 0 then `\nEstado atual: {table.concat(condParts, " | ")}` else "")
+		descLbl.Text = UIStyleUtil.FormatHeavyweightRichText(rawDesc, 23, "#FFE694")
 		descLbl.TextColor3 = ThemeConfig.Colors.BoneWhite
-		descLbl.TextSize = 21
+		descLbl.TextSize = 20
 		descLbl.ZIndex = 47
 		descLbl.Parent = infoCol
 
@@ -3022,13 +3024,13 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 				rList.Parent = sRow
 
 				local sTitle = Instance.new("TextLabel")
-				sTitle.Size = UDim2.new(1, 0, 0, 24)
+				sTitle.Size = UDim2.new(1, 0, 0, 26)
 				sTitle.BackgroundTransparency = 1
-				sTitle.Font = ThemeConfig.Fonts.Mono
+				sTitle.Font = ThemeConfig.Fonts.Heavyweight
 				sTitle.TextXAlignment = Enum.TextXAlignment.Left
-				sTitle.Text = `✦ {if sDef then sDef.name else sId}`
+				sTitle.Text = `✦ {string.upper(if sDef then sDef.name else sId)}`
 				sTitle.TextColor3 = ThemeConfig.Colors.CandleAmber
-				sTitle.TextSize = 16
+				sTitle.TextSize = 18
 				sTitle.LayoutOrder = 1
 				sTitle.ZIndex = 49
 				sTitle.Parent = sRow
@@ -3037,13 +3039,14 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 				sBody.Size = UDim2.new(1, 0, 0, 0)
 				sBody.AutomaticSize = Enum.AutomaticSize.Y
 				sBody.BackgroundTransparency = 1
-				sBody.Font = ThemeConfig.Fonts.Body
+				sBody.Font = ThemeConfig.Fonts.Heavyweight
+				sBody.RichText = true
 				sBody.TextWrapped = true
 				sBody.TextXAlignment = Enum.TextXAlignment.Left
 				sBody.TextYAlignment = Enum.TextYAlignment.Top
-				sBody.Text = if sDef then sDef.description else "Habilidade especial."
+				sBody.Text = UIStyleUtil.FormatHeavyweightRichText(if sDef then sDef.description else "Habilidade especial.", 22, "#FFE694")
 				sBody.TextColor3 = ThemeConfig.Colors.BoneWhite
-				sBody.TextSize = 19
+				sBody.TextSize = 18
 				sBody.LayoutOrder = 2
 				sBody.ZIndex = 49
 				sBody.Parent = sRow

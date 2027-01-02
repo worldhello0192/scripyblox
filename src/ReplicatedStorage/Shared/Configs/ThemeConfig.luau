@@ -31,7 +31,8 @@ ThemeConfig.Fonts = {
 	Title = Enum.Font.Antique,
 	Body = Enum.Font.Garamond,
 	Mono = Enum.Font.GothamBold,
-	Numbers = Enum.Font.Oswald,
+	Numbers = Enum.Font.DenkOne,
+	Heavyweight = Enum.Font.DenkOne,
 }
 
 return table.freeze(ThemeConfig)
