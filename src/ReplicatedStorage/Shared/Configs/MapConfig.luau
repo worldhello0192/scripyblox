@@ -14,7 +14,15 @@ export type MapThemeDefinition = {
 
 local MapConfig = {}
 
-MapConfig.MiddlePool = { "Envy", "Greed", "Lust", "Pride" }
+MapConfig.UnlockedOrder = { "Sloth", "Gluttony", "Envy", "Greed" }
+MapConfig.UnlockedSins = {
+	Sloth = true,
+	Gluttony = true,
+	Envy = true,
+	Greed = true,
+} :: { [string]: boolean }
+
+MapConfig.MiddlePool = { "Envy", "Greed" }
 
 MapConfig.Themes = {
 	Sloth = {
@@ -70,6 +78,10 @@ MapConfig.Themes = {
 
 function MapConfig.Get(id: string): MapThemeDefinition?
 	return MapConfig.Themes[id]
+end
+
+function MapConfig.IsSinUnlocked(id: any): boolean
+	return type(id) == "string" and MapConfig.UnlockedSins[id] == true
 end
 
 return table.freeze(MapConfig)

@@ -58,6 +58,7 @@ export type CombatState = {
 	killedThisTurnUids: { [string]: boolean },
 	dryTurnsUids: { [string]: number },
 	bloodthirstPenalizedUids: { [string]: boolean },
+	leaderHpBonus: { [string]: number },
 	gluttonyFirstDevourSpoken: boolean,
 	gluttonyReserveBones: number,
 	gluttonyLastBalance: number,
@@ -481,9 +482,62 @@ local function getEffectiveAttack(state: CombatState, side: "Player" | "Enemy", 
 	local opp = oppLanes[lane]
 	if opp then
 		atk -= SigilSystem.CountSigil(opp, "Medo")
+		atk -= SigilSystem.CountSigil(opp, "Fedorento")
+	end
+
+	-- Líder (Lobo Alfa): grants +1 attack to the ally immediately to its LEFT (lane - 1 -> leader is at lane + 1)
+	if lane + 1 <= LANE_COUNT then
+		local rightAlly = ownLanes[lane + 1]
+		if rightAlly then
+			atk += SigilSystem.CountSigil(rightAlly, "Líder")
+		end
 	end
 
 	return math.max(0, atk)
+end
+
+-- Synchronizes Líder (Lobo Alfa) temporary +1 HP aura onto the ally immediately to its RIGHT (lane + 1)
+local function syncLeaderHealthAuras(state: CombatState)
+	local desired: { [string]: number } = {}
+	for _, lanes in { state.playerLanes, state.enemyLanes } do
+		for lane = 1, LANE_COUNT - 1 do
+			local leader = lanes[lane]
+			local rightAlly = lanes[lane + 1]
+			if leader and rightAlly then
+				local stacks = SigilSystem.CountSigil(leader, "Líder")
+				if stacks > 0 then
+					desired[rightAlly.uid] = (desired[rightAlly.uid] or 0) + stacks
+				end
+			end
+		end
+	end
+
+	local function applySide(lanes: { [number]: CardInstance? })
+		for lane = 1, LANE_COUNT do
+			local card = lanes[lane]
+			if card then
+				local prev = state.leaderHpBonus[card.uid] or 0
+				local nextBonus = desired[card.uid] or 0
+				if nextBonus ~= prev then
+					local delta = nextBonus - prev
+					card.maxHealth = math.max(1, card.maxHealth + delta)
+					if delta > 0 then
+						card.currentHealth += delta
+					else
+						card.currentHealth = math.clamp(card.currentHealth, 1, card.maxHealth)
+					end
+					if nextBonus > 0 then
+						state.leaderHpBonus[card.uid] = nextBonus
+					else
+						state.leaderHpBonus[card.uid] = nil
+					end
+				end
+			end
+		end
+	end
+
+	applySide(state.playerLanes)
+	applySide(state.enemyLanes)
 end
 
 local function cloneWithEffectiveAttack(card: CardInstance?, effectiveAtk: number): CardInstance?
@@ -531,6 +585,7 @@ local function tryRollSafetyShield(state: CombatState, side: "Player" | "Enemy",
 end
 
 local function buildSnapshot(state: CombatState): CombatSnapshot
+	syncLeaderHealthAuras(state)
 	local pLanes: { [any]: CardInstance? } = {}
 	local eLanes: { [any]: CardInstance? } = {}
 	local eQueue: { [any]: CardInstance? } = {}
@@ -926,6 +981,7 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 		return
 	end
 
+	local auraBonus = state.leaderHpBonus[card.uid] or 0
 	lanes[lane] = nil
 	state.sleepingPlayerUids[card.uid] = nil
 	state.sleepingPlayerTurns[card.uid] = nil
@@ -936,6 +992,7 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 	state.killedThisTurnUids[card.uid] = nil
 	state.dryTurnsUids[card.uid] = nil
 	state.bloodthirstPenalizedUids[card.uid] = nil
+	state.leaderHpBonus[card.uid] = nil
 	pushEvent(state, {
 		kind = "Death",
 		side = side,
@@ -959,10 +1016,39 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 				amount = 10,
 				text = "Pedra de Ouro quebrada! +10 moedas de ouro!",
 			})
+		elseif SigilSystem.HasSigil(card, "Sacrifício") then
+			state.bones += 6
+			pushEvent(state, {
+				kind = "Sigil",
+				side = "Player",
+				lane = lane,
+				sigil = "Sacrifício",
+				amount = 6,
+				text = `{card.name} concedeu 6 Ossos ao morrer!`,
+			})
 		else
 			state.bones += 1
 		end
+
+		-- Imortal (Barata): always returns intact to player's hand upon dying on the battlefield
+		if SigilSystem.HasSigil(card, "Imortal") then
+			local returned = cloneCard(card)
+			if auraBonus > 0 then
+				returned.maxHealth = math.max(1, returned.maxHealth - auraBonus)
+			end
+			returned.currentHealth = returned.maxHealth
+			returned.temporaryModifiers = {}
+			table.insert(state.hand, returned)
+			pushEvent(state, {
+				kind = "Sigil",
+				side = "Player",
+				lane = lane,
+				sigil = "Imortal",
+				text = `{card.name} retornou imortal para a sua mão!`,
+			})
+		end
 	end
+	syncLeaderHealthAuras(state)
 
 	-- Carniça (Corvo): opposing cards with Carniça gain +1 temporary max/current HP whenever an enemy card dies
 	local oppSide: "Player" | "Enemy" = if side == "Player" then "Enemy" else "Player"
@@ -1135,6 +1221,23 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 					remainingHealth = math.max(0, defender.currentHealth),
 				})
 
+				-- Drenar (Sanguessuga): gains +1 temporary max/current HP when dealing >0 damage
+				if dmgAmount > 0 and atkLanes[lane] == attacker then
+					local drainStacks = SigilSystem.CountSigil(attacker, "Drenar")
+					if drainStacks > 0 then
+						attacker.maxHealth += drainStacks
+						attacker.currentHealth += drainStacks
+						pushEvent(state, {
+							kind = "Sigil",
+							side = attackerSide,
+							lane = lane,
+							sigil = "Drenar",
+							amount = drainStacks,
+							text = `{attacker.name} drenou +{drainStacks}♥ temporária!`,
+						})
+					end
+				end
+
 				-- Arranhão (Wolverine): inflicts bleeding (-1 HP/turn until death or end of battle)
 				if defender.currentHealth > 0 and dmgAmount > 0 and SigilSystem.HasSigil(attacker, "Arranhão") then
 					state.bleedingUids[defender.uid] = true
@@ -1204,6 +1307,22 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 			end
 		else
 			applyBalanceDamage(state, defSide, dmgAmount)
+			-- Drenar (Sanguessuga): also triggers on direct balance damage
+			if dmgAmount > 0 and atkLanes[lane] == attacker then
+				local drainStacks = SigilSystem.CountSigil(attacker, "Drenar")
+				if drainStacks > 0 then
+					attacker.maxHealth += drainStacks
+					attacker.currentHealth += drainStacks
+					pushEvent(state, {
+						kind = "Sigil",
+						side = attackerSide,
+						lane = lane,
+						sigil = "Drenar",
+						amount = drainStacks,
+						text = `{attacker.name} drenou +{drainStacks}♥ temporária!`,
+					})
+				end
+			end
 		end
 
 		if checkVictoryOrDefeat(state) then
@@ -1927,6 +2046,7 @@ function CombatService.StartCombat(
 		killedThisTurnUids = {},
 		dryTurnsUids = {},
 		bloodthirstPenalizedUids = {},
+		leaderHpBonus = {},
 		gluttonyFirstDevourSpoken = false,
 		gluttonyReserveBones = 0,
 		gluttonyLastBalance = 0,
@@ -2129,14 +2249,26 @@ function CombatService.SacrificeLane(player: Player, laneRaw: any): (boolean, Co
 			text = `{card.name} resistiu ao sacrifício (+1 Sangue reservado • máx 1/turno).`,
 		})
 	else
+		local feastBonus = SigilSystem.CountSigil(card, "Banquete")
 		state.blood += bloodGain
+		if feastBonus > 0 then
+			state.bones += feastBonus
+			pushEvent(state, {
+				kind = "Sigil",
+				side = "Player",
+				lane = lane,
+				sigil = "Banquete",
+				amount = feastBonus,
+				text = `{card.name} ativou Banquete (+{feastBonus} Osso extra ao ser sacrificada)!`,
+			})
+		end
 		pushEvent(state, {
 			kind = "Sacrifice",
 			side = "Player",
 			lane = lane,
 			amount = bloodGain,
 			sigil = if bloodGain > 1 then "Sacrifício Digno" else nil,
-			text = `{card.name} sacrificado (+{bloodGain} Sangue, +1 Osso).`,
+			text = `{card.name} sacrificado (+{bloodGain} Sangue, +{1 + feastBonus} Osso(s)).`,
 		})
 		handleDeath(state, "Player", lane, 1)
 		checkVictoryOrDefeat(state)
@@ -2168,6 +2300,7 @@ local function executeCardPlay(state: CombatState, player: Player, handIndex: nu
 		text = `{card.name} entrou na coluna {lane}.`,
 	})
 	applyRivalidadeOnEnter(state, "Player", lane, card)
+	syncLeaderHealthAuras(state)
 	tryRollSafetyShield(state, "Player", lane, card)
 
 	-- Acumular (Rato-do-tesouro): +1 bone immediately when entering play

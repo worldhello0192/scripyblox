@@ -26,6 +26,7 @@ local selectDifficultyFn = RemoteRegistry.GetFunction("SelectDifficulty")
 local getStarterIllFn = RemoteRegistry.GetFunction("GetStarterIllustrations")
 local confirmStarterDeckFn = RemoteRegistry.GetFunction("ConfirmStarterDeck")
 local startingBoonFn = RemoteRegistry.GetFunction("StartingBoon")
+local selectStartingSinFn = RemoteRegistry.GetFunction("SelectStartingSin")
 local getDeckStateFn = RemoteRegistry.GetFunction("GetDeckState")
 local startCombatFn = RemoteRegistry.GetFunction("StartCombat")
 local drawCardFn = RemoteRegistry.GetFunction("DrawCard")
@@ -128,6 +129,37 @@ startingBoonFn.OnServerInvoke = function(player: Player, payload: any)
 	return { ok = false, reason = "Ação inválida." }
 end
 
+selectStartingSinFn.OnServerInvoke = function(player: Player, payload: any)
+	if not allowRate(player, "SelectStartingSin", 0.18) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local action = if type(payload) == "table" then payload.action else nil
+	if action == "ChooseSin" then
+		local ok, result = DeckService.RollSinStarterPack(player, payload.sinId)
+		if ok then
+			return {
+				ok = true,
+				sinId = payload.sinId,
+				cards = result,
+			}
+		end
+		return { ok = false, reason = result }
+	elseif action == "ConfirmSin" then
+		local ok, sinId = DeckService.ConfirmSinStarterPack(player)
+		if not ok or not sinId then
+			return { ok = false, reason = "Nenhum pacote de pecado pendente." }
+		end
+		EventService.ResetRunFlags(player)
+		local mapState = MapService.InitRun(player, sinId)
+		return {
+			ok = true,
+			sinId = sinId,
+			mapState = mapState,
+		}
+	end
+	return { ok = false, reason = "Ação inválida." }
+end
+
 getDeckStateFn.OnServerInvoke = function(player: Player)
 	if not allowRate(player, "GetDeckState", 0.2) then
 		return nil
@@ -220,12 +252,13 @@ combatBossActionFn.OnServerInvoke = function(player: Player, payload: any)
 	return { ok = false, reason = res }
 end
 
-initRunMapsFn.OnServerInvoke = function(player: Player)
+initRunMapsFn.OnServerInvoke = function(player: Player, sinId: any)
 	if not allowRate(player, "InitRunMaps", 0.25) then
 		return { ok = false, reason = "Rate limited" }
 	end
 	EventService.ResetRunFlags(player)
-	return { ok = true, state = MapService.InitRun(player) }
+	local startSin = if type(sinId) == "string" then sinId else nil
+	return { ok = true, state = MapService.InitRun(player, startSin) }
 end
 
 getMapStateFn.OnServerInvoke = function(player: Player)

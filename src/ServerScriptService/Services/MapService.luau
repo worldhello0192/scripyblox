@@ -29,19 +29,27 @@ local KIND_LABELS: { [MapNodeKind]: string } = {
 	Boss = "Chefe",
 }
 
-local function buildMapOrder(): { string }
-	local middle = table.clone(MapConfig.MiddlePool)
-	for i = #middle, 2, -1 do
-		local j = math.random(1, i)
-		middle[i], middle[j] = middle[j], middle[i]
+local function buildMapOrder(startSinId: string?): { string }
+	local chosen = if startSinId and MapConfig.IsSinUnlocked(startSinId) then startSinId else "Sloth"
+	local remaining: { string } = {}
+	for _, sinId in MapConfig.UnlockedOrder do
+		if sinId ~= chosen then
+			table.insert(remaining, sinId)
+		end
 	end
-
-	local order = { "Sloth", "Gluttony" }
-	for _, sinId in middle do
+	for i = #remaining, 2, -1 do
+		local j = math.random(1, i)
+		remaining[i], remaining[j] = remaining[j], remaining[i]
+	end
+	local order = { chosen }
+	for _, sinId in remaining do
 		table.insert(order, sinId)
 	end
-	table.insert(order, "Wrath")
 	return order
+end
+
+function MapService.IsSinUnlocked(sinId: any): boolean
+	return MapConfig.IsSinUnlocked(sinId)
 end
 
 local function pickBalancedKind(row: number, _sinThemeExclusive: string): MapNodeKind
@@ -112,7 +120,7 @@ local COMMON_EVENT_LABELS = {
 	"Evento de Sangue",
 }
 
-local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCave: boolean?): MapGraph
+local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCave: boolean?, totalMaps: number?): MapGraph
 	local theme = MapConfig.Get(sinId) or MapConfig.Get("Sloth") :: any
 	local nodes: { [string]: MapNode } = {}
 	local nodeOrder: { string } = {}
@@ -249,7 +257,7 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 	return {
 		mapIndex = mapIndex,
 		sinId = sinId,
-		title = `Mapa {mapIndex}/7 — {theme.title}`,
+		title = `Mapa {mapIndex}/{totalMaps or #MapConfig.UnlockedOrder} — {theme.title}`,
 		subtitle = theme.subtitle,
 		accentColor = theme.accentColor,
 		nodes = nodes,
@@ -259,8 +267,8 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 	}
 end
 
-function MapService.InitRun(player: Player): RunMapState
-	local order = buildMapOrder()
+function MapService.InitRun(player: Player, startSinId: string?): RunMapState
+	local order = buildMapOrder(startSinId)
 	local diffSession = DifficultyService.GetSession(player)
 	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
 	local startCandles = if diffDef then diffDef.modifiers.startingCandles else 2
@@ -269,7 +277,7 @@ function MapService.InitRun(player: Player): RunMapState
 	local state: RunMapState = {
 		mapOrder = order,
 		currentMapIndex = 1,
-		currentMap = generateMapGraph(1, order[1], excludeCave),
+		currentMap = generateMapGraph(1, order[1], excludeCave, #order),
 		runCompleted = false,
 		candles = startCandles,
 		maxCandles = startCandles,
@@ -336,7 +344,7 @@ function MapService.CompleteCurrentNode(player: Player): (boolean, { advancedMap
 			state.currentMapIndex += 1
 			local nextSin = state.mapOrder[state.currentMapIndex]
 			local excludeCave = #DeckService.GetBlessings(player) >= 4
-			state.currentMap = generateMapGraph(state.currentMapIndex, nextSin, excludeCave)
+			state.currentMap = generateMapGraph(state.currentMapIndex, nextSin, excludeCave, #state.mapOrder)
 			_prevNodeIds[player.UserId] = state.currentMap.currentNodeId
 			advancedMap = true
 		else

@@ -17,7 +17,7 @@ local DialogueController = require(script.Parent.DialogueController)
 local DifficultyController = require(script.Parent.DifficultyController)
 local EventController = require(script.Parent.EventController)
 local GamepadController = require(script.Parent.GamepadController)
-local StartingBoonView = require(script.Parent.StartingBoonView)
+local SinSelectionView = require(script.Parent.SinSelectionView)
 local HandDeckController = require(script.Parent.HandDeckController)
 local MapController = require(script.Parent.MapController)
 local MenuController = require(script.Parent.MenuController)
@@ -201,10 +201,14 @@ function MainController.Start()
 			MenuController.Show()
 		end,
 		onStartCombat = function()
-			-- Starting boon event: 3 random common cards before the first map opens
-			local boonOk, boonErr = pcall(StartingBoonView.Play)
-			if not boonOk then
-				warn("[MainController] Starting boon failed:", boonErr)
+			-- 7 Floating Sin Cards selection -> burn -> proportional unique Sin deck reveal -> open chosen Sin's map
+			local sinOk, chosenMapState = pcall(SinSelectionView.Play)
+			if sinOk and chosenMapState then
+				MapController.PlayMapTransition(chosenMapState)
+				return
+			end
+			if not sinOk then
+				warn("[MainController] Sin selection failed:", chosenMapState)
 			end
 			local mapRes = initRunMapsFn:InvokeServer()
 			if mapRes and mapRes.ok and mapRes.state then

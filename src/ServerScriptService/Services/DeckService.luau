@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CardCatalog = require(ReplicatedStorage.Shared.Configs.CardCatalog)
 local IllustrationCatalog = require(ReplicatedStorage.Shared.Configs.IllustrationCatalog)
+local MapConfig = require(ReplicatedStorage.Shared.Configs.MapConfig)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 type CardDefinition = GameTypes.CardDefinition
@@ -43,6 +44,7 @@ end
 local _offeredIllustrations: { [number]: { [string]: boolean } } = {}
 local _playerDecks: { [number]: PlayerDeckState } = {}
 local _startingBoon: { [number]: { cards: { CardInstance }, confirmed: boolean } } = {}
+local _sinStarterPack: { [number]: { sinId: string, cards: { CardInstance }, confirmed: boolean } } = {}
 
 local function createCardInstanceFromDef(def: CardDefinition): CardInstance
 	return {
@@ -186,6 +188,7 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 	}
 	_playerDecks[player.UserId] = state
 	_startingBoon[player.UserId] = nil
+	_sinStarterPack[player.UserId] = nil
 	return true, state
 end
 
@@ -377,9 +380,107 @@ function DeckService.ConfirmStartingBoon(player: Player): boolean
 	return true
 end
 
+local function hasSigil(def: CardDefinition, sigilName: string): boolean
+	for _, s in def.sigils do
+		if s == sigilName then
+			return true
+		end
+	end
+	return false
+end
+
+-- Rolls proportional unique random cards exclusively from the chosen Sin's map pool (max 12).
+-- Gluttony (16 cards) grants 12 unique cards and guarantees at least 1 card with Quebra Ossos (Guaxinim).
+function DeckService.RollSinStarterPack(player: Player, sinId: any): (boolean, { CardInstance } | string)
+	local state = _playerDecks[player.UserId]
+	if not state then
+		return false, "Baralho inicial ainda não confirmado."
+	end
+	if not MapConfig.IsSinUnlocked(sinId) then
+		return false, "Este pecado ainda está bloqueado (baralho incompleto)."
+	end
+	local existing = _sinStarterPack[player.UserId]
+	if existing then
+		if existing.confirmed then
+			return false, "Pecado inicial já escolhido nesta run."
+		end
+		if existing.sinId == sinId then
+			return true, existing.cards
+		end
+	end
+
+	local sinKey = sinId :: string
+	local sourcePool = CardCatalog.GetPoolForMap(sinKey, true)
+	local pool: { CardDefinition } = {}
+	for _, def in sourcePool do
+		if def.rarity ~= "BossToken" and def.id ~= "Squirrel" then
+			table.insert(pool, def)
+		end
+	end
+	if #pool == 0 then
+		return false, "Pool de cartas do pecado vazio."
+	end
+
+	for i = #pool, 2, -1 do
+		local j = math.random(1, i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+
+	local grantCount = math.min(12, math.max(1, math.floor(#pool * 0.75)))
+	local pickedDefs: { CardDefinition } = {}
+	local pickedIds: { [string]: boolean } = {}
+	local hasBoneDigger = false
+
+	for i = 1, math.min(grantCount, #pool) do
+		local def = pool[i]
+		if not pickedIds[def.id] then
+			pickedIds[def.id] = true
+			table.insert(pickedDefs, def)
+			if hasSigil(def, "Quebra Ossos") then
+				hasBoneDigger = true
+			end
+		end
+	end
+
+	-- Guarantee at least 1 Quebra Ossos card for Gluttony (via Guaxinim if not in Gluttony's pool)
+	if sinKey == "Gluttony" and not hasBoneDigger then
+		local raccoonDef = CardCatalog.Get("Raccoon")
+		if raccoonDef and #pickedDefs > 0 then
+			pickedDefs[math.random(1, #pickedDefs)] = raccoonDef
+		end
+	end
+
+	local cards: { CardInstance } = {}
+	for _, def in pickedDefs do
+		table.insert(cards, createCardInstanceFromDef(def))
+	end
+
+	_sinStarterPack[player.UserId] = {
+		sinId = sinKey,
+		cards = cards,
+		confirmed = false,
+	}
+	return true, cards
+end
+
+function DeckService.ConfirmSinStarterPack(player: Player): (boolean, string?)
+	local state = _playerDecks[player.UserId]
+	local pack = _sinStarterPack[player.UserId]
+	if not state or not pack or pack.confirmed then
+		return false, nil
+	end
+	pack.confirmed = true
+	for _, card in pack.cards do
+		table.insert(state.cards, card)
+	end
+	DeckService.RebuildHandAndDrawPile(state)
+	return true, pack.sinId
+end
+
 function DeckService.ClearPlayer(player: Player)
 	_offeredIllustrations[player.UserId] = nil
 	_startingBoon[player.UserId] = nil
+	_sinStarterPack[player.UserId] = nil
 	_playerDecks[player.UserId] = nil
 end
 

@@ -14,6 +14,7 @@ local REMOTE_SPECS = {
 	GetStarterIllustrations = "RemoteFunction",
 	ConfirmStarterDeck = "RemoteFunction",
 	StartingBoon = "RemoteFunction",
+	SelectStartingSin = "RemoteFunction",
 	GetDeckState = "RemoteFunction",
 	StartCombat = "RemoteFunction",
 	DrawCard = "RemoteFunction",

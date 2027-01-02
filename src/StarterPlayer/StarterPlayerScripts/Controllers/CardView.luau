@@ -555,6 +555,127 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		-- Wide toad grin
 		add(UDim2.fromScale(0.36, 0.04), UDim2.fromScale(0.50, 0.54), 0, INK, true, 6)
 
+	elseif motif == "Vulture" then
+		-- Abutre: wide tattered dark wings, hunched feathered ruff, bald curved skull & hooked beak
+		add(UDim2.fromScale(0.52, 0.22), UDim2.fromScale(0.24, 0.42), -26, INK, true, 2)
+		add(UDim2.fromScale(0.52, 0.22), UDim2.fromScale(0.76, 0.42), 26, INK, true, 2)
+		add(UDim2.fromScale(0.38, 0.40), UDim2.fromScale(0.50, 0.58), 0, INK, true, 3)
+		add(UDim2.fromScale(0.34, 0.14), UDim2.fromScale(0.50, 0.42), 0, PARCHMENT, true, 4)
+		add(UDim2.fromScale(0.20, 0.18), UDim2.fromScale(0.49, 0.28), 10, accent, true, 5)
+		add(UDim2.fromScale(0.18, 0.08), UDim2.fromScale(0.63, 0.30), 14, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.05, 0.10), UDim2.fromScale(0.69, 0.34), 20, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.52, 0.26), 0, INK, true, 7)
+
+	elseif motif == "Rat" then
+		-- Rato: hunched rodent body, round ears, pointed snout, whiskers & curled tail
+		add(UDim2.fromScale(0.28, 0.08), UDim2.fromScale(0.22, 0.72), -26, INK, true, 2)
+		add(UDim2.fromScale(0.42, 0.34), UDim2.fromScale(0.46, 0.62), 0, INK, true, 3)
+		add(UDim2.fromScale(0.32, 0.24), UDim2.fromScale(0.46, 0.62), 0, accent, true, 4)
+		add(UDim2.fromScale(0.13, 0.14), UDim2.fromScale(0.50, 0.34), -12, INK, true, 4)
+		add(UDim2.fromScale(0.13, 0.14), UDim2.fromScale(0.62, 0.36), 14, INK, true, 4)
+		add(UDim2.fromScale(0.28, 0.18), UDim2.fromScale(0.64, 0.48), 10, INK, true, 5)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.66, 0.45), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.77, 0.50), 0, INK, true, 6)
+
+	elseif motif == "Leech" then
+		-- Sanguessuga: segmented curling dark worm body with crimson toothed circular maw
+		add(UDim2.fromScale(0.20, 0.36), UDim2.fromScale(0.36, 0.64), -28, INK, true, 2)
+		add(UDim2.fromScale(0.22, 0.34), UDim2.fromScale(0.50, 0.50), 22, INK, true, 3)
+		add(UDim2.fromScale(0.16, 0.24), UDim2.fromScale(0.50, 0.50), 22, accent, true, 4)
+		add(UDim2.fromScale(0.26, 0.26), UDim2.fromScale(0.58, 0.34), 0, INK, true, 5)
+		add(UDim2.fromScale(0.18, 0.18), UDim2.fromScale(0.58, 0.34), 0, ThemeConfig.Colors.BloodCrimson, true, 6)
+		add(UDim2.fromScale(0.09, 0.09), UDim2.fromScale(0.58, 0.34), 0, INK, true, 7)
+
+	elseif motif == "RatKing" then
+		-- Rei dos ratos: three intertwined rat heads radiating from a knotted golden tail cluster
+		for _, pos in { { 0.30, 0.38, -24 }, { 0.50, 0.30, 0 }, { 0.70, 0.38, 24 } } do
+			add(UDim2.fromScale(0.22, 0.20), UDim2.fromScale(pos[1], pos[2]), pos[3], INK, true, 4)
+			add(UDim2.fromScale(0.09, 0.09), UDim2.fromScale(pos[1] - 0.06, pos[2] - 0.09), 0, INK, true, 4)
+			add(UDim2.fromScale(0.09, 0.09), UDim2.fromScale(pos[1] + 0.06, pos[2] - 0.09), 0, INK, true, 4)
+			add(UDim2.fromScale(0.04, 0.04), UDim2.fromScale(pos[1], pos[2] - 0.02), 0, ThemeConfig.Colors.CandleAmber, true, 6)
+		end
+		add(UDim2.fromScale(0.52, 0.34), UDim2.fromScale(0.50, 0.62), 0, INK, true, 3)
+		add(UDim2.fromScale(0.32, 0.20), UDim2.fromScale(0.50, 0.70), 0, accent, true, 5)
+		add(UDim2.fromScale(0.18, 0.08), UDim2.fromScale(0.50, 0.66), 24, INK, false, 6)
+		add(UDim2.fromScale(0.18, 0.08), UDim2.fromScale(0.50, 0.66), -24, INK, false, 6)
+
+	elseif motif == "LeafcutterAnt" then
+		-- Formiga-cortadeira: segmented ant silhouette lifting a notched green leaf banner
+		add(UDim2.fromScale(0.38, 0.24), UDim2.fromScale(0.46, 0.28), -20, Color3.fromRGB(108, 154, 72), true, 2)
+		add(UDim2.fromScale(0.22, 0.18), UDim2.fromScale(0.30, 0.62), -14, INK, true, 3)
+		add(UDim2.fromScale(0.20, 0.16), UDim2.fromScale(0.50, 0.58), 0, INK, true, 4)
+		add(UDim2.fromScale(0.18, 0.16), UDim2.fromScale(0.68, 0.54), 10, accent, true, 5)
+		add(UDim2.fromScale(0.05, 0.26), UDim2.fromScale(0.36, 0.74), 22, INK, false, 3)
+		add(UDim2.fromScale(0.05, 0.26), UDim2.fromScale(0.50, 0.74), 0, INK, false, 3)
+		add(UDim2.fromScale(0.05, 0.26), UDim2.fromScale(0.64, 0.74), -22, INK, false, 3)
+
+	elseif motif == "DesertScorpion" then
+		-- Escorpião-do-deserto: arched segmented stinger tail, armored body & twin front pincers
+		add(UDim2.fromScale(0.16, 0.42), UDim2.fromScale(0.30, 0.40), -26, INK, true, 2)
+		add(UDim2.fromScale(0.20, 0.12), UDim2.fromScale(0.42, 0.22), 20, accent, true, 3)
+		add(UDim2.fromScale(0.08, 0.14), UDim2.fromScale(0.52, 0.24), 48, ThemeConfig.Colors.BloodCrimson, false, 4)
+		add(UDim2.fromScale(0.42, 0.24), UDim2.fromScale(0.48, 0.62), 0, INK, true, 4)
+		add(UDim2.fromScale(0.32, 0.16), UDim2.fromScale(0.48, 0.62), 0, accent, true, 5)
+		add(UDim2.fromScale(0.18, 0.16), UDim2.fromScale(0.74, 0.48), -18, INK, true, 5)
+		add(UDim2.fromScale(0.18, 0.16), UDim2.fromScale(0.74, 0.72), 18, INK, true, 5)
+
+	elseif motif == "Coyote" then
+		-- Coiote: lean jagged canine profile, tall pointed ears, narrow muzzle & howling brow
+		add(UDim2.fromScale(0.14, 0.30), UDim2.fromScale(0.34, 0.26), -14, INK, false, 2)
+		add(UDim2.fromScale(0.14, 0.30), UDim2.fromScale(0.64, 0.26), 14, INK, false, 2)
+		add(UDim2.fromScale(0.48, 0.42), UDim2.fromScale(0.48, 0.50), 0, INK, true, 3)
+		add(UDim2.fromScale(0.38, 0.32), UDim2.fromScale(0.48, 0.50), 0, accent, true, 4)
+		add(UDim2.fromScale(0.28, 0.18), UDim2.fromScale(0.52, 0.66), 6, PARCHMENT, true, 5)
+		add(UDim2.fromScale(0.08, 0.06), UDim2.fromScale(0.56, 0.68), 0, INK, true, 6)
+		add(UDim2.fromScale(0.06, 0.05), UDim2.fromScale(0.41, 0.46), 10, INK, true, 6)
+		add(UDim2.fromScale(0.06, 0.05), UDim2.fromScale(0.57, 0.46), -10, INK, true, 6)
+
+	elseif motif == "Cockroach" then
+		-- Barata: glossy oval armored carapace, sweeping long antennae & bristled legs
+		add(UDim2.fromScale(0.34, 0.54), UDim2.fromScale(0.50, 0.54), 0, INK, true, 3)
+		add(UDim2.fromScale(0.26, 0.44), UDim2.fromScale(0.50, 0.54), 0, accent, true, 4)
+		add(UDim2.fromScale(0.16, 0.04), UDim2.fromScale(0.50, 0.48), 0, INK, false, 5)
+		add(UDim2.fromScale(0.14, 0.32), UDim2.fromScale(0.36, 0.20), -34, INK, false, 2)
+		add(UDim2.fromScale(0.14, 0.32), UDim2.fromScale(0.64, 0.20), 34, INK, false, 2)
+		for _, ly in { 0.44, 0.58, 0.72 } do
+			add(UDim2.fromScale(0.22, 0.04), UDim2.fromScale(0.26, ly), -20, INK, false, 2)
+			add(UDim2.fromScale(0.22, 0.04), UDim2.fromScale(0.74, ly), 20, INK, false, 2)
+		end
+
+	elseif motif == "AlphaWolf" then
+		-- Lobo Alfa: towering broad-shouldered wolf head, scarred crest, glowing amber eyes & pack ruff
+		add(UDim2.fromScale(0.74, 0.44), UDim2.fromScale(0.50, 0.72), 0, INK, true, 2)
+		add(UDim2.fromScale(0.16, 0.28), UDim2.fromScale(0.30, 0.24), -16, INK, false, 2)
+		add(UDim2.fromScale(0.16, 0.28), UDim2.fromScale(0.70, 0.24), 16, INK, false, 2)
+		add(UDim2.fromScale(0.54, 0.46), UDim2.fromScale(0.50, 0.48), 0, INK, true, 3)
+		add(UDim2.fromScale(0.44, 0.36), UDim2.fromScale(0.50, 0.48), 0, accent, true, 4)
+		add(UDim2.fromScale(0.08, 0.06), UDim2.fromScale(0.39, 0.44), 12, Color3.fromRGB(255, 206, 72), true, 6)
+		add(UDim2.fromScale(0.08, 0.06), UDim2.fromScale(0.61, 0.44), -12, Color3.fromRGB(255, 206, 72), true, 6)
+		add(UDim2.fromScale(0.26, 0.20), UDim2.fromScale(0.50, 0.62), 0, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.12, 0.08), UDim2.fromScale(0.50, 0.58), 0, INK, true, 6)
+
+	elseif motif == "Rattlesnake" then
+		-- Cascavel: coiled desert viper with raised rattle tail on left & striking fang head on right
+		add(UDim2.fromScale(0.52, 0.20), UDim2.fromScale(0.48, 0.74), 0, INK, true, 2)
+		add(UDim2.fromScale(0.42, 0.14), UDim2.fromScale(0.48, 0.62), 0, accent, true, 3)
+		add(UDim2.fromScale(0.12, 0.34), UDim2.fromScale(0.24, 0.48), -12, PARCHMENT, true, 3)
+		add(UDim2.fromScale(0.14, 0.38), UDim2.fromScale(0.62, 0.46), 14, INK, true, 4)
+		add(UDim2.fromScale(0.26, 0.18), UDim2.fromScale(0.66, 0.30), -8, accent, true, 5)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.68, 0.28), 0, ThemeConfig.Colors.CandleAmber, true, 6)
+		add(UDim2.fromScale(0.14, 0.04), UDim2.fromScale(0.82, 0.32), 10, ThemeConfig.Colors.BloodCrimson, false, 6)
+
+	elseif motif == "Opossum" then
+		-- Gambá: pale triangular mask face, dark rounded ears, dark body & subtle foul vapor lines
+		add(UDim2.fromScale(0.14, 0.14), UDim2.fromScale(0.32, 0.32), 0, INK, true, 2)
+		add(UDim2.fromScale(0.14, 0.14), UDim2.fromScale(0.68, 0.32), 0, INK, true, 2)
+		add(UDim2.fromScale(0.54, 0.42), UDim2.fromScale(0.50, 0.56), 0, INK, true, 3)
+		add(UDim2.fromScale(0.42, 0.34), UDim2.fromScale(0.50, 0.54), 0, PARCHMENT_HIGHLIGHT, true, 4)
+		add(UDim2.fromScale(0.10, 0.10), UDim2.fromScale(0.39, 0.48), 0, INK, true, 5)
+		add(UDim2.fromScale(0.10, 0.10), UDim2.fromScale(0.61, 0.48), 0, INK, true, 5)
+		add(UDim2.fromScale(0.09, 0.07), UDim2.fromScale(0.50, 0.62), 0, Color3.fromRGB(224, 152, 152), true, 6)
+		add(UDim2.fromScale(0.06, 0.18), UDim2.fromScale(0.22, 0.30), -18, accent, true, 2)
+		add(UDim2.fromScale(0.06, 0.18), UDim2.fromScale(0.78, 0.28), 18, accent, true, 2)
+
 	elseif motif == "Starvation" then
 		-- Fome (Starvation): faithful hand-drawn silhouette matching user's reference image!
 		-- Ground ink line
