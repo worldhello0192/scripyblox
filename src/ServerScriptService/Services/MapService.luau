@@ -29,21 +29,17 @@ local KIND_LABELS: { [MapNodeKind]: string } = {
 	Boss = "Chefe",
 }
 
-local function buildMapOrder(startSinId: string?): { string }
-	local chosen = if startSinId and MapConfig.IsSinUnlocked(startSinId) then startSinId else "Sloth"
-	local remaining: { string } = {}
+-- Starts on the earliest UNLOCKED Sin DIFFERENT from the chosen Sin path
+-- (e.g. Sloth path starts on Gluttony; Gluttony/Envy/Greed/Wrath paths start on Sloth onward).
+local function buildMapOrder(chosenSinId: string?): { string }
+	local order: { string } = {}
 	for _, sinId in MapConfig.UnlockedOrder do
-		if sinId ~= chosen then
-			table.insert(remaining, sinId)
+		if sinId ~= chosenSinId then
+			table.insert(order, sinId)
 		end
 	end
-	for i = #remaining, 2, -1 do
-		local j = math.random(1, i)
-		remaining[i], remaining[j] = remaining[j], remaining[i]
-	end
-	local order = { chosen }
-	for _, sinId in remaining do
-		table.insert(order, sinId)
+	if chosenSinId and MapConfig.IsSinUnlocked(chosenSinId) then
+		table.insert(order, chosenSinId)
 	end
 	return order
 end

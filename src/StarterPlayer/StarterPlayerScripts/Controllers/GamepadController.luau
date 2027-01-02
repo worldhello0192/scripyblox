@@ -458,6 +458,9 @@ local function detectContext(): string
 	if isOn("DarkOmensDialogueGui") and not DialogueController.IsBannerOnly() then
 		return "Dialogue"
 	end
+	if playerGui:FindFirstChild("SinSelectionGui") then
+		return "Boon"
+	end
 	if playerGui:FindFirstChild("DarkOmensStartingBoonGui") then
 		return "Boon"
 	end
@@ -544,6 +547,7 @@ local function focusCurrentVisibleScreen()
 
 	local order = {
 		"DarkOmensSeloJournalGui",
+		"SinSelectionGui",
 		"DarkOmensStartingBoonGui",
 		"DarkOmensEventGui",
 		"DarkOmensMapGui",

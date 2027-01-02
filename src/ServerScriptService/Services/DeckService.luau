@@ -192,6 +192,32 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 	return true, state
 end
 
+-- Initializes a clean starter deck base (2 Squirrels, 10 gold) when skipping custom deck forging
+function DeckService.InitStarterDeckBase(player: Player): PlayerDeckState
+	local squirrelDef = CardCatalog.Get("Squirrel")
+	local fullDeck: { CardInstance } = {}
+	if squirrelDef then
+		table.insert(fullDeck, createCardInstanceFromDef(squirrelDef))
+		table.insert(fullDeck, createCardInstanceFromDef(squirrelDef))
+	end
+
+	local state: PlayerDeckState = {
+		cards = fullDeck,
+		hand = table.clone(fullDeck),
+		drawPile = {},
+		gold = 10,
+		trophyCards = {},
+		envyMirroredCards = {},
+		cardUsageCount = {},
+		blessings = {},
+		starterConfirmed = true,
+	}
+	_playerDecks[player.UserId] = state
+	_startingBoon[player.UserId] = nil
+	_sinStarterPack[player.UserId] = nil
+	return state
+end
+
 function DeckService.RebuildHandAndDrawPile(state: PlayerDeckState)
 	table.clear(state.hand)
 	table.clear(state.drawPile)
@@ -389,12 +415,12 @@ local function hasSigil(def: CardDefinition, sigilName: string): boolean
 	return false
 end
 
--- Rolls proportional unique random cards exclusively from the chosen Sin's map pool (max 12).
--- Gluttony (16 cards) grants 12 unique cards and guarantees at least 1 card with Quebra Ossos (Guaxinim).
+-- Rolls unique random NON-RARE cards from the chosen Sin's map pool (max 12).
+-- Never includes Rare cards at game start; Gluttony grants 12 unique cards + Quebra Ossos guarantee.
 function DeckService.RollSinStarterPack(player: Player, sinId: any): (boolean, { CardInstance } | string)
 	local state = _playerDecks[player.UserId]
 	if not state then
-		return false, "Baralho inicial ainda não confirmado."
+		state = DeckService.InitStarterDeckBase(player)
 	end
 	if not MapConfig.IsSinUnlocked(sinId) then
 		return false, "Este pecado ainda está bloqueado (baralho incompleto)."
@@ -410,10 +436,16 @@ function DeckService.RollSinStarterPack(player: Player, sinId: any): (boolean, {
 	end
 
 	local sinKey = sinId :: string
-	local sourcePool = CardCatalog.GetPoolForMap(sinKey, true)
+	local sourcePool = CardCatalog.GetPoolForMap(sinKey, false)
 	local pool: { CardDefinition } = {}
 	for _, def in sourcePool do
-		if def.rarity ~= "BossToken" and def.id ~= "Squirrel" then
+		if
+			def.rarity ~= "Rare"
+			and def.rarity ~= "BossToken"
+			and def.race ~= "Rara"
+			and (def.race :: any) ~= "Raro"
+			and def.id ~= "Squirrel"
+		then
 			table.insert(pool, def)
 		end
 	end
@@ -426,12 +458,15 @@ function DeckService.RollSinStarterPack(player: Player, sinId: any): (boolean, {
 		pool[i], pool[j] = pool[j], pool[i]
 	end
 
-	local grantCount = math.min(12, math.max(1, math.floor(#pool * 0.75)))
+	local targetCount = if sinKey == "Gluttony"
+		then math.min(12, #pool)
+		else math.min(12, math.max(4, math.floor(#pool * 0.75)))
+	local grantCount = math.min(#pool, targetCount)
 	local pickedDefs: { CardDefinition } = {}
 	local pickedIds: { [string]: boolean } = {}
 	local hasBoneDigger = false
 
-	for i = 1, math.min(grantCount, #pool) do
+	for i = 1, grantCount do
 		local def = pool[i]
 		if not pickedIds[def.id] then
 			pickedIds[def.id] = true

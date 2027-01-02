@@ -84,6 +84,7 @@ selectDifficultyFn.OnServerInvoke = function(player: Player, rawDifficultyId: an
 	end
 	local ok, result = DifficultyService.SelectDifficulty(player, rawDifficultyId)
 	if ok then
+		DeckService.InitStarterDeckBase(player)
 		local def = result :: any
 		return {
 			ok = true,

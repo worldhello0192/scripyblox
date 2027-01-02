@@ -245,11 +245,19 @@ function MainController.Start()
 			local res = selectDifficultyFn:InvokeServer(difficultyId)
 			DifficultyController.Hide()
 			if res and res.ok then
-				local pool = getStarterIllFn:InvokeServer()
-				if type(pool) == "table" and #pool > 0 then
-					DeckBuilderController.Show(pool)
+				-- Skip DeckBuilder & HandDeck directly to the 7 Sin Cards selection
+				local sinOk, chosenMapState = pcall(SinSelectionView.Play)
+				if sinOk and chosenMapState then
+					MapController.PlayMapTransition(chosenMapState)
+					return
+				end
+				if not sinOk then
+					warn("[MainController] Sin selection failed:", chosenMapState)
+				end
+				local mapRes = initRunMapsFn:InvokeServer()
+				if mapRes and mapRes.ok and mapRes.state then
+					MapController.PlayMapTransition(mapRes.state)
 				else
-					warn("[MainController] Empty illustration pool")
 					MenuController.Show()
 				end
 			else

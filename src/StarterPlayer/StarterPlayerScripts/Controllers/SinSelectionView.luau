@@ -883,8 +883,8 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 
 		-- Inner woodcut frame for classic Sin Animal emblem
 		local artBox = Instance.new("Frame")
-		artBox.Size = UDim2.fromScale(0.84, 0.54)
-		artBox.Position = UDim2.fromScale(0.5, 0.44)
+		artBox.Size = UDim2.fromScale(0.84, 0.58)
+		artBox.Position = UDim2.fromScale(0.5, 0.48)
 		artBox.AnchorPoint = Vector2.new(0.5, 0.5)
 		artBox.BackgroundColor3 = Color3.fromRGB(18, 12, 16)
 		artBox.BackgroundTransparency = 0.25
@@ -914,21 +914,9 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 		nameLabel.ZIndex = 14
 		nameLabel.Parent = faceFrame
 
-		local animalLbl = Instance.new("TextLabel")
-		animalLbl.Size = UDim2.fromScale(0.90, 0.10)
-		animalLbl.Position = UDim2.fromScale(0.5, 0.80)
-		animalLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-		animalLbl.BackgroundTransparency = 1
-		animalLbl.Font = ThemeConfig.Fonts.Body
-		animalLbl.Text = spec.animalLabel
-		animalLbl.TextColor3 = spec.lightColor:Lerp(Color3.new(1, 1, 1), 0.35)
-		animalLbl.TextScaled = true
-		animalLbl.ZIndex = 14
-		animalLbl.Parent = faceFrame
-
 		local statusLbl = Instance.new("TextLabel")
-		statusLbl.Size = UDim2.fromScale(0.90, 0.10)
-		statusLbl.Position = UDim2.fromScale(0.5, 0.91)
+		statusLbl.Size = UDim2.fromScale(0.90, 0.11)
+		statusLbl.Position = UDim2.fromScale(0.5, 0.88)
 		statusLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 		statusLbl.BackgroundTransparency = 1
 		statusLbl.Font = ThemeConfig.Fonts.Body

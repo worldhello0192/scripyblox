@@ -16,6 +16,7 @@ local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
 local DialogueController = require(script.Parent.DialogueController)
+local GamepadController = require(script.Parent.GamepadController)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
@@ -37,6 +38,7 @@ local _chestHopY = 0
 local _chestRockDeg = 0
 local _keyActive = false
 local _padlockDetached = false
+local _chestSigilProvider: (() -> { string })? = nil
 local _clickConn: RBXScriptConnection? = nil
 local _animConn: RBXScriptConnection? = nil
 
@@ -427,6 +429,10 @@ function GreedChest3DView.Cleanup()
 	_chestRockDeg = 0
 	_keyActive = false
 	_padlockDetached = false
+	if _chestSigilProvider then
+		GamepadController.ClearExternalSigilsProvider(_chestSigilProvider)
+		_chestSigilProvider = nil
+	end
 	DialogueController.SetRestingTint(nil)
 	GreedChest3DView.SetDioramaVisible(false)
 end
@@ -851,15 +857,15 @@ function GreedChest3DView.Render(
 			-- Require explicit player click / ButtonA on the revealed Rare card so fast clicks never skip seeing it
 			local pickPrompt = Instance.new("TextLabel")
 			pickPrompt.Name = "ClaimRarePrompt"
-			pickPrompt.Size = UDim2.new(0, 446, 0, 34)
+			pickPrompt.Size = UDim2.new(0, 520, 0, 34)
 			pickPrompt.Position = UDim2.new(0.5, 0, 0.72, 0)
 			pickPrompt.AnchorPoint = Vector2.new(0.5, 0.5)
 			pickPrompt.BackgroundColor3 = Color3.fromRGB(22, 16, 10)
 			pickPrompt.BackgroundTransparency = 0.12
 			pickPrompt.Font = ThemeConfig.Fonts.Mono
-			pickPrompt.Text = "✦ CLIQUE NA CARTA PARA PEGAR (PASSE NO SELO PARA LER) ✦"
+			pickPrompt.Text = "✦ CLIQUE NA CARTA / [A] PARA PEGAR  •  SELO / [R2] PARA LER ✦"
 			pickPrompt.TextColor3 = Color3.fromRGB(255, 228, 76)
-			pickPrompt.TextSize = 14
+			pickPrompt.TextSize = 13
 			pickPrompt.ZIndex = 28
 			pickPrompt.Parent = fxLayer
 			Instance.new("UICorner", pickPrompt).CornerRadius = UDim.new(0, 6)
@@ -868,6 +874,7 @@ function GreedChest3DView.Render(
 			ppStroke.Thickness = 1.6
 			ppStroke.Parent = pickPrompt
 
+			-- Place claimBtn BEHIND rView.root (22 < 26) so mouse hover & clicks hit SigilBadge (ZIndex 59) first!
 			rView.root.ZIndex = 26
 			local claimBtn = Instance.new("TextButton")
 			claimBtn.Name = "ClaimRareCardBtn"
@@ -877,10 +884,15 @@ function GreedChest3DView.Render(
 			claimBtn.AutoButtonColor = false
 			claimBtn.Active = true
 			claimBtn.Selectable = true
-			claimBtn.ZIndex = 30
+			claimBtn.ZIndex = 22
 			claimBtn.Parent = rewardWrap
 			if rewardCard.sigils and #rewardCard.sigils > 0 then
 				claimBtn:SetAttribute("CardSigils", table.concat(rewardCard.sigils, "|"))
+				local providerFn = function(): { string }
+					return rewardCard.sigils
+				end
+				_chestSigilProvider = providerFn
+				GamepadController.SetExternalSigilsProvider(providerFn)
 			end
 
 			local claimOpenedAt = os.clock()
@@ -892,6 +904,10 @@ function GreedChest3DView.Render(
 				if claimConn then
 					claimConn:Disconnect()
 					claimConn = nil
+				end
+				if _chestSigilProvider then
+					GamepadController.ClearExternalSigilsProvider(_chestSigilProvider)
+					_chestSigilProvider = nil
 				end
 			end
 			claimBtn.Activated:Connect(function()
@@ -1045,6 +1061,9 @@ function GreedChest3DView.Render(
 			slot.Selectable = entry.canPick
 			slot.ZIndex = 13
 			slot.Parent = tray
+			if card.sigils and #card.sigils > 0 then
+				slot:SetAttribute("CardSigils", table.concat(card.sigils, "|"))
+			end
 			if entry.canPick and not firstSlot then
 				firstSlot = slot
 			end
