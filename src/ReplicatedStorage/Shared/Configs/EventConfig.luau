@@ -22,6 +22,7 @@ EventConfig.Categories = {
 	Shred = "Negative",
 	StatLoss = "Negative",
 	NegativeSigil = "Negative",
+	RomeoJuliet = "Positive",
 }
 
 EventConfig.GeneralEventPool = {
@@ -30,6 +31,7 @@ EventConfig.GeneralEventPool = {
 	"PickThreeCards",
 	"CostCardChoice",
 	"MagicCave",
+	"RomeoJuliet",
 	"Shred",
 	"StatLoss",
 	"NegativeSigil",

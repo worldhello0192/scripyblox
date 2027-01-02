@@ -147,6 +147,7 @@ local function cloneCard(card: CardInstance): CardInstance
 		sigils = table.clone(card.sigils),
 		rarity = card.rarity,
 		description = card.description,
+		bondGroupId = card.bondGroupId,
 		permanentModifiers = table.clone(card.permanentModifiers),
 		temporaryModifiers = {},
 	}
@@ -1111,6 +1112,54 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 				sigil = "Imortal",
 				text = `{card.name} retornou imortal para a sua mão!`,
 			})
+		end
+
+		-- Romeu e Julieta: paired death across board, hand, and drawPile (battle-scoped only)
+		if card.bondGroupId and card.bondGroupId ~= "" and depth <= 4 then
+			local sourceKey = card.sourceUid or card.uid
+			local bondId = card.bondGroupId
+
+			for pLane = 1, LANE_COUNT do
+				local partner = state.playerLanes[pLane]
+				if partner and partner.bondGroupId == bondId and (partner.sourceUid or partner.uid) ~= sourceKey then
+					pushEvent(state, {
+						kind = "Sigil",
+						side = "Player",
+						lane = pLane,
+						sigil = "Romeu e Julieta",
+						text = `Romeu e Julieta: {partner.name} morreu em campo junto com {card.name}!`,
+					})
+					handleDeath(state, "Player", pLane, depth + 1)
+				end
+			end
+
+			for i = #state.hand, 1, -1 do
+				local hCard = state.hand[i]
+				if hCard.bondGroupId == bondId and (hCard.sourceUid or hCard.uid) ~= sourceKey then
+					table.remove(state.hand, i)
+					pushEvent(state, {
+						kind = "Sigil",
+						side = "Player",
+						lane = lane,
+						sigil = "Romeu e Julieta",
+						text = `Romeu e Julieta: {hCard.name} na sua mão morreu junto com {card.name}!`,
+					})
+				end
+			end
+
+			for i = #state.drawPile, 1, -1 do
+				local dCard = state.drawPile[i]
+				if dCard.bondGroupId == bondId and (dCard.sourceUid or dCard.uid) ~= sourceKey then
+					table.remove(state.drawPile, i)
+					pushEvent(state, {
+						kind = "Sigil",
+						side = "Player",
+						lane = lane,
+						sigil = "Romeu e Julieta",
+						text = `Romeu e Julieta: {dCard.name} no monte morreu junto com {card.name}!`,
+					})
+				end
+			end
 		end
 	else
 		-- Enemy died: check Toque de Midas (+25 Ouro)

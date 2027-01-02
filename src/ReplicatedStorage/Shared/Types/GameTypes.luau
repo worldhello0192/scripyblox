@@ -78,6 +78,7 @@ export type EventKind =
 	| "VineGreenhouse"
 	| "JudgmentAltar"
 	| "EmberForge"
+	| "RomeoJuliet"
 
 export type ShopOffer = {
 	offerId: string,
@@ -308,6 +309,7 @@ export type CardInstance = {
 	sigils: { string },
 	rarity: CardRarity,
 	description: string,
+	bondGroupId: string?,
 	permanentModifiers: { StatModifier },
 	temporaryModifiers: { StatModifier },
 }

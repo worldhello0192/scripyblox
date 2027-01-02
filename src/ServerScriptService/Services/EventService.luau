@@ -160,6 +160,10 @@ local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 		title = "Forja em Brasas (Ira)",
 		description = "Aumente o ataque de uma carta em +2 permanentemente, mas ela receberá o selo Frágil.",
 	},
+	RomeoJuliet = {
+		title = "Romeu e Julieta",
+		description = "Entrelace duas criaturas de qualquer raça sob a floresta rosada (-1 custo, +1 ATQ/+1 VIDA), mas a morte de uma sela o destino da outra.",
+	},
 }
 
 local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEventSnapshot
@@ -228,6 +232,29 @@ local function generateShopOffers(mapIndex: number, resourceMult: number, sinId:
 	return offers
 end
 
+local function isEligibleRomeoJulietCard(c: CardInstance): boolean
+	if DeckService.IsSinCapitalCard(c) then
+		return false
+	end
+	if c.definitionId == "Squirrel" or c.definitionId == "CopySquirrel" or c.species == "Esquilo" or c.race == "Sacrifício" then
+		return false
+	end
+	if
+		c.definitionId == "Stone"
+		or c.definitionId == "GreedStone"
+		or c.definitionId == "MineStone"
+		or c.definitionId == "GoldBoulder"
+		or c.definitionId == "GoldStatue"
+		or c.definitionId == "Starvation"
+		or c.species == "Pedra"
+		or (c.race :: string) == "Objeto"
+		or c.race == "Fome"
+	then
+		return false
+	end
+	return true
+end
+
 local function pickGeneralEventKind(player: Player): EventKind
 	local deck = DeckService.GetDeckState(player)
 	local diffSession = DifficultyService.GetSession(player)
@@ -236,6 +263,7 @@ local function pickGeneralEventKind(player: Player): EventKind
 
 	local consecutiveNeg = _lastNegativeCount[player.UserId] or 0
 	local canOfferMerge = false
+	local eligibleRJCount = 0
 	if deck then
 		local speciesCount: { [string]: number } = {}
 		for _, c in deck.cards do
@@ -243,8 +271,10 @@ local function pickGeneralEventKind(player: Player): EventKind
 				speciesCount[c.species] = (speciesCount[c.species] or 0) + 1
 				if speciesCount[c.species] >= 2 then
 					canOfferMerge = true
-					break
 				end
+			end
+			if isEligibleRomeoJulietCard(c) then
+				eligibleRJCount += 1
 			end
 		end
 	end
@@ -259,6 +289,9 @@ local function pickGeneralEventKind(player: Player): EventKind
 	end
 	if canOfferMerge then
 		table.insert(candidates, { kind = "Merge", weight = 25 })
+	end
+	if eligibleRJCount >= 2 then
+		table.insert(candidates, { kind = "RomeoJuliet", weight = 20 })
 	end
 
 	-- Prevent back-to-back negative events (bad luck protection)
@@ -313,6 +346,7 @@ local SIN_EXCLUSIVE_BY_LABEL: { [string]: EventKind } = {
 	["Estufa de Vinhas"] = "VineGreenhouse",
 	["Altar do Julgamento"] = "JudgmentAltar",
 	["Forja em Brasas"] = "EmberForge",
+	["Romeu e Julieta"] = "RomeoJuliet",
 }
 
 local CAVE_BLESSINGS: { BlessingInfo } = {
@@ -661,6 +695,57 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			DeckService.RemoveCard(player, uidB)
 			state.completed = true
 			state.resultMessage = `Fusão concluída! {cardA.name} agora tem {cardA.attack} ATQ / {cardA.maxHealth} VIDA.`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "RomeoJuliet" then
+		if action == "NoTargetLeave" then
+			local eligibleCount = 0
+			for _, c in deck.cards do
+				if isEligibleRomeoJulietCard(c) then
+					eligibleCount += 1
+				end
+			end
+			if eligibleCount >= 2 then
+				return false, "Não é possível recusar o altar de Romeu e Julieta."
+			end
+			state.completed = true
+			state.resultMessage = "Não há duas criaturas elegíveis no baralho para selar este juramento."
+			return true, buildSnapshot(player, state)
+		elseif action == "BindRomeoJuliet" then
+			local uidA = payload.uidA
+			local uidB = payload.uidB
+			if type(uidA) ~= "string" or type(uidB) ~= "string" or uidA == uidB then
+				return false, "Escolha duas cartas diferentes para unir."
+			end
+			local cardA = DeckService.FindCard(player, uidA)
+			local cardB = DeckService.FindCard(player, uidB)
+			if not cardA or not cardB then
+				return false, "Cartas inválidas."
+			end
+			if not isEligibleRomeoJulietCard(cardA) or not isEligibleRomeoJulietCard(cardB) then
+				return false, "Esquilos, objetos e cartas de Pecado Capital não podem entrar no altar."
+			end
+
+			local pairId = HttpService:GenerateGUID(false)
+			for _, bonded in { cardA, cardB } do
+				bonded.bondGroupId = pairId
+				bonded.cost = math.max(0, bonded.cost - 1)
+				if bonded.cost == 0 and bonded.resourceType ~= "Free" then
+					bonded.resourceType = "Free"
+				end
+				bonded.attack += 1
+				bonded.maxHealth += 1
+				bonded.currentHealth += 1
+				if not table.find(bonded.sigils, "Romeu e Julieta") then
+					table.insert(bonded.sigils, "Romeu e Julieta")
+				end
+				if not table.find(bonded.permanentModifiers, "RomeoJuliet") then
+					table.insert(bonded.permanentModifiers, "RomeoJuliet")
+				end
+			end
+
+			state.completed = true
+			state.resultMessage = `Juramento selado! {cardA.name} e {cardB.name} agora partilham o destino (-1 custo, +1 ATQ/+1 VIDA).`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "Shred" then

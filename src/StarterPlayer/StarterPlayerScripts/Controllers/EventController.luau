@@ -25,6 +25,7 @@ local MinerToll3DView = require(script.Parent.MinerToll3DView)
 local Moss3DView = require(script.Parent.Moss3DView)
 local NegativeSigilView = require(script.Parent.NegativeSigilView)
 local PickThreeCardsView = require(script.Parent.PickThreeCardsView)
+local RomeoJuliet3DView = require(script.Parent.RomeoJuliet3DView)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local Shop3DView = require(script.Parent.Shop3DView)
 local Shred3DView = require(script.Parent.Shred3DView)
@@ -568,6 +569,7 @@ local function cleanupAllEventViews()
 	PickThreeCardsView.Cleanup()
 	CostCardChoiceView.Cleanup()
 	MagicCave3DView.Cleanup()
+	RomeoJuliet3DView.Cleanup()
 end
 
 local function renderEvent(snap: ActiveEventSnapshot)
@@ -637,6 +639,9 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		elseif snap.kind == "MagicCave" then
 			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
 			MagicCave3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "RomeoJuliet" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			RomeoJuliet3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
 		end
 	end
 

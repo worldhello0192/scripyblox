@@ -415,6 +415,14 @@ SigilConfig.Definitions = {
 		incompatibleWith = {},
 		priority = 25,
 	},
+	["Romeu e Julieta"] = {
+		id = "Romeu e Julieta",
+		name = "Romeu e Julieta",
+		description = "Almas atadas pelo altar (-1 de custo, +1 Ataque e +1 Vida). Se qualquer uma das cartas ligadas morrer em campo, a outra também morre imediatamente — no tabuleiro, na mão ou no monte.",
+		stackable = false,
+		incompatibleWith = {},
+		priority = 29,
+	},
 } :: { [string]: SigilDefinition }
 
 function SigilConfig.Get(id: string): SigilDefinition?

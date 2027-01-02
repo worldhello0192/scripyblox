@@ -31,6 +31,7 @@ type Card3DEntry = {
 
 local _activeBadges: { BadgeEntry } = {}
 local _rotatingCostGrads: { UIGradient } = {}
+local _rjGlowStrokes: { UIStroke } = {}
 local _cards3D: { [BasePart]: Card3DEntry } = {}
 local _hovered3DBadge: BadgeEntry? = nil
 local _hovered2DBadge: BadgeEntry? = nil
@@ -167,6 +168,20 @@ local function ensureSeloTracker()
 				table.remove(_rotatingCostGrads, idx)
 			else
 				g.Rotation = (_elapsed * 95) % 360
+			end
+		end
+
+		for idx = #_rjGlowStrokes, 1, -1 do
+			local st = _rjGlowStrokes[idx]
+			if not st.Parent then
+				table.remove(_rjGlowStrokes, idx)
+			else
+				local pulse = 0.5 + 0.5 * math.sin(_elapsed * 4.4 + idx * 0.7)
+				st.Transparency = 0.12 + pulse * 0.28
+				local grad = st:FindFirstChild("RomeoJulietGrad")
+				if grad and grad:IsA("UIGradient") then
+					grad.Rotation = (_elapsed * 72 + idx * 45) % 360
+				end
 			end
 		end
 	end)
@@ -1744,6 +1759,12 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			banLbl.Parent = root
 		end
 
+		local existingRjGlow = root:FindFirstChild("RomeoJulietNeonGlow")
+		if existingRjGlow then
+			existingRjGlow:Destroy()
+		end
+		local hasRomeoJuliet = data.sigils ~= nil and table.find(data.sigils, "Romeu e Julieta") ~= nil
+
 		local existingGoldGrad = root:FindFirstChild("GoldStatueGradient")
 		if existingGoldGrad then
 			existingGoldGrad:Destroy()
@@ -1765,6 +1786,39 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			root.BackgroundColor3 = Color3.fromRGB(218, 184, 102)
 			stroke.Color = Color3.fromRGB(168, 118, 28)
 			stroke.Thickness = 2.8
+		elseif hasRomeoJuliet then
+			root.BackgroundColor3 = PARCHMENT
+			stroke.Color = Color3.fromRGB(255, 92, 206)
+			stroke.Thickness = 3.2
+			local rjGlow = Instance.new("Frame")
+			rjGlow.Name = "RomeoJulietNeonGlow"
+			rjGlow.Size = UDim2.new(1, 8, 1, 8)
+			rjGlow.Position = UDim2.fromScale(0.5, 0.5)
+			rjGlow.AnchorPoint = Vector2.new(0.5, 0.5)
+			rjGlow.BackgroundTransparency = 1
+			rjGlow.BorderSizePixel = 0
+			rjGlow.ZIndex = 2
+			rjGlow.Parent = root
+			Instance.new("UICorner", rjGlow).CornerRadius = UDim.new(0, 8)
+			local rjStroke = Instance.new("UIStroke")
+			rjStroke.Name = "RomeoJulietGlowStroke"
+			rjStroke.Color = Color3.fromRGB(255, 112, 218)
+			rjStroke.Thickness = 4.2
+			rjStroke.Transparency = 0.22
+			rjStroke.Parent = rjGlow
+			local rjGrad = Instance.new("UIGradient")
+			rjGrad.Name = "RomeoJulietGrad"
+			rjGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 102, 204)),
+				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(178, 56, 232)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 134, 224)),
+			})
+			rjGrad.Parent = rjStroke
+			table.insert(_rjGlowStrokes, rjStroke)
+		else
+			root.BackgroundColor3 = PARCHMENT
+			stroke.Color = INK
+			stroke.Thickness = 2.6
 		end
 
 		if data.illustrationId then

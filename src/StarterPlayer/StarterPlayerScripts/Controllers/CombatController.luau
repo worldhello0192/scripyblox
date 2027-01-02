@@ -52,7 +52,14 @@ local SIN_CARD_GLOW_COLORS: { [string]: { light: Color3, dark: Color3 } } = {
 }
 
 local function getSinCardGlowColors(card: CardInstance): { light: Color3, dark: Color3 }?
-	return SIN_CARD_GLOW_COLORS[card.illustrationId or ""] or SIN_CARD_GLOW_COLORS[card.definitionId or ""]
+	local sinCol = SIN_CARD_GLOW_COLORS[card.illustrationId or ""] or SIN_CARD_GLOW_COLORS[card.definitionId or ""]
+	if sinCol then
+		return sinCol
+	end
+	if card.sigils ~= nil and table.find(card.sigils, "Romeu e Julieta") ~= nil then
+		return { light = Color3.fromRGB(255, 118, 212), dark = Color3.fromRGB(154, 42, 224) }
+	end
+	return nil
 end
 
 local function isUnresolvedEnvy(card: CardInstance): boolean
@@ -813,6 +820,20 @@ local function render3DCardAtSlot(
 	backFrame.Size = UDim2.fromScale(1, 1)
 	backFrame.Parent = backGui
 	CardView.BuildMysticCardBack(backFrame, 2, nil)
+
+	if card.sigils ~= nil and table.find(card.sigils, "Romeu e Julieta") ~= nil then
+		local rjHalo = Instance.new("Part")
+		rjHalo.Name = `RomeoJulietNeonHalo_{lane}`
+		rjHalo.Anchored = true
+		rjHalo.CanCollide = false
+		rjHalo.CanQuery = false
+		rjHalo.Material = Enum.Material.Neon
+		rjHalo.Color = Color3.fromRGB(255, 102, 212)
+		rjHalo.Transparency = 0.48
+		rjHalo.Size = Vector3.new(1.32, 0.026, 1.04)
+		rjHalo.CFrame = baseCF - Vector3.new(0, 0.017, 0)
+		rjHalo.Parent = part
+	end
 
 	local shieldHalo: Part? = nil
 	if isShielded then
@@ -2195,6 +2216,8 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 						then Color3.fromRGB(246, 196, 78)
 						elseif ev.sigil == "Ganância" or ev.sigil == "Renda" or ev.sigil == "Vasculhador" or ev.sigil == "Quebra-nozes" or ev.sigil == "Bolsa de Moedas" or ev.sigil == "Investimento"
 						then Color3.fromRGB(255, 224, 68)
+						elseif ev.sigil == "Romeu e Julieta"
+						then Color3.fromRGB(255, 112, 214)
 						else ThemeConfig.Colors.CandleAmber
 					spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.28, 0), ev.sigil .. "!", popCol)
 					if (ev.sigil == "Quebra-nozes" or ev.sigil == "Renda" or ev.sigil == "Vasculhador" or ev.sigil == "Bolsa de Moedas") and (ev.amount or 0) > 0 and ev.side == "Player" then

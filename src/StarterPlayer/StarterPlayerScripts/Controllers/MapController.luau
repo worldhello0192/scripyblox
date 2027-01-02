@@ -74,7 +74,14 @@ type DeckFloatCard = {
 	rareStroke: UIStroke?,
 }
 
+type HeartNodeFx = {
+	grad: UIGradient,
+	innerParts: { { frame: Frame, baseY: number } },
+	phase: number,
+}
+
 local _ambushFlames: { AmbushFlameFx } = {}
+local _heartNodeFx: { HeartNodeFx } = {}
 local _deckFloatCards: { DeckFloatCard } = {}
 
 local INK_COLOR = Color3.fromRGB(16, 12, 9)
@@ -1099,6 +1106,90 @@ local function buildInkNodeArtwork(btn: TextButton, kind: string, nodeLabel: str
 			stitch.ZIndex = 8
 			stitch.Parent = btn
 		end
+	elseif kind == "Event" and nodeLabel == "Romeu e Julieta" then
+		-- Red-to-wine alternating outer heart with floating black inner heart at center
+		local heartGrad = Instance.new("UIGradient")
+		heartGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(224, 24, 58)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(168, 16, 44)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(98, 8, 28)),
+		})
+		heartGrad.Rotation = 45
+
+		local outerL = Instance.new("Frame")
+		outerL.Size = UDim2.fromScale(0.42, 0.42)
+		outerL.Position = UDim2.fromScale(0.35, 0.37)
+		outerL.AnchorPoint = Vector2.new(0.5, 0.5)
+		outerL.BackgroundColor3 = Color3.new(1, 1, 1)
+		outerL.BorderSizePixel = 0
+		outerL.ZIndex = 5
+		outerL.Parent = btn
+		Instance.new("UICorner", outerL).CornerRadius = UDim.new(1, 0)
+		heartGrad:Clone().Parent = outerL
+
+		local outerR = Instance.new("Frame")
+		outerR.Size = UDim2.fromScale(0.42, 0.42)
+		outerR.Position = UDim2.fromScale(0.65, 0.37)
+		outerR.AnchorPoint = Vector2.new(0.5, 0.5)
+		outerR.BackgroundColor3 = Color3.new(1, 1, 1)
+		outerR.BorderSizePixel = 0
+		outerR.ZIndex = 5
+		outerR.Parent = btn
+		Instance.new("UICorner", outerR).CornerRadius = UDim.new(1, 0)
+		heartGrad:Clone().Parent = outerR
+
+		local outerTip = Instance.new("Frame")
+		outerTip.Size = UDim2.fromScale(0.48, 0.48)
+		outerTip.Position = UDim2.fromScale(0.50, 0.54)
+		outerTip.AnchorPoint = Vector2.new(0.5, 0.5)
+		outerTip.Rotation = 45
+		outerTip.BackgroundColor3 = Color3.new(1, 1, 1)
+		outerTip.BorderSizePixel = 0
+		outerTip.ZIndex = 5
+		outerTip.Parent = btn
+		heartGrad.Parent = outerTip
+
+		local innerParts: { { frame: Frame, baseY: number } } = {}
+		local blackInk = Color3.fromRGB(12, 8, 12)
+
+		local inL = Instance.new("Frame")
+		inL.Size = UDim2.fromScale(0.18, 0.18)
+		inL.Position = UDim2.fromScale(0.435, 0.44)
+		inL.AnchorPoint = Vector2.new(0.5, 0.5)
+		inL.BackgroundColor3 = blackInk
+		inL.BorderSizePixel = 0
+		inL.ZIndex = 7
+		inL.Parent = btn
+		Instance.new("UICorner", inL).CornerRadius = UDim.new(1, 0)
+		table.insert(innerParts, { frame = inL, baseY = 0.44 })
+
+		local inR = Instance.new("Frame")
+		inR.Size = UDim2.fromScale(0.18, 0.18)
+		inR.Position = UDim2.fromScale(0.565, 0.44)
+		inR.AnchorPoint = Vector2.new(0.5, 0.5)
+		inR.BackgroundColor3 = blackInk
+		inR.BorderSizePixel = 0
+		inR.ZIndex = 7
+		inR.Parent = btn
+		Instance.new("UICorner", inR).CornerRadius = UDim.new(1, 0)
+		table.insert(innerParts, { frame = inR, baseY = 0.44 })
+
+		local inTip = Instance.new("Frame")
+		inTip.Size = UDim2.fromScale(0.21, 0.21)
+		inTip.Position = UDim2.fromScale(0.50, 0.51)
+		inTip.AnchorPoint = Vector2.new(0.5, 0.5)
+		inTip.Rotation = 45
+		inTip.BackgroundColor3 = blackInk
+		inTip.BorderSizePixel = 0
+		inTip.ZIndex = 7
+		inTip.Parent = btn
+		table.insert(innerParts, { frame = inTip, baseY = 0.51 })
+
+		table.insert(_heartNodeFx, {
+			grad = heartGrad,
+			innerParts = innerParts,
+			phase = math.random() * 6.28,
+		})
 	elseif kind == "Event" and nodeLabel == "Mandíbula Trituradora" then
 		-- Crushing jagged Bone Jaws / Fangs
 		local upperJaw = Instance.new("Frame")
@@ -1458,6 +1549,7 @@ local function renderMap(state: RunMapState)
 	table.clear(_dashes)
 	table.clear(_revealItems)
 	table.clear(_ambushFlames)
+	table.clear(_heartNodeFx)
 	_artLayer:ClearAllChildren()
 	for _, ch in _canvas:GetChildren() do
 		if ch.Name ~= "PlayerAvatarToken" and ch.Name ~= "ArtLayer" then
@@ -2132,6 +2224,35 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 							)
 							em.frame.BackgroundTransparency = 0.12 + cycle * 0.85
 							em.frame.Size = UDim2.fromScale(0.11 * (1 - cycle * 0.45), 0.19 * (1 - cycle * 0.35))
+						end
+					end
+				end
+			end
+			for _, hn in _heartNodeFx do
+				if hn.grad.Parent then
+					local blend = 0.5 + 0.5 * math.sin(t * 2.8 + hn.phase)
+					local c1 = Color3.fromRGB(224, 24, 58):Lerp(Color3.fromRGB(102, 10, 32), blend)
+					local c2 = Color3.fromRGB(102, 10, 32):Lerp(Color3.fromRGB(224, 24, 58), blend)
+					local seq = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, c1),
+						ColorSequenceKeypoint.new(1, c2),
+					})
+					hn.grad.Color = seq
+					hn.grad.Rotation = 35 + math.sin(t * 1.9 + hn.phase) * 35
+					local pBtn = hn.grad.Parent and hn.grad.Parent.Parent
+					if pBtn then
+						for _, ch in pBtn:GetChildren() do
+							local cg = ch:FindFirstChildOfClass("UIGradient")
+							if cg and cg ~= hn.grad then
+								cg.Color = seq
+								cg.Rotation = hn.grad.Rotation
+							end
+						end
+					end
+					local floatDy = math.sin(t * 3.1 + hn.phase) * 0.032
+					for _, ip in hn.innerParts do
+						if ip.frame.Parent then
+							ip.frame.Position = UDim2.fromScale(ip.frame.Position.X.Scale, ip.baseY + floatDy)
 						end
 					end
 				end

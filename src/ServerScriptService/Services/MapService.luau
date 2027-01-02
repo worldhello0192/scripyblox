@@ -118,6 +118,7 @@ local COMMON_EVENT_LABELS = {
 	"Prova da Tumba",
 	"Escolha 3 Cartas",
 	"Evento de Sangue",
+	"Romeu e Julieta",
 }
 
 local WIDTH_1_TEMPLATES: { { number } } = { { 2 }, { 3 }, { 4 } }

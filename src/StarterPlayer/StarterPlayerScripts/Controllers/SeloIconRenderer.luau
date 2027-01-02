@@ -24,6 +24,7 @@ local SIN_SIGIL_COLORS: { [string]: { light: Color3, dark: Color3 } } = {
 	["Pecado da Inveja"] = { light = Color3.fromRGB(208, 72, 255), dark = Color3.fromRGB(60, 10, 104) },
 	["Pecado da Avareza"] = { light = Color3.fromRGB(255, 236, 36), dark = Color3.fromRGB(152, 72, 2) },
 	["Toque de Midas"] = { light = Color3.fromRGB(255, 224, 28), dark = Color3.fromRGB(132, 62, 0) },
+	["Romeu e Julieta"] = { light = Color3.fromRGB(255, 112, 198), dark = Color3.fromRGB(148, 40, 224) },
 }
 
 local function isNegativeSelo(seloId: string): boolean
@@ -436,6 +437,14 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 		part(UDim2.fromScale(0.76, 0.12), UDim2.fromScale(0.50, 0.28), 0, scaleCol)
 		part(UDim2.fromScale(0.24, 0.14), UDim2.fromScale(0.22, 0.56), 0, Color3.fromRGB(255, 68, 42), true)
 		part(UDim2.fromScale(0.24, 0.14), UDim2.fromScale(0.78, 0.56), 0, Color3.fromRGB(255, 186, 62), true)
+	elseif seloId == "Romeu e Julieta" then
+		-- Twin bound lovers' heart with glowing pink-violet core diamond
+		local rjPink = Color3.fromRGB(255, 128, 212)
+		local rjPurple = Color3.fromRGB(186, 88, 255)
+		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.35, 0.40), 0, rjPink, true)
+		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.65, 0.40), 0, rjPurple, true)
+		part(UDim2.fromScale(0.48, 0.48), UDim2.fromScale(0.50, 0.56), 45, rjPink)
+		part(UDim2.fromScale(0.20, 0.20), UDim2.fromScale(0.50, 0.46), 45, PATCH_REST_BG, false, 1, false)
 	else
 		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.5, 0.5), 45, col)
 	end
