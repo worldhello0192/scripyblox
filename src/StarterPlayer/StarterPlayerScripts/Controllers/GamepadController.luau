@@ -169,9 +169,14 @@ local _context = "Menu"
 local _manualContext: string? = nil
 local _collapsed = false
 local _connected = false
+local _gamepadMode = false
+
+local function isGamepadInputType(ut: Enum.UserInputType): boolean
+	return string.sub(ut.Name, 1, 7) == "Gamepad"
+end
 
 local function isGamepadLast(): boolean
-	return string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad"
+	return _gamepadMode or isGamepadInputType(UserInputService:GetLastInputType())
 end
 
 function GamepadController.IsConnected(): boolean
@@ -179,7 +184,7 @@ function GamepadController.IsConnected(): boolean
 end
 
 function GamepadController.IsGamepadActive(): boolean
-	return GamepadController.IsConnected() and (isGamepadLast() or GuiService.SelectedObject ~= nil or not UserInputService.MouseEnabled)
+	return GamepadController.IsConnected() and (_gamepadMode or isGamepadInputType(UserInputService:GetLastInputType()) or GuiService.SelectedObject ~= nil or not UserInputService.MouseEnabled)
 end
 
 function GamepadController.EnsureGroup(container: GuiObject?)
@@ -218,7 +223,7 @@ function GamepadController.FocusFirst(root: Instance?, preferred: GuiObject?)
 	if not GamepadController.IsConnected() then
 		return
 	end
-	if not (isGamepadLast() or GuiService.SelectedObject ~= nil or not UserInputService.MouseEnabled) then
+	if not (_gamepadMode or isGamepadInputType(UserInputService:GetLastInputType()) or GuiService.SelectedObject ~= nil or not UserInputService.MouseEnabled) then
 		return
 	end
 	task.defer(function()
@@ -405,26 +410,139 @@ function GamepadController.SetCollapsed(collapsed: boolean)
 	applyVisibility()
 end
 
-local function refreshConnection()
+local function bindConnectedGamepadsForNav()
+	for _, gp in UserInputService:GetConnectedGamepads() do
+		pcall(function()
+			UserInputService:SetNavigationGamepad(gp, true)
+		end)
+	end
+end
+
+local function focusCurrentVisibleScreen()
+	if not GamepadController.IsConnected() or not _gamepadMode then
+		return
+	end
+	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if not playerGui then
+		return
+	end
+	-- Combat & Dialogue own custom direct gamepad inputs without GuiService selection hijacking
+	local dlg = playerGui:FindFirstChild("DarkOmensDialogueGui")
+	if dlg and dlg:IsA("ScreenGui") and dlg.Enabled then
+		return
+	end
+	local combat = playerGui:FindFirstChild("DarkOmensCombatGui")
+	if combat and combat:IsA("ScreenGui") and combat.Enabled then
+		local trick = combat:FindFirstChild("TricksterDrawModal")
+		local zoom = combat:FindFirstChild("CardZoomModal")
+		if trick and trick:IsA("GuiObject") and trick.Visible then
+			GamepadController.FocusFirst(trick)
+		elseif zoom and zoom:IsA("GuiObject") and zoom.Visible then
+			GamepadController.FocusFirst(zoom)
+		end
+		return
+	end
+
+	local order = {
+		"DarkOmensSeloJournalGui",
+		"DarkOmensStartingBoonGui",
+		"DarkOmensEventGui",
+		"DarkOmensMapGui",
+		"DarkOmensHandGui",
+		"DarkOmensDeckBuilderGui",
+		"DarkOmensDifficultyGui",
+		"DarkOmensSettingsGui",
+		"DarkOmensMenuGui",
+	}
+	for _, guiName in order do
+		local sg = playerGui:FindFirstChild(guiName)
+		if sg and sg:IsA("ScreenGui") and sg.Enabled then
+			if guiName == "DarkOmensEventGui" and _manualContext == "Shop" then
+				return -- Shop uses direct DPad/Stick + A/B over 3D cards
+			end
+			if guiName == "DarkOmensMapGui" then
+				local ov = sg:FindFirstChild("MapDeckViewOverlay")
+				if ov and ov:IsA("GuiObject") and ov.Visible then
+					GamepadController.FocusFirst(ov)
+					return
+				end
+			end
+			if not (GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(sg) and isButtonVisibleInTree(GuiService.SelectedObject, sg)) then
+				GamepadController.FocusFirst(sg)
+			end
+			return
+		end
+	end
+end
+
+local function refreshConnection(forceGamepadMode: boolean?)
 	local wasConnected = _connected
-	_connected = #UserInputService:GetConnectedGamepads() > 0
-	if _connected and not wasConnected then
+	local gamepads = UserInputService:GetConnectedGamepads()
+	_connected = #gamepads > 0 or (forceGamepadMode == true)
+	bindConnectedGamepadsForNav()
+	if _connected and (not wasConnected or forceGamepadMode) then
+		_gamepadMode = true
 		_collapsed = false
 		rebuildRows()
-		if _panel then
+		if _panel and not wasConnected then
 			_panel.Position = UDim2.new(1.2, 0, 0.36, 0)
 			TweenService:Create(_panel, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 				Position = UDim2.new(1, -12, 0.36, 0),
 			}):Play()
 		end
+		focusCurrentVisibleScreen()
 	elseif not _connected then
+		_gamepadMode = false
 		GuiService.SelectedObject = nil
 	end
 	applyVisibility()
 end
 
+local function disableCharacterControllerSteal()
+	local lp = Players.LocalPlayer
+	local function lockChar(char: Model)
+		task.spawn(function()
+			local hum = char:WaitForChild("Humanoid", 10)
+			if hum and hum:IsA("Humanoid") then
+				hum.WalkSpeed = 0
+				hum.JumpPower = 0
+				hum.UseJumpPower = true
+				hum.AutoRotate = false
+				pcall(function()
+					hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+					hum:SetStateEnabled(Enum.HumanoidStateType.Freefall, false)
+				end)
+			end
+		end)
+	end
+	lp.CharacterAdded:Connect(lockChar)
+	if lp.Character then
+		lockChar(lp.Character)
+	end
+end
+
 function GamepadController.Init()
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	pcall(function()
+		GuiService.GuiNavigationEnabled = true
+		GuiService.AutoSelectGuiEnabled = true
+	end)
+	pcall(function()
+		local selOutline = Instance.new("Frame")
+		selOutline.Name = "DarkOmensGamepadSelection"
+		selOutline.Size = UDim2.new(1, 8, 1, 8)
+		selOutline.Position = UDim2.fromScale(0.5, 0.5)
+		selOutline.AnchorPoint = Vector2.new(0.5, 0.5)
+		selOutline.BackgroundTransparency = 1
+		selOutline.BorderSizePixel = 0
+		Instance.new("UICorner", selOutline).CornerRadius = UDim.new(0, 6)
+		local selStroke = Instance.new("UIStroke")
+		selStroke.Color = ThemeConfig.Colors.CandleAmber
+		selStroke.Thickness = 2.6
+		selStroke.Parent = selOutline
+		playerGui.SelectionImageObject = selOutline
+	end)
+	disableCharacterControllerSteal()
 	local gui = UIStyleUtil.CreateScreenGui("DarkOmensGamepadHud", 80, false)
 
 	local panel = Instance.new("Frame")
@@ -504,18 +622,55 @@ function GamepadController.Init()
 	_gui = gui
 	_panel = panel
 
-	UserInputService.GamepadConnected:Connect(refreshConnection)
-	UserInputService.GamepadDisconnected:Connect(refreshConnection)
-	UserInputService.LastInputTypeChanged:Connect(function()
-		-- Re-read glyphs when the active device changes (Xbox <-> PlayStation)
-		if _connected and isGamepadLast() then
-			rebuildRows()
+	UserInputService.GamepadConnected:Connect(function()
+		refreshConnection(true)
+	end)
+	UserInputService.GamepadDisconnected:Connect(function()
+		refreshConnection(false)
+	end)
+	UserInputService.LastInputTypeChanged:Connect(function(lastType: Enum.UserInputType)
+		if isGamepadInputType(lastType) then
+			if not _connected or not _gamepadMode then
+				refreshConnection(true)
+			else
+				rebuildRows()
+			end
+			if GuiService.SelectedObject == nil then
+				focusCurrentVisibleScreen()
+			end
+		elseif lastType == Enum.UserInputType.Keyboard or lastType == Enum.UserInputType.MouseButton1 or lastType == Enum.UserInputType.MouseButton2 or lastType == Enum.UserInputType.Touch then
+			_gamepadMode = false
 		end
 	end)
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, _processed: boolean)
-		if _connected and input.KeyCode == Enum.KeyCode.ButtonSelect then
-			GamepadController.SetCollapsed(not _collapsed)
+		if isGamepadInputType(input.UserInputType) then
+			pcall(function()
+				UserInputService:SetNavigationGamepad(input.UserInputType, true)
+			end)
+			if not _connected or not _gamepadMode then
+				refreshConnection(true)
+			end
+			if input.KeyCode == Enum.KeyCode.ButtonSelect then
+				GamepadController.SetCollapsed(not _collapsed)
+			elseif GuiService.SelectedObject == nil and (input.KeyCode == Enum.KeyCode.DPadUp or input.KeyCode == Enum.KeyCode.DPadDown or input.KeyCode == Enum.KeyCode.DPadLeft or input.KeyCode == Enum.KeyCode.DPadRight or input.KeyCode == Enum.KeyCode.ButtonA) then
+				focusCurrentVisibleScreen()
+			end
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input: InputObject, _processed: boolean)
+		if isGamepadInputType(input.UserInputType) and (input.KeyCode == Enum.KeyCode.Thumbstick1 or input.KeyCode == Enum.KeyCode.Thumbstick2) then
+			if Vector2.new(input.Position.X, input.Position.Y).Magnitude > 0.32 then
+				pcall(function()
+					UserInputService:SetNavigationGamepad(input.UserInputType, true)
+				end)
+				if not _connected or not _gamepadMode then
+					refreshConnection(true)
+				elseif GuiService.SelectedObject == nil then
+					focusCurrentVisibleScreen()
+				end
+			end
 		end
 	end)
 
@@ -526,9 +681,11 @@ function GamepadController.Init()
 			if ctx ~= _context then
 				_context = ctx
 				rebuildRows()
+				if _connected and _gamepadMode and GuiService.SelectedObject == nil then
+					focusCurrentVisibleScreen()
+				end
 			end
 			if _panel then
-				-- Dim the help slightly when the player is using mouse/keyboard
 				local target = if isGamepadLast() then 0.18 else 0.55
 				_panel.BackgroundTransparency += (target - _panel.BackgroundTransparency) * 0.5
 			end
@@ -537,7 +694,7 @@ function GamepadController.Init()
 	end)
 
 	rebuildRows()
-	refreshConnection()
+	refreshConnection(#UserInputService:GetConnectedGamepads() > 0)
 end
 
 return GamepadController

@@ -1145,7 +1145,7 @@ function Shred3DView.Render(
 		if token ~= _runToken or _pickingMode or _busy or not _canClickAltar then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+		if input.KeyCode == Enum.KeyCode.ButtonA then
 			AudioController.PlaySFX("Confirm", 1.0, 0.35)
 			_pickingMode = true
 			deckSpread.Visible = true

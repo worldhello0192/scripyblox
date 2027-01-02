@@ -19,7 +19,7 @@ local NEON_HOVER_BLUE = Color3.fromRGB(92, 242, 255)
 local NEON_HOVER_STROKE = Color3.fromRGB(64, 224, 255)
 
 local function isNegativeSelo(seloId: string): boolean
-	return seloId == "Frágil" or seloId == "Maldita"
+	return seloId == "Frágil" or seloId == "Maldita" or seloId == "Sede de Sangue"
 end
 
 --[=[
@@ -198,6 +198,57 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 		part(UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.5, 0.5), 0, PATCH_REST_BG, true, 1, false)
 		part(UDim2.fromScale(0.14, 0.78), UDim2.fromScale(0.5, 0.5), 0, Color3.fromRGB(255, 98, 36), false, 2)
 		part(UDim2.fromScale(0.76, 0.12), UDim2.fromScale(0.5, 0.26), 0, tollCol, false, 2)
+	elseif seloId == "Segurança" then
+		-- Neon blue armored shield emblem (Tatu-bola)
+		local shLight = NEON_WORTHY_LIGHT
+		local shDark = NEON_WORTHY_DARK
+		part(UDim2.fromScale(0.64, 0.68), UDim2.fromScale(0.5, 0.52), 0, shLight, true)
+		part(UDim2.fromScale(0.42, 0.46), UDim2.fromScale(0.5, 0.52), 0, shDark, true, 1)
+		part(UDim2.fromScale(0.16, 0.50), UDim2.fromScale(0.5, 0.52), 0, NEON_HOVER_BLUE, false, 2)
+		part(UDim2.fromScale(0.44, 0.14), UDim2.fromScale(0.5, 0.44), 0, NEON_HOVER_BLUE, false, 2)
+	elseif seloId == "Cavar" then
+		-- Digging shovel / burrow mound (Toupeira-da-mina)
+		local dirtCol = Color3.fromRGB(218, 174, 114)
+		part(UDim2.fromScale(0.72, 0.24), UDim2.fromScale(0.5, 0.74), 0, dirtCol, true)
+		part(UDim2.fromScale(0.14, 0.50), UDim2.fromScale(0.5, 0.40), 22, col, false, 1)
+		part(UDim2.fromScale(0.28, 0.26), UDim2.fromScale(0.42, 0.56), 22, col, true, 2)
+	elseif seloId == "Vasculhar" then
+		-- Search fan + eye / talon (Pega-rabuda)
+		part(UDim2.fromScale(0.30, 0.44), UDim2.fromScale(0.36, 0.52), -18, col)
+		part(UDim2.fromScale(0.30, 0.44), UDim2.fromScale(0.64, 0.52), 18, col)
+		part(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.50, 0.34), 0, NEON_WORTHY_LIGHT, true, 2)
+		part(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.50, 0.34), 0, PATCH_REST_BG, true, 3, false)
+	elseif seloId == "Acumular" then
+		-- Gleaming coin hoard + bone (Rato-do-tesouro)
+		local goldCol = Color3.fromRGB(250, 206, 68)
+		part(UDim2.fromScale(0.32, 0.32), UDim2.fromScale(0.34, 0.60), 0, goldCol, true)
+		part(UDim2.fromScale(0.32, 0.32), UDim2.fromScale(0.66, 0.60), 0, goldCol, true)
+		part(UDim2.fromScale(0.32, 0.32), UDim2.fromScale(0.50, 0.36), 0, goldCol, true, 1)
+		part(UDim2.fromScale(0.12, 0.12), UDim2.fromScale(0.50, 0.36), 45, PATCH_REST_BG, false, 2, false)
+	elseif seloId == "Mutilador de Ossos" then
+		-- Three jagged bone shards + cleaver bar (Rato-do-tesouro)
+		part(UDim2.fromScale(0.68, 0.12), UDim2.fromScale(0.5, 0.50), -28, col, false, 2)
+		part(UDim2.fromScale(0.14, 0.46), UDim2.fromScale(0.28, 0.52), 12, Color3.fromRGB(240, 232, 212), true)
+		part(UDim2.fromScale(0.14, 0.52), UDim2.fromScale(0.50, 0.52), 0, Color3.fromRGB(240, 232, 212), true)
+		part(UDim2.fromScale(0.14, 0.46), UDim2.fromScale(0.72, 0.52), -12, Color3.fromRGB(240, 232, 212), true)
+	elseif seloId == "Custo-Benefício" then
+		-- Gold coin & downward discount chevron next to bone (Sapo-cofre)
+		local goldCol = Color3.fromRGB(250, 206, 68)
+		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.36, 0.44), 0, goldCol, true)
+		part(UDim2.fromScale(0.16, 0.48), UDim2.fromScale(0.72, 0.46), 0, col)
+		part(UDim2.fromScale(0.32, 0.14), UDim2.fromScale(0.72, 0.66), 34, col)
+	elseif seloId == "Cobrança" then
+		-- Tax coin + claw strike (Dragão-de-komodo)
+		local goldCol = Color3.fromRGB(250, 206, 68)
+		part(UDim2.fromScale(0.46, 0.46), UDim2.fromScale(0.58, 0.42), 0, goldCol, true)
+		part(UDim2.fromScale(0.14, 0.72), UDim2.fromScale(0.34, 0.52), -24, Color3.fromRGB(246, 86, 86), false, 2)
+	elseif seloId == "Sede de Sangue" then
+		-- Jagged blood fang & droplet (Dragão-de-komodo)
+		local bloodCol = Color3.fromRGB(246, 64, 72)
+		part(UDim2.fromScale(0.28, 0.42), UDim2.fromScale(0.36, 0.36), 14, Color3.fromRGB(242, 234, 218))
+		part(UDim2.fromScale(0.28, 0.42), UDim2.fromScale(0.64, 0.36), -14, Color3.fromRGB(242, 234, 218))
+		part(UDim2.fromScale(0.30, 0.30), UDim2.fromScale(0.50, 0.66), 0, bloodCol, true, 1)
+		part(UDim2.fromScale(0.18, 0.18), UDim2.fromScale(0.50, 0.54), 45, bloodCol, false, 1)
 	else
 		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.5, 0.5), 45, col)
 	end
@@ -220,7 +271,7 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 	end
 
 	local pulse = 0.5 + 0.5 * math.sin(elapsed * 3.8 + phase)
-	local isDualBlue = (seloId == "Sacrifício Digno" or seloId == "Perfuração Máxima")
+	local isDualBlue = (seloId == "Sacrifício Digno" or seloId == "Perfuração Máxima" or seloId == "Segurança")
 	local isTollGold = (seloId == "Pedágio")
 	local worthyBlue = NEON_WORTHY_DARK:Lerp(NEON_WORTHY_LIGHT, 0.5 + 0.5 * math.sin(elapsed * 4.4 + phase))
 	local tollOrangeGold = Color3.fromRGB(255, 118, 22):Lerp(Color3.fromRGB(255, 220, 62), 0.5 + 0.5 * math.sin(elapsed * 4.2 + phase))

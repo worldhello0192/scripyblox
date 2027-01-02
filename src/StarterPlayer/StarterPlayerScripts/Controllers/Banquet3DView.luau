@@ -878,7 +878,7 @@ function Banquet3DView.Render(
 		if not stageContainer.Visible or _pickingMode or _busy or not hasEnoughCards then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+		if input.KeyCode == Enum.KeyCode.ButtonA then
 			AudioController.PlaySFX("Confirm", 1.05, 0.35)
 			_pickingMode = true
 			Banquet3DView.Render(stageContainer, snap, sendAction, onExitDone)

@@ -603,7 +603,7 @@ function Moss3DView.Render(
 		if not stageContainer.Visible or _busy or snap.completed then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+		if input.KeyCode == Enum.KeyCode.ButtonA then
 			task.spawn(triggerRest)
 			return
 		end

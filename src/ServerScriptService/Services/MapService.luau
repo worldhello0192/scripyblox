@@ -133,6 +133,22 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 	}
 
 	local rowNodeIds: { { string } } = {}
+	local commonEventBag: { string } = {}
+
+	local function refillCommonBag()
+		table.clear(commonEventBag)
+		for _, lbl in COMMON_EVENT_LABELS do
+			table.insert(commonEventBag, lbl)
+		end
+		if not excludeMagicCave then
+			table.insert(commonEventBag, "Caverna Mágica")
+		end
+		for i = #commonEventBag, 2, -1 do
+			local j = math.random(1, i)
+			commonEventBag[i], commonEventBag[j] = commonEventBag[j], commonEventBag[i]
+		end
+	end
+	refillCommonBag()
 
 	for rowIdx, layout in rowLayouts do
 		local ids: { string } = {}
@@ -158,18 +174,30 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 							label = theme.exclusiveEvent
 						end
 					else
-						local generalLabels = table.clone(COMMON_EVENT_LABELS)
-						if not excludeMagicCave then
-							table.insert(generalLabels, "Caverna Mágica")
+						if #commonEventBag == 0 then
+							refillCommonBag()
 						end
-						local fresh: { string } = {}
-						for _, candidate in generalLabels do
+						local pickedIdx: number? = nil
+						for idx, candidate in commonEventBag do
 							if not usedRowEventLabels[candidate] then
-								table.insert(fresh, candidate)
+								pickedIdx = idx
+								break
 							end
 						end
-						local pickPool = if #fresh > 0 then fresh else generalLabels
-						label = pickPool[math.random(1, #pickPool)]
+						if not pickedIdx then
+							refillCommonBag()
+							for idx, candidate in commonEventBag do
+								if not usedRowEventLabels[candidate] then
+									pickedIdx = idx
+									break
+								end
+							end
+						end
+						if pickedIdx then
+							label = table.remove(commonEventBag, pickedIdx) :: string
+						else
+							label = COMMON_EVENT_LABELS[math.random(1, #COMMON_EVENT_LABELS)]
+						end
 						usedRowEventLabels[label] = true
 					end
 				else

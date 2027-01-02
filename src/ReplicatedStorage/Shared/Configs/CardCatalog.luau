@@ -452,6 +452,130 @@ CardCatalog.EnvyPool = {
 	},
 } :: { CardDefinition }
 
+-- Exclusive cards that ONLY appear in the Greed (Avareza) map
+CardCatalog.GreedPool = {
+	{
+		id = "Armadillo",
+		name = "Tatu-bola",
+		species = "Tatu",
+		race = "Selvagem",
+		category = "Defender",
+		illustrationId = "Armadillo",
+		attack = 1,
+		maxHealth = 4,
+		cost = 2,
+		resourceType = "Blood",
+		sigils = { "Segurança" },
+		rarity = "Common",
+		description = "Tem 25% de chance de erguer um escudo neon azul que anula todo o próximo dano recebido.",
+	},
+	{
+		id = "MineMole",
+		name = "Toupeira-da-mina",
+		species = "Toupeira",
+		race = "Caverna",
+		category = "Specialist",
+		illustrationId = "MineMole",
+		attack = 1,
+		maxHealth = 2,
+		cost = 1,
+		resourceType = "Blood",
+		sigils = { "Cavar" },
+		rarity = "Common",
+		description = "Após atacar, cava e se esconde sob a mesa até o próximo turno; ataques na sua coluna passam direto à balança.",
+	},
+	{
+		id = "Boar",
+		name = "Porco-do-mato",
+		species = "Porco-do-mato",
+		race = "Selvagem",
+		category = "Predator",
+		illustrationId = "Boar",
+		attack = 2,
+		maxHealth = 1,
+		cost = 2,
+		resourceType = "Bones",
+		sigils = {},
+		rarity = "Common",
+		description = "Fera rústica das minas movida por ossos.",
+	},
+	{
+		id = "GoldenBeetle",
+		name = "Besouro-dourado",
+		species = "Besouro",
+		race = "Inseto",
+		category = "Sacrifice",
+		illustrationId = "GoldenBeetle",
+		attack = 0,
+		maxHealth = 1,
+		cost = 1,
+		resourceType = "Bones",
+		sigils = {},
+		rarity = "Common",
+		description = "Inseto dourado barato que serve de oferenda nas galerias da Avareza.",
+	},
+	{
+		id = "Magpie",
+		name = "Pega-rabuda",
+		species = "Pega-rabuda",
+		race = "Ave",
+		category = "Specialist",
+		illustrationId = "Magpie",
+		attack = 2,
+		maxHealth = 12,
+		cost = 2,
+		resourceType = "Blood",
+		sigils = { "Aéreo", "Vasculhar" },
+		rarity = "Common",
+		description = "Ataca pelo ar e, ao entrar em campo, permite pegar a carta que desejar do monte.",
+	},
+	{
+		id = "TreasureRat",
+		name = "Rato-do-tesouro",
+		species = "Rato",
+		race = "Raro",
+		category = "Specialist",
+		illustrationId = "TreasureRat",
+		attack = 1,
+		maxHealth = 2,
+		cost = 1,
+		resourceType = "Blood",
+		sigils = { "Acumular", "Mutilador de Ossos" },
+		rarity = "Rare",
+		description = "Carta rara da Avareza. Gera +1 Osso ao entrar e +3 Ossos ao fim de cada turno.",
+	},
+	{
+		id = "VaultToad",
+		name = "Sapo-cofre",
+		species = "Sapo",
+		race = "Rara",
+		category = "Defender",
+		illustrationId = "VaultToad",
+		attack = 1,
+		maxHealth = 4,
+		cost = 2,
+		resourceType = "Blood",
+		sigils = { "Custo-Benefício" },
+		rarity = "Rare",
+		description = "Carta rara da Avareza. Enquanto vivo, reduz em 1 o custo em Ossos das cartas da sua mão (mín. 1).",
+	},
+	{
+		id = "KomodoDragon",
+		name = "Dragão-de-komodo",
+		species = "Dragão-de-komodo",
+		race = "Rara",
+		category = "Predator",
+		illustrationId = "KomodoDragon",
+		attack = 3,
+		maxHealth = 2,
+		cost = 1,
+		resourceType = "Blood",
+		sigils = { "Cobrança", "Sede de Sangue" },
+		rarity = "Rare",
+		description = "Carta rara da Avareza. Gera +1 Osso ao abater inimigos, mas perde 2⚔ se passar de 1 turno sem matar.",
+	},
+} :: { CardDefinition }
+
 -- Special Gluttony Phase 2 threat card (never obtainable by the player)
 CardCatalog.StarvationToken = {
 	id = "Starvation",
@@ -489,6 +613,10 @@ for _, def in CardCatalog.EnvyPool do
 	CardCatalog.Definitions[def.id] = def
 end
 
+for _, def in CardCatalog.GreedPool do
+	CardCatalog.Definitions[def.id] = def
+end
+
 function CardCatalog.Get(id: string): CardDefinition?
 	return CardCatalog.Definitions[id]
 end
@@ -514,13 +642,21 @@ function CardCatalog.GetPoolForMap(sinId: string?, includeRare: boolean?): { Car
 			end
 		end
 		return out
+	elseif sinId == "Greed" then
+		local out = {}
+		for _, def in CardCatalog.GreedPool do
+			if includeRare or def.rarity ~= "Rare" then
+				table.insert(out, def)
+			end
+		end
+		return out
 	end
 	return CardCatalog.CommonPool
 end
 
 function CardCatalog.GetAllNonRareCards(): { CardDefinition }
 	local out: { CardDefinition } = {}
-	for _, pool in { CardCatalog.CommonPool, CardCatalog.GluttonyPool, CardCatalog.EnvyPool } do
+	for _, pool in { CardCatalog.CommonPool, CardCatalog.GluttonyPool, CardCatalog.EnvyPool, CardCatalog.GreedPool } do
 		for _, def in pool do
 			if def.rarity ~= "Rare" and def.rarity ~= "BossToken" and def.race ~= "Rara" and (def.race :: any) ~= "Raro" then
 				table.insert(out, def)
@@ -550,6 +686,9 @@ function CardCatalog.GetRareForMap(sinId: string?): CardDefinition?
 		return CardCatalog.Definitions["Pig"]
 	elseif sinId == "Envy" then
 		return CardCatalog.Definitions["Peacock"]
+	elseif sinId == "Greed" then
+		local greedRares = { "TreasureRat", "VaultToad", "KomodoDragon" }
+		return CardCatalog.Definitions[greedRares[math.random(1, #greedRares)]]
 	end
 	local list = { "Bear", "Lion", "Hawk", "Turtle" }
 	return CardCatalog.Definitions[list[math.random(1, #list)]]

@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local BossConfig = require(ReplicatedStorage.Shared.Configs.BossConfig)
+local SigilConfig = require(ReplicatedStorage.Shared.Configs.SigilConfig)
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
@@ -111,6 +112,9 @@ type BoardCard3D = {
 	cardRoot: Frame,
 	baseCFrame: CFrame,
 	lane: number,
+	hasShield: boolean?,
+	isBurrowed: boolean?,
+	shieldHalo: Part?,
 }
 
 local CombatController = {}
@@ -123,7 +127,11 @@ local _animating = false
 local _boardBound = false
 local _hoveredLane: number? = nil
 local _hoveredBell = false
+local _hoveredZoomKind: string? = nil
 local _lastDisplayedBalance = 0
+local _stickCooldown = 0
+local _openDeckPickerFn: ((drawPileCards: { CardInstance }, titleText: string?, drawSource: ("Deck" | "Tutor")?) -> ())? = nil
+local _openCardZoomFn: ((card: CardInstance, isQueue: boolean, lane: number) -> ())? = nil
 
 local _queueSlotParts: { BasePart } = {}
 local _enemySlotParts: { BasePart } = {}
@@ -214,7 +222,7 @@ local HAND_HOVER_SCALE = 1.18
 local HAND_SELECTED_SCALE = 1.12
 
 local function isGamepadActive(): boolean
-	return string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad"
+	return GamepadController.IsGamepadActive()
 end
 
 local function getLaneCard(map: { [any]: CardInstance? }?, lane: number): CardInstance?
@@ -534,11 +542,18 @@ local function render3DCardAtSlot(
 	card: CardInstance?,
 	isQueue: boolean,
 	isSleeping: boolean?,
-	isBleeding: boolean?
+	isBleeding: boolean?,
+	isShielded: boolean?,
+	isBurrowed: boolean?
 )
 	local prev = store[lane]
-	if prev and prev.part.Parent then
-		prev.part:Destroy()
+	if prev then
+		if prev.shieldHalo and prev.shieldHalo.Parent then
+			prev.shieldHalo:Destroy()
+		end
+		if prev.part.Parent then
+			prev.part:Destroy()
+		end
 	end
 	store[lane] = nil
 
@@ -557,18 +572,41 @@ local function render3DCardAtSlot(
 	part.Name = `Card3D_{card.name}_{lane}`
 	part.Anchored = true
 	part.CanCollide = false
-	part.CanQuery = not isQueue and (store == _playerCards3D)
+	part.CanQuery = true
 	part.CastShadow = true
 	part.Material = Enum.Material.SmoothPlastic
-	part.Color = if isQueue then Color3.fromRGB(132, 106, 78) else Color3.fromRGB(196, 162, 116)
+	part.Color = if isBurrowed
+		then Color3.fromRGB(48, 34, 24)
+		elseif isQueue
+		then Color3.fromRGB(132, 106, 78)
+		else Color3.fromRGB(196, 162, 116)
 	part.Transparency = 0
 	part.Size = Vector3.new(1.24, 0.045, 0.96)
 	part:SetAttribute("PlayerLane", if store == _playerCards3D then lane else nil)
+	part:SetAttribute("CardZoomSide", if isQueue then "EnemyQueue" elseif store == _enemyCards3D then "Enemy" else "Player")
+	part:SetAttribute("CardZoomLane", lane)
 
-	-- All cards lie flat on the wooden board (no floating/tilted queue cards!)
-	local baseCF = slotPart.CFrame + Vector3.new(0, 0.055, 0)
+	-- All cards lie flat on the wooden board; burrowed Mole sinks slightly and shows flipped excavation seal back
+	local yOff = if isBurrowed then 0.028 else 0.055
+	local baseCF = slotPart.CFrame + Vector3.new(0, yOff, 0)
 	part.CFrame = baseCF
 	part.Parent = cardsFolder
+
+	local shieldHalo: Part? = nil
+	if isShielded then
+		local halo = Instance.new("Part")
+		halo.Name = `SafetyShieldHalo_{lane}`
+		halo.Anchored = true
+		halo.CanCollide = false
+		halo.CanQuery = false
+		halo.Material = Enum.Material.Neon
+		halo.Color = Color3.fromRGB(42, 158, 255)
+		halo.Transparency = 0.42
+		halo.Size = Vector3.new(1.36, 0.032, 1.08)
+		halo.CFrame = baseCF - Vector3.new(0, 0.015, 0)
+		halo.Parent = cardsFolder
+		shieldHalo = halo
+	end
 
 	local sgui = Instance.new("SurfaceGui")
 	sgui.Name = "CardFaceGui"
@@ -593,6 +631,8 @@ local function render3DCardAtSlot(
 		sigils = card.sigils,
 		unobtainable = (card.definitionId == "Starvation" or card.race == "Fome"),
 		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
+		isBurrowed = isBurrowed == true,
+		isShielded = isShielded == true,
 	})
 	CardView.Register3DCard(part, sgui, v.root)
 	if card.permanentModifiers and table.find(card.permanentModifiers, "EnvyAnomaly") ~= nil then
@@ -736,6 +776,9 @@ local function render3DCardAtSlot(
 		cardRoot = v.root,
 		baseCFrame = baseCF,
 		lane = lane,
+		hasShield = isShielded == true,
+		isBurrowed = isBurrowed == true,
+		shieldHalo = shieldHalo,
 	}
 end
 
@@ -847,6 +890,9 @@ end
 local function animate3DCardBurn(card3D: BoardCard3D?, isSacrifice: boolean?, bloodAmount: number?)
 	if not card3D or not card3D.part.Parent then
 		return
+	end
+	if card3D.shieldHalo and card3D.shieldHalo.Parent then
+		card3D.shieldHalo:Destroy()
 	end
 	local part = card3D.part
 	part.CanQuery = false
@@ -976,11 +1022,20 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		local isSleeping = pCard ~= nil and snap.sleepingUids ~= nil and snap.sleepingUids[pCard.uid] == true
 		local pBleeding = pCard ~= nil and snap.bleedingUids ~= nil and snap.bleedingUids[pCard.uid] == true
 		local eBleeding = eCard ~= nil and snap.bleedingUids ~= nil and snap.bleedingUids[eCard.uid] == true
-		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true, false, false)
-		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], eCard, false, false, eBleeding)
-		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], pCard, false, isSleeping, pBleeding)
+		local pShielded = pCard ~= nil and snap.shieldedUids ~= nil and snap.shieldedUids[pCard.uid] == true
+		local eShielded = eCard ~= nil and snap.shieldedUids ~= nil and snap.shieldedUids[eCard.uid] == true
+		local pBurrowed = pCard ~= nil and snap.burrowedUids ~= nil and snap.burrowedUids[pCard.uid] == true
+		local eBurrowed = eCard ~= nil and snap.burrowedUids ~= nil and snap.burrowedUids[eCard.uid] == true
+		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true, false, false, false, false)
+		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], eCard, false, false, eBleeding, eShielded, eBurrowed)
+		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], pCard, false, isSleeping, pBleeding, pShielded, pBurrowed)
 	end
 	refreshPlayerLaneHighlights()
+	if snap.pendingTutorPick and snap.drawPilePreview and #snap.drawPilePreview > 0 and _openDeckPickerFn and _gui and not _gui:FindFirstChild("TricksterDrawModal") then
+		_openDeckPickerFn(snap.drawPilePreview, "VASCULHAR (PEGA-RABUDA) — ESCOLHA UMA CARTA DO MONTE", "Tutor")
+	elseif _gui and not _gui:FindFirstChild("TricksterDrawModal") and not _gui:FindFirstChild("CardZoomModal") and not (_resultModal and _resultModal.Visible) then
+		GamepadController.ClearFocus()
+	end
 
 	table.clear(_handVisuals)
 	if _handRow then
@@ -1511,7 +1566,25 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 				local store = if ev.side == "Player" then _playerCards3D else _enemyCards3D
 				local c3d = store[ev.lane]
 				if c3d and c3d.part.Parent then
-					spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.28, 0), ev.sigil .. "!", ThemeConfig.Colors.CandleAmber)
+					local popCol = if ev.sigil == "Segurança"
+						then Color3.fromRGB(72, 208, 255)
+						elseif ev.sigil == "Cavar"
+						then Color3.fromRGB(224, 178, 114)
+						else ThemeConfig.Colors.CandleAmber
+					spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.28, 0), ev.sigil .. "!", popCol)
+					if ev.sigil == "Cavar" and string.find(ev.text or "", "escondeu") then
+						c3d.isBurrowed = true
+						TweenService:Create(c3d.part, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+							CFrame = c3d.baseCFrame * CFrame.Angles(0, math.rad(180), 0) - Vector3.new(0, 0.025, 0),
+							Color = Color3.fromRGB(48, 34, 24),
+						}):Play()
+					elseif ev.sigil == "Segurança" and string.find(ev.text or "", "anulou") then
+						c3d.hasShield = false
+						if c3d.shieldHalo and c3d.shieldHalo.Parent then
+							c3d.shieldHalo:Destroy()
+							c3d.shieldHalo = nil
+						end
+					end
 				end
 			elseif ev.kind == "Turn" and ev.side == "Enemy" and ev.lane then
 				local queuedCard = getLaneCard(nextSnap.enemyQueue, ev.lane)
@@ -1569,7 +1642,7 @@ local function isPointerOverCombatButton(pos: Vector2): boolean
 	return false
 end
 
-local function raycastBoardTarget(screenPos: Vector2): ("Bell" | "Lane", number?)
+local function raycastBoardTarget(screenPos: Vector2): ("Bell" | "Lane" | "EnemyZoom" | "QueueZoom", number?)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return "Bell", nil
@@ -1583,6 +1656,14 @@ local function raycastBoardTarget(screenPos: Vector2): ("Bell" | "Lane", number?
 		local pCard = _playerCards3D[i]
 		if pCard and pCard.part.Parent then
 			table.insert(filterList, pCard.part)
+		end
+		local eCard = _enemyCards3D[i]
+		if eCard and eCard.part.Parent then
+			table.insert(filterList, eCard.part)
+		end
+		local qCard = _queueCards3D[i]
+		if qCard and qCard.part.Parent then
+			table.insert(filterList, qCard.part)
 		end
 	end
 	for _, bp in _bellParts do
@@ -1609,6 +1690,14 @@ local function raycastBoardTarget(screenPos: Vector2): ("Bell" | "Lane", number?
 		if hit == bp then
 			return "Bell", nil
 		end
+	end
+
+	local zoomSide = hit:GetAttribute("CardZoomSide")
+	local zoomLane = hit:GetAttribute("CardZoomLane")
+	if zoomSide == "Enemy" and type(zoomLane) == "number" then
+		return "EnemyZoom", zoomLane
+	elseif zoomSide == "EnemyQueue" and type(zoomLane) == "number" then
+		return "QueueZoom", zoomLane
 	end
 
 	local attrLane = hit:GetAttribute("PlayerLane")
@@ -1789,16 +1878,26 @@ local function bind3DBoardInteractions(
 		if not _gui or not _gui.Enabled then
 			return
 		end
-		local trickModal = _gui:FindFirstChild("TricksterDrawModal")
-		if trickModal and input.KeyCode == Enum.KeyCode.ButtonB then
-			trickModal:Destroy()
-			GamepadController.ClearFocus()
-			AudioController.PlaySFX("Cancel", 1.0, 0.3)
+		local zoomModal = _gui:FindFirstChild("CardZoomModal")
+		if zoomModal then
+			if input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.ButtonA or input.KeyCode == Enum.KeyCode.Escape then
+				zoomModal:Destroy()
+				GamepadController.ClearFocus()
+				AudioController.PlaySFX("Cancel", 1.0, 0.3)
+			end
 			return
 		end
-		if _resultModal and _resultModal.Visible and input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
-			local exBtn = _resultModal:FindFirstChild("CONTINUARButton") :: GuiButton?
-			if exBtn then
+		local trickModal = _gui:FindFirstChild("TricksterDrawModal")
+		if trickModal then
+			if input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.Escape then
+				trickModal:Destroy()
+				GamepadController.ClearFocus()
+				AudioController.PlaySFX("Cancel", 1.0, 0.3)
+			end
+			return
+		end
+		if _resultModal and _resultModal.Visible then
+			if input.KeyCode == Enum.KeyCode.ButtonA or input.KeyCode == Enum.KeyCode.Return then
 				AudioController.PlaySFX("Confirm", 1.0, 0.4)
 				local won = _snapshot ~= nil and _snapshot.phase == "Victory"
 				GamepadController.ClearFocus()
@@ -1807,14 +1906,20 @@ local function bind3DBoardInteractions(
 			end
 			return
 		end
+		if SeloJournalController.IsOpen() then
+			return
+		end
 		-- W once = Top-down full board view; W twice = Closer zoom on enemy cards; S = Normal hand/front table view
 		local kc = input.KeyCode
+		local isGamepadBtn = (kc == Enum.KeyCode.DPadUp or kc == Enum.KeyCode.DPadDown or kc == Enum.KeyCode.DPadLeft or kc == Enum.KeyCode.DPadRight
+			or kc == Enum.KeyCode.ButtonA or kc == Enum.KeyCode.ButtonB or kc == Enum.KeyCode.ButtonX or kc == Enum.KeyCode.ButtonY
+			or kc == Enum.KeyCode.ButtonL1 or kc == Enum.KeyCode.ButtonR1)
 		if kc == Enum.KeyCode.DPadUp then
 			kc = Enum.KeyCode.W
 		elseif kc == Enum.KeyCode.DPadDown then
 			kc = Enum.KeyCode.S
 		end
-		if not gameProcessed then
+		if not gameProcessed or isGamepadBtn then
 			if kc == Enum.KeyCode.W then
 				local curMode = CameraController.GetMode()
 				if curMode == "CombatBoardTopDown" then
@@ -1838,8 +1943,8 @@ local function bind3DBoardInteractions(
 			end
 		end
 
-		-- Number keys (1-9) select the matching hand slot; gamepad buttons drive the whole turn
-		if not gameProcessed and _snapshot and not _animating and not (_resultModal and _resultModal.Visible) then
+		-- Number keys (1-9) select the matching hand slot; gamepad buttons drive the whole turn (never gated by ControlModule gameProcessed!)
+		if _snapshot and not _animating and (not gameProcessed or isGamepadBtn) then
 			local snap = _snapshot
 			local slot = NUMBER_KEY_SLOTS[input.KeyCode]
 			if slot and snap.phase == "Action" then
@@ -1916,7 +2021,7 @@ local function bind3DBoardInteractions(
 			end
 		end
 
-		if _animating or not _snapshot or _snapshot.phase ~= "Action" then
+		if _animating or not _snapshot then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
@@ -1930,6 +2035,17 @@ local function bind3DBoardInteractions(
 			return
 		end
 		local targetKind, hitLane = raycastBoardTarget(pos)
+		if (targetKind == "EnemyZoom" or targetKind == "QueueZoom") and hitLane and _openCardZoomFn then
+			local isQ = (targetKind == "QueueZoom")
+			local card = if isQ then getLaneCard(_snapshot.enemyQueue, hitLane) else getLaneCard(_snapshot.enemyLanes, hitLane)
+			if card then
+				_openCardZoomFn(card, isQ, hitLane)
+				return
+			end
+		end
+		if _snapshot.phase ~= "Action" then
+			return
+		end
 		if targetKind == "Bell" and _triggerBellAction then
 			_triggerBellAction()
 		elseif targetKind == "Lane" and hitLane and _triggerLaneClickAction then
@@ -2088,11 +2204,223 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	controls.BackgroundTransparency = 1
 	controls.Parent = gui
 
-	local function openTricksterPicker(drawPileCards: { CardInstance })
+	local function openCardZoomModal(card: CardInstance, isQueue: boolean, lane: number)
+		local old = gui:FindFirstChild("CardZoomModal")
+		if old then
+			old:Destroy()
+		end
+		AudioController.PlaySFX("CardSelect", 1.15, 0.35)
+
+		local modalBg = Instance.new("TextButton")
+		modalBg.Name = "CardZoomModal"
+		modalBg.Size = UDim2.fromScale(1, 1)
+		modalBg.BackgroundColor3 = Color3.fromRGB(6, 5, 8)
+		modalBg.BackgroundTransparency = 0.22
+		modalBg.Text = ""
+		modalBg.AutoButtonColor = false
+		modalBg.Selectable = false
+		modalBg.ZIndex = 44
+		modalBg.Parent = gui
+
+		local panel = Instance.new("Frame")
+		panel.Name = "ZoomPanel"
+		panel.Size = UDim2.new(0, 690, 0, 444)
+		panel.Position = UDim2.fromScale(0.5, 0.5)
+		panel.AnchorPoint = Vector2.new(0.5, 0.5)
+		panel.Active = true
+		panel.ZIndex = 45
+		UIStyleUtil.StyleParchmentPanel(panel, ThemeConfig.Colors.CandleAmber)
+		panel.Parent = modalBg
+
+		local zScale = Instance.new("UIScale")
+		zScale.Scale = 0.85
+		zScale.Parent = panel
+		TweenService:Create(zScale, TweenInfo.new(0.20, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+		local zoomCardHolder = Instance.new("Frame")
+		zoomCardHolder.Size = UDim2.fromOffset(252, 348)
+		zoomCardHolder.Position = UDim2.new(0, 26, 0.5, 0)
+		zoomCardHolder.AnchorPoint = Vector2.new(0, 0.5)
+		zoomCardHolder.BackgroundTransparency = 1
+		zoomCardHolder.ZIndex = 46
+		zoomCardHolder.Parent = panel
+
+		local isBur = _snapshot ~= nil and _snapshot.burrowedUids ~= nil and _snapshot.burrowedUids[card.uid] == true
+		local isSh = _snapshot ~= nil and _snapshot.shieldedUids ~= nil and _snapshot.shieldedUids[card.uid] == true
+		local zCard = CardView.Create(zoomCardHolder, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+		zCard.root.ZIndex = 47
+		zCard.setData({
+			name = card.name,
+			species = card.species,
+			race = card.race,
+			illustrationId = card.illustrationId,
+			attack = card.attack,
+			health = card.currentHealth,
+			cost = card.cost,
+			resourceType = card.resourceType,
+			sigils = card.sigils,
+			unobtainable = (card.definitionId == "Starvation" or card.race == "Fome"),
+			isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
+			isBurrowed = isBur,
+			isShielded = isSh,
+		})
+
+		local infoCol = Instance.new("Frame")
+		infoCol.Size = UDim2.new(1, -310, 1, -40)
+		infoCol.Position = UDim2.new(0, 294, 0, 20)
+		infoCol.BackgroundTransparency = 1
+		infoCol.ZIndex = 46
+		infoCol.Parent = panel
+
+		local badgeLbl = Instance.new("TextLabel")
+		badgeLbl.Size = UDim2.new(1, 0, 0, 22)
+		badgeLbl.BackgroundTransparency = 1
+		badgeLbl.Font = ThemeConfig.Fonts.Mono
+		badgeLbl.TextXAlignment = Enum.TextXAlignment.Left
+		badgeLbl.Text = if isQueue then `ZOOM DA CARTA • PREPARAÇÃO (COLUNA {lane})` else `ZOOM DA CARTA • OPONENTE (COLUNA {lane})`
+		badgeLbl.TextColor3 = ThemeConfig.Colors.CandleAmber
+		badgeLbl.TextScaled = true
+		badgeLbl.ZIndex = 47
+		badgeLbl.Parent = infoCol
+
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.Size = UDim2.new(1, 0, 0, 36)
+		nameLbl.Position = UDim2.new(0, 0, 0, 24)
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Font = ThemeConfig.Fonts.Title
+		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+		nameLbl.Text = card.name
+		nameLbl.TextColor3 = ThemeConfig.Colors.BoneWhite
+		nameLbl.TextScaled = true
+		nameLbl.ZIndex = 47
+		nameLbl.Parent = infoCol
+
+		local costStr = if card.resourceType == "Blood" then `{card.cost} Sangue` elseif card.resourceType == "Bones" then `{card.cost} Ossos` else "Grátis"
+		local raceStr = card.race or "Desconhecida"
+		local statsLbl = Instance.new("TextLabel")
+		statsLbl.Size = UDim2.new(1, 0, 0, 26)
+		statsLbl.Position = UDim2.new(0, 0, 0, 62)
+		statsLbl.BackgroundTransparency = 1
+		statsLbl.Font = ThemeConfig.Fonts.Mono
+		statsLbl.TextXAlignment = Enum.TextXAlignment.Left
+		statsLbl.Text = `⚔ Ataque: {card.attack}   •   ♥ Vida: {card.currentHealth}/{card.maxHealth}   •   Custo: {costStr}   •   Raça: {raceStr}`
+		statsLbl.TextColor3 = ThemeConfig.Colors.AgedPaper
+		statsLbl.TextScaled = true
+		statsLbl.ZIndex = 47
+		statsLbl.Parent = infoCol
+
+		local condParts: { string } = {}
+		if isSh then table.insert(condParts, "🛡️ Escudo de Segurança Ativo") end
+		if isBur then table.insert(condParts, "⛏ Enterrada (Cavar)") end
+		if _snapshot and _snapshot.bleedingUids and _snapshot.bleedingUids[card.uid] then table.insert(condParts, "🩸 Sangrando (-1♥/turno)") end
+		if card.definitionId == "Starvation" then table.insert(condParts, "💀 Fome (+1⚔/turno)") end
+		if card.permanentModifiers and table.find(card.permanentModifiers, "EnvyMirrored") then table.insert(condParts, "🪞 Reflexo Roubado") end
+
+		local descLbl = Instance.new("TextLabel")
+		descLbl.Size = UDim2.new(1, 0, 0, 56)
+		descLbl.Position = UDim2.new(0, 0, 0, 94)
+		descLbl.BackgroundTransparency = 1
+		descLbl.Font = ThemeConfig.Fonts.Body
+		descLbl.TextWrapped = true
+		descLbl.TextXAlignment = Enum.TextXAlignment.Left
+		descLbl.TextYAlignment = Enum.TextYAlignment.Top
+		descLbl.Text = card.description .. (if #condParts > 0 then `\nEstado atual: {table.concat(condParts, " | ")}` else "")
+		descLbl.TextColor3 = ThemeConfig.Colors.MutedAsh
+		descLbl.TextSize = 15
+		descLbl.ZIndex = 47
+		descLbl.Parent = infoCol
+
+		local selosScroll = Instance.new("ScrollingFrame")
+		selosScroll.Size = UDim2.new(1, 0, 1, -214)
+		selosScroll.Position = UDim2.new(0, 0, 0, 158)
+		selosScroll.BackgroundTransparency = 1
+		selosScroll.BorderSizePixel = 0
+		selosScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		selosScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+		selosScroll.ZIndex = 47
+		selosScroll.Parent = infoCol
+
+		local sLayout = Instance.new("UIListLayout")
+		sLayout.Padding = UDim.new(0, 8)
+		sLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		sLayout.Parent = selosScroll
+
+		if #card.sigils == 0 then
+			local noSelo = Instance.new("TextLabel")
+			noSelo.Size = UDim2.new(1, 0, 0, 28)
+			noSelo.BackgroundTransparency = 1
+			noSelo.Font = ThemeConfig.Fonts.Body
+			noSelo.TextXAlignment = Enum.TextXAlignment.Left
+			noSelo.Text = "Esta criatura não possui selos especiais."
+			noSelo.TextColor3 = ThemeConfig.Colors.MutedAsh
+			noSelo.TextSize = 15
+			noSelo.ZIndex = 48
+			noSelo.Parent = selosScroll
+		else
+			for idx, sId in card.sigils do
+				local sDef = SigilConfig.Get(sId)
+				local sRow = Instance.new("Frame")
+				sRow.Size = UDim2.new(1, -6, 0, 56)
+				sRow.BackgroundColor3 = ThemeConfig.Colors.DarkWood
+				sRow.BackgroundTransparency = 0.25
+				sRow.BorderSizePixel = 0
+				sRow.LayoutOrder = idx
+				sRow.ZIndex = 48
+				sRow.Parent = selosScroll
+				Instance.new("UICorner", sRow).CornerRadius = UDim.new(0, 5)
+
+				local sTitle = Instance.new("TextLabel")
+				sTitle.Size = UDim2.new(1, -16, 0, 20)
+				sTitle.Position = UDim2.new(0, 8, 0, 4)
+				sTitle.BackgroundTransparency = 1
+				sTitle.Font = ThemeConfig.Fonts.Title
+				sTitle.TextXAlignment = Enum.TextXAlignment.Left
+				sTitle.Text = `✦ {if sDef then sDef.name else sId}`
+				sTitle.TextColor3 = ThemeConfig.Colors.CandleAmber
+				sTitle.TextScaled = true
+				sTitle.ZIndex = 49
+				sTitle.Parent = sRow
+
+				local sBody = Instance.new("TextLabel")
+				sBody.Size = UDim2.new(1, -16, 0, 30)
+				sBody.Position = UDim2.new(0, 8, 0, 24)
+				sBody.BackgroundTransparency = 1
+				sBody.Font = ThemeConfig.Fonts.Body
+				sBody.TextWrapped = true
+				sBody.TextXAlignment = Enum.TextXAlignment.Left
+				sBody.TextYAlignment = Enum.TextYAlignment.Top
+				sBody.Text = if sDef then sDef.description else "Habilidade especial."
+				sBody.TextColor3 = ThemeConfig.Colors.BoneWhite
+				sBody.TextSize = 13
+				sBody.ZIndex = 49
+				sBody.Parent = sRow
+			end
+		end
+
+		local closeZoomBtn = UIStyleUtil.CreateActionButton(infoCol, "FECHAR ZOOM", UDim2.new(0, 176, 0, 38), UDim2.new(0.5, 0, 1, -18), {
+			onClick = function()
+				modalBg:Destroy()
+				GamepadController.ClearFocus()
+				AudioController.PlaySFX("Cancel", 1.0, 0.3)
+			end,
+		})
+		closeZoomBtn.ZIndex = 49
+		modalBg.Activated:Connect(function()
+			modalBg:Destroy()
+			GamepadController.ClearFocus()
+			AudioController.PlaySFX("Cancel", 1.0, 0.3)
+		end)
+		GamepadController.EnsureGroup(panel)
+		GamepadController.FocusFirst(panel, closeZoomBtn)
+	end
+	_openCardZoomFn = openCardZoomModal
+
+	local function openTricksterPicker(drawPileCards: { CardInstance }, titleText: string?, drawSource: ("Deck" | "Tutor")?)
 		local old = gui:FindFirstChild("TricksterDrawModal")
 		if old then
 			old:Destroy()
 		end
+		local activeSource = drawSource or "Deck"
 		local modalBg = Instance.new("Frame")
 		modalBg.Name = "TricksterDrawModal"
 		modalBg.Size = UDim2.fromScale(1, 1)
@@ -2116,7 +2444,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		tHdr.AnchorPoint = Vector2.new(0.5, 0)
 		tHdr.BackgroundTransparency = 1
 		tHdr.Font = ThemeConfig.Fonts.Title
-		tHdr.Text = "BÊNÇÃO DO TRAPACEIRO — ESCOLHA QUAL CARTA COMPRAR DO MONTE"
+		tHdr.Text = titleText or "BÊNÇÃO DO TRAPACEIRO — ESCOLHA QUAL CARTA COMPRAR DO MONTE"
 		tHdr.TextColor3 = Color3.fromRGB(255, 224, 96)
 		tHdr.TextScaled = true
 		tHdr.ZIndex = 47
@@ -2168,7 +2496,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 			btn.Activated:Connect(function()
 				modalBg:Destroy()
 				GamepadController.ClearFocus()
-				local res = drawFn:InvokeServer("Deck", card.uid)
+				local res = drawFn:InvokeServer(activeSource, card.uid)
 				if res and res.ok and res.snapshot then
 					AudioController.PlaySFX("Confirm", 1.12, 0.35)
 					applySnapshotToUI(res.snapshot)
@@ -2186,6 +2514,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		GamepadController.EnsureGroup(box)
 		GamepadController.FocusFirst(box, firstPickBtn or cancelBtn)
 	end
+	_openDeckPickerFn = openTricksterPicker
 
 	local drawDeckCallbacks = {
 		onHover = function() AudioController.PlaySFX("Hover", 1.0, 0.25) end,
@@ -2207,6 +2536,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		end,
 	}
 	_drawDeckBtn = UIStyleUtil.CreateActionButton(controls, "MONTE", UDim2.new(1, 0, 0, 38), UDim2.new(0.5, 0, 0.24, 0), drawDeckCallbacks)
+	_drawDeckBtn.Selectable = false
 	_qol.drawDeck = drawDeckCallbacks.onClick
 
 	local drawSquirrelCallbacks = {
@@ -2225,6 +2555,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		end,
 	}
 	_drawSquirrelBtn = UIStyleUtil.CreateActionButton(controls, "ESQUILO", UDim2.new(1, 0, 0, 38), UDim2.new(0.5, 0, 0.58, 0), drawSquirrelCallbacks)
+	_drawSquirrelBtn.Selectable = false
 	_qol.drawSquirrel = drawSquirrelCallbacks.onClick
 
 	local sacrificeCallbacks = {
@@ -2237,6 +2568,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		end,
 	}
 	_sacrificeBtn = UIStyleUtil.CreateActionButton(controls, "SACRIFICAR", UDim2.new(1, 0, 0, 36), UDim2.new(0.5, 0, 0.35, 0), sacrificeCallbacks)
+	_sacrificeBtn.Selectable = false
 	_qol.toggleSacrifice = sacrificeCallbacks.onClick
 
 	_endTurnBtn = UIStyleUtil.CreateActionButton(controls, "🔔 SINO", UDim2.new(1, 0, 0, 40), UDim2.new(0.5, 0, 0.72, 0), {
@@ -2245,6 +2577,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 			if _triggerBellAction then _triggerBellAction() end
 		end,
 	})
+	_endTurnBtn.Selectable = false
 
 	local handRow = Instance.new("Frame")
 	handRow.Size = UDim2.new(0.72, 0, 0.25, 0)
@@ -2372,10 +2705,55 @@ function CombatController.Show(snapshot: CombatSnapshot)
 				end
 			end
 
-			-- Real-time 3D Board & Bell hover detection via camera raycast
+			-- Armadillo Safety Shield: trembling neon blue/dark-blue aura on 3D board cards
+			for _, store in { _playerCards3D, _enemyCards3D } do
+				for _, bCard in store do
+					if bCard and bCard.part.Parent and bCard.hasShield then
+						local trembleX = math.sin(_elapsed * 32 + bCard.lane) * 0.018
+						local trembleZ = math.cos(_elapsed * 26 + bCard.lane) * 0.012
+						bCard.part.CFrame = bCard.baseCFrame + Vector3.new(trembleX, 0.015, trembleZ)
+						if bCard.shieldHalo and bCard.shieldHalo.Parent then
+							local pulse = 0.5 + 0.5 * math.sin(_elapsed * 5.2 + bCard.lane)
+							bCard.shieldHalo.Color = Color3.fromRGB(16, 62, 186):Lerp(Color3.fromRGB(84, 214, 255), pulse)
+							bCard.shieldHalo.Transparency = 0.28 + pulse * 0.22
+							bCard.shieldHalo.CFrame = (bCard.baseCFrame - Vector3.new(0, 0.012, 0)) + Vector3.new(trembleX * 0.6, 0, trembleZ * 0.6)
+						end
+					end
+				end
+			end
+
+			-- Real-time 3D Board & Bell hover detection + Gamepad Thumbstick1 board navigation
 			local mousePos = UserInputService:GetMouseLocation()
 			local padMode = isGamepadActive()
-			if _gui and _gui.Enabled and not _animating and _snapshot and _snapshot.phase == "Action" and (padMode or not isPointerOverCombatButton(mousePos)) then
+			local modalOpen = (_gui ~= nil and (_gui:FindFirstChild("CardZoomModal") ~= nil or _gui:FindFirstChild("TricksterDrawModal") ~= nil or (_resultModal ~= nil and _resultModal.Visible)))
+			if padMode and _gui and _gui.Enabled and not _animating and _snapshot and not modalOpen then
+				local now = os.clock()
+				if now >= _stickCooldown then
+					for _, gp in UserInputService:GetConnectedGamepads() do
+						for _, st in UserInputService:GetGamepadState(gp) do
+							if st.KeyCode == Enum.KeyCode.Thumbstick1 then
+								local sx, sy = st.Position.X, st.Position.Y
+								if math.abs(sx) > 0.62 and math.abs(sx) >= math.abs(sy) then
+									_qol.padLane = math.clamp(_qol.padLane + (if sx < 0 then -1 else 1), 1, 4)
+									AudioController.PlaySFX("Hover", 1.05, 0.18)
+									refreshPlayerLaneHighlights()
+									_stickCooldown = now + 0.24
+								elseif math.abs(sy) > 0.68 and math.abs(sy) > math.abs(sx) then
+									if sy > 0 then
+										local curMode = CameraController.GetMode()
+										CameraController.SetMode(if curMode == "CombatBoardTopDown" then "CombatBoardEnemyZoom" else "CombatBoardTopDown")
+									else
+										CameraController.SetMode("TableCombat")
+									end
+									_stickCooldown = now + 0.28
+								end
+								break
+							end
+						end
+					end
+				end
+			end
+			if _gui and _gui.Enabled and not _animating and _snapshot and not modalOpen and (padMode or not isPointerOverCombatButton(mousePos)) then
 				local targetKind: string
 				local hitLane: number?
 				if padMode then
@@ -2384,8 +2762,25 @@ function CombatController.Show(snapshot: CombatSnapshot)
 				else
 					targetKind, hitLane = raycastBoardTarget(mousePos)
 				end
-				local newBell = (targetKind == "Bell")
-				local newLane = if targetKind == "Lane" then hitLane else nil
+				local isEnemyHover = (targetKind == "EnemyZoom" or targetKind == "QueueZoom")
+				if _statusLabel and _tutorialHooks == nil and not padMode then
+					if isEnemyHover then
+						_statusLabel.Text = "🔍 Clique na carta do oponente para dar Zoom"
+					elseif _hoveredZoomKind ~= nil then
+						if _snapshot.phase == "Draw" then
+							_statusLabel.Text = "Compre 1 carta do monte ou pegue 1 Esquilo."
+						elseif _sacrificeMode then
+							_statusLabel.Text = "Sacrifício: Clique em uma criatura sua na mesa."
+						elseif _selectedCardUid then
+							_statusLabel.Text = "Passe o mouse nos espaços frontais e clique para invocar."
+						else
+							_statusLabel.Text = "Escolha uma carta da mão ou clique no Sino na mesa."
+						end
+					end
+				end
+				_hoveredZoomKind = if isEnemyHover then targetKind else nil
+				local newBell = (_snapshot.phase == "Action" and targetKind == "Bell")
+				local newLane = if (_snapshot.phase == "Action" and targetKind == "Lane") then hitLane else nil
 				if newBell ~= _hoveredBell then
 					_hoveredBell = newBell
 					set3DBellHighlight(newBell)
@@ -2397,6 +2792,7 @@ function CombatController.Show(snapshot: CombatSnapshot)
 					if newLane then AudioController.PlaySFX("Hover", 1.05, 0.15) end
 				end
 			else
+				_hoveredZoomKind = nil
 				if _hoveredBell then _hoveredBell = false; set3DBellHighlight(false) end
 				if _hoveredLane ~= nil then _hoveredLane = nil; refreshPlayerLaneHighlights() end
 			end
@@ -2492,6 +2888,10 @@ function CombatController.Hide()
 	_hoveredBell = false
 	set3DBellHighlight(false)
 	if _gui then
+		local zModal = _gui:FindFirstChild("CardZoomModal")
+		if zModal then
+			zModal:Destroy()
+		end
 		local tModal = _gui:FindFirstChild("TricksterDrawModal")
 		if tModal then
 			tModal:Destroy()

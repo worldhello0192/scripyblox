@@ -918,7 +918,7 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			DeckService.RemoveCard(player, card.uid)
 			state.completed = true
 			if math.random() < 0.5 then
-				local rareIds = { "BlackGoat", "BlackCat", "Pig", "Peacock" }
+				local rareIds = { "BlackGoat", "BlackCat", "Pig", "Peacock", "TreasureRat", "VaultToad", "KomodoDragon" }
 				local pickId = rareIds[math.random(1, #rareIds)]
 				local rareDef = CardCatalog.Get(pickId) or CardCatalog.GetRareForMap("Greed")
 				if rareDef then

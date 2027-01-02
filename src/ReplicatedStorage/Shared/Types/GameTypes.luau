@@ -168,6 +168,9 @@ export type CombatSnapshot = {
 	mapSinId: string?,
 	sleepingUids: { [string]: boolean }?,
 	bleedingUids: { [string]: boolean }?,
+	shieldedUids: { [string]: boolean }?,
+	burrowedUids: { [string]: boolean }?,
+	pendingTutorPick: boolean?,
 	gold: number?,
 	goldAwarded: number?,
 	blessings: { BlessingId }?,
@@ -226,7 +229,7 @@ export type StatModifier = {
 	source: string,
 }
 
-export type CardRace = "Selvagem" | "Ave" | "Sacrifício" | "Rara" | "Raro" | "Inseto" | "Anfíbio" | "Fome"
+export type CardRace = "Selvagem" | "Ave" | "Sacrifício" | "Rara" | "Raro" | "Inseto" | "Anfíbio" | "Fome" | "Caverna"
 
 export type CardDefinition = {
 	id: string,

@@ -191,6 +191,8 @@ export type CardViewData = {
 	sigils: { string }?,
 	unobtainable: boolean?,
 	isMerged: boolean?,
+	isBurrowed: boolean?,
+	isShielded: boolean?,
 }
 
 export type CardViewHandle = {
@@ -731,6 +733,121 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		add(UDim2.fromScale(0.09, 0.06), UDim2.fromScale(0.58, 0.45), 10, Color3.fromRGB(238, 194, 72), false, 8)
 		add(UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.52, 0.43), 0, PARCHMENT_HIGHLIGHT, true, 8)
 
+	elseif motif == "Armadillo" then
+		-- Tatu-bola: heavy segmented domed armor plates, tapered ears & snout, curled armored tail
+		add(UDim2.fromScale(0.66, 0.44), UDim2.fromScale(0.46, 0.54), 0, INK, true, 2)
+		add(UDim2.fromScale(0.56, 0.34), UDim2.fromScale(0.46, 0.52), 0, accent, true, 3)
+		for _, bandX in { 0.34, 0.46, 0.58 } do
+			add(UDim2.fromScale(0.04, 0.36), UDim2.fromScale(bandX, 0.52), 0, INK, false, 4)
+		end
+		add(UDim2.fromScale(0.22, 0.10), UDim2.fromScale(0.16, 0.64), -24, INK, true, 2)
+		add(UDim2.fromScale(0.24, 0.16), UDim2.fromScale(0.76, 0.56), 12, INK, true, 4)
+		add(UDim2.fromScale(0.10, 0.16), UDim2.fromScale(0.68, 0.38), -14, INK, true, 4)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.78, 0.52), 0, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.10, 0.18), UDim2.fromScale(0.32, 0.78), 0, INK, false, 2)
+		add(UDim2.fromScale(0.10, 0.18), UDim2.fromScale(0.58, 0.78), 0, INK, false, 2)
+
+	elseif motif == "MineMole" then
+		-- Toupeira-da-mina: emerging from dirt mound, stout rounded mole head, star-snout & HUGE digging claws
+		add(UDim2.fromScale(0.84, 0.22), UDim2.fromScale(0.50, 0.78), 0, SHADOW_INK, true, 2)
+		add(UDim2.fromScale(0.46, 0.44), UDim2.fromScale(0.50, 0.52), 0, INK, true, 3)
+		add(UDim2.fromScale(0.34, 0.32), UDim2.fromScale(0.50, 0.54), 0, accent, true, 4)
+		-- Pinkish pointed mole nose + whiskers
+		add(UDim2.fromScale(0.14, 0.12), UDim2.fromScale(0.50, 0.56), 0, Color3.fromRGB(224, 152, 148), true, 5)
+		add(UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.40, 0.46), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.60, 0.46), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		-- Massive side digging claws
+		for _, sideX in { 0.26, 0.74 } do
+			local sign = if sideX < 0.5 then -1 else 1
+			add(UDim2.fromScale(0.14, 0.20), UDim2.fromScale(sideX, 0.68), sign * 24, PARCHMENT, true, 5)
+			add(UDim2.fromScale(0.04, 0.14), UDim2.fromScale(sideX + sign * 0.04, 0.78), sign * 18, PARCHMENT_HIGHLIGHT, false, 6)
+			add(UDim2.fromScale(0.04, 0.14), UDim2.fromScale(sideX - sign * 0.02, 0.79), sign * 10, PARCHMENT_HIGHLIGHT, false, 6)
+		end
+
+	elseif motif == "Boar" then
+		-- Porco-do-mato: bristled ridge back, lowered heavy head, curving white tusks, rugged body
+		add(UDim2.fromScale(0.56, 0.38), UDim2.fromScale(0.44, 0.58), -6, INK, true, 2)
+		add(UDim2.fromScale(0.44, 0.26), UDim2.fromScale(0.44, 0.58), -6, accent, true, 3)
+		for bx = 0.28, 0.58, 0.08 do
+			add(UDim2.fromScale(0.06, 0.14), UDim2.fromScale(bx, 0.36), -18, INK, false, 3)
+		end
+		add(UDim2.fromScale(0.30, 0.28), UDim2.fromScale(0.68, 0.52), 8, INK, true, 4)
+		add(UDim2.fromScale(0.12, 0.14), UDim2.fromScale(0.84, 0.56), 0, PARCHMENT, true, 5)
+		-- Curved upward boar tusks
+		add(UDim2.fromScale(0.06, 0.18), UDim2.fromScale(0.76, 0.46), 34, PARCHMENT_HIGHLIGHT, false, 6)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.68, 0.46), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.08, 0.20), UDim2.fromScale(0.30, 0.78), 0, INK, false, 2)
+		add(UDim2.fromScale(0.08, 0.20), UDim2.fromScale(0.56, 0.78), 0, INK, false, 2)
+
+	elseif motif == "GoldenBeetle" then
+		-- Besouro-dourado: gleaming metallic gold scarab shell, split elytra seam, horned mandibles, 6 legs
+		for _, ly in { 0.42, 0.56, 0.70 } do
+			add(UDim2.fromScale(0.24, 0.05), UDim2.fromScale(0.28, ly), 24, INK, false, 2)
+			add(UDim2.fromScale(0.24, 0.05), UDim2.fromScale(0.72, ly), -24, INK, false, 2)
+		end
+		add(UDim2.fromScale(0.46, 0.54), UDim2.fromScale(0.50, 0.56), 0, INK, true, 3)
+		add(UDim2.fromScale(0.38, 0.46), UDim2.fromScale(0.50, 0.56), 0, accent, true, 4)
+		add(UDim2.fromScale(0.03, 0.44), UDim2.fromScale(0.50, 0.58), 0, INK, false, 5)
+		add(UDim2.fromScale(0.24, 0.14), UDim2.fromScale(0.50, 0.34), 0, INK, true, 5)
+		add(UDim2.fromScale(0.07, 0.18), UDim2.fromScale(0.42, 0.22), -24, accent, false, 6)
+		add(UDim2.fromScale(0.07, 0.18), UDim2.fromScale(0.58, 0.22), 24, accent, false, 6)
+		add(UDim2.fromScale(0.10, 0.12), UDim2.fromScale(0.42, 0.50), -18, PARCHMENT_HIGHLIGHT, true, 5)
+
+	elseif motif == "Magpie" then
+		-- Pega-rabuda: crisp black-and-white pied corvid perched, white shoulder bar, long straight tail
+		add(UDim2.fromScale(0.14, 0.52), UDim2.fromScale(0.26, 0.72), 42, INK, false, 2)
+		add(UDim2.fromScale(0.32, 0.42), UDim2.fromScale(0.48, 0.52), -24, INK, true, 3)
+		-- Signature white belly & wing patch
+		add(UDim2.fromScale(0.18, 0.24), UDim2.fromScale(0.54, 0.56), -14, PARCHMENT_HIGHLIGHT, true, 4)
+		add(UDim2.fromScale(0.14, 0.10), UDim2.fromScale(0.42, 0.46), -24, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.60, 0.30), 0, INK, true, 5)
+		add(UDim2.fromScale(0.18, 0.08), UDim2.fromScale(0.76, 0.30), 6, INK, false, 6)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.64, 0.28), 0, PARCHMENT_HIGHLIGHT, true, 7)
+
+	elseif motif == "TreasureRat" then
+		-- Rato-do-tesouro: sneaky hunched rat with round ears, long curled tail, clutching a gleaming gold coin
+		add(UDim2.fromScale(0.26, 0.10), UDim2.fromScale(0.22, 0.74), -32, INK, true, 2)
+		add(UDim2.fromScale(0.42, 0.36), UDim2.fromScale(0.46, 0.62), 0, INK, true, 3)
+		add(UDim2.fromScale(0.32, 0.28), UDim2.fromScale(0.46, 0.62), 0, SHADOW_INK, true, 4)
+		add(UDim2.fromScale(0.14, 0.16), UDim2.fromScale(0.48, 0.30), -10, INK, true, 4)
+		add(UDim2.fromScale(0.14, 0.16), UDim2.fromScale(0.62, 0.32), 14, INK, true, 4)
+		add(UDim2.fromScale(0.28, 0.20), UDim2.fromScale(0.62, 0.44), 12, INK, true, 5)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.64, 0.41), 0, Color3.fromRGB(255, 224, 92), true, 6)
+		-- Shiny gold coin clutched in front paws
+		add(UDim2.fromScale(0.24, 0.24), UDim2.fromScale(0.70, 0.64), 0, accent, true, 6)
+		add(UDim2.fromScale(0.12, 0.12), UDim2.fromScale(0.70, 0.64), 0, PARCHMENT_HIGHLIGHT, true, 7)
+
+	elseif motif == "VaultToad" then
+		-- Sapo-cofre: heavy armored iron-and-gold vault toad with metallic padlock belly & bulging golden eyes
+		add(UDim2.fromScale(0.64, 0.50), UDim2.fromScale(0.50, 0.58), 0, INK, true, 2)
+		add(UDim2.fromScale(0.54, 0.40), UDim2.fromScale(0.50, 0.60), 0, Color3.fromRGB(78, 72, 62), true, 3)
+		-- Brass padlock plate on chest
+		add(UDim2.fromScale(0.28, 0.24), UDim2.fromScale(0.50, 0.64), 0, accent, false, 4)
+		add(UDim2.fromScale(0.07, 0.12), UDim2.fromScale(0.50, 0.64), 0, INK, true, 5)
+		-- Bulging golden frog eyes
+		add(UDim2.fromScale(0.17, 0.17), UDim2.fromScale(0.36, 0.34), 0, INK, true, 5)
+		add(UDim2.fromScale(0.17, 0.17), UDim2.fromScale(0.64, 0.34), 0, INK, true, 5)
+		add(UDim2.fromScale(0.11, 0.11), UDim2.fromScale(0.36, 0.34), 0, accent, true, 6)
+		add(UDim2.fromScale(0.11, 0.11), UDim2.fromScale(0.64, 0.34), 0, accent, true, 6)
+		add(UDim2.fromScale(0.06, 0.03), UDim2.fromScale(0.36, 0.34), 0, INK, false, 7)
+		add(UDim2.fromScale(0.06, 0.03), UDim2.fromScale(0.64, 0.34), 0, INK, false, 7)
+
+	elseif motif == "KomodoDragon" then
+		-- Dragão-de-komodo: menacing heavy lizard skull & scaled neck, forked crimson tongue, clawed legs
+		add(UDim2.fromScale(0.58, 0.30), UDim2.fromScale(0.42, 0.64), -14, INK, true, 2)
+		add(UDim2.fromScale(0.46, 0.20), UDim2.fromScale(0.42, 0.64), -14, accent, true, 3)
+		add(UDim2.fromScale(0.34, 0.22), UDim2.fromScale(0.66, 0.42), 6, INK, true, 4)
+		add(UDim2.fromScale(0.24, 0.14), UDim2.fromScale(0.66, 0.42), 6, accent, true, 5)
+		-- Forked tongue & fierce amber eye
+		add(UDim2.fromScale(0.18, 0.04), UDim2.fromScale(0.86, 0.44), 10, ThemeConfig.Colors.BloodCrimson, false, 6)
+		add(UDim2.fromScale(0.06, 0.05), UDim2.fromScale(0.68, 0.38), 0, Color3.fromRGB(255, 198, 56), true, 6)
+		-- Dorsal ridge scales
+		for sx = 0.28, 0.56, 0.09 do
+			add(UDim2.fromScale(0.06, 0.08), UDim2.fromScale(sx, 0.48), 45, PARCHMENT, false, 4)
+		end
+		add(UDim2.fromScale(0.10, 0.20), UDim2.fromScale(0.30, 0.80), -12, INK, false, 3)
+		add(UDim2.fromScale(0.10, 0.20), UDim2.fromScale(0.56, 0.80), 12, INK, false, 3)
+
 	else
 		-- Esquilo: classic Inscryption SQUIRREL side silhouette with S-curved upright bushy tail
 		add(UDim2.fromScale(0.24, 0.46), UDim2.fromScale(0.30, 0.46), -18, INK, true, 2)
@@ -961,6 +1078,70 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 		local existingBan = root:FindFirstChild("UnobtainableSymbol")
 		if existingBan then
 			existingBan:Destroy()
+		end
+		local existingBurrow = root:FindFirstChild("BurrowedBackOverlay")
+		if existingBurrow then
+			existingBurrow:Destroy()
+		end
+		local existingShield = root:FindFirstChild("SafetyShieldOverlay")
+		if existingShield then
+			existingShield:Destroy()
+		end
+		if data.isBurrowed then
+			local burrowOverlay = Instance.new("Frame")
+			burrowOverlay.Name = "BurrowedBackOverlay"
+			burrowOverlay.Size = UDim2.fromScale(1, 1)
+			burrowOverlay.BackgroundColor3 = Color3.fromRGB(26, 18, 14)
+			burrowOverlay.BorderSizePixel = 0
+			burrowOverlay.ZIndex = 20
+			burrowOverlay.Parent = root
+			Instance.new("UICorner", burrowOverlay).CornerRadius = UDim.new(0, 6)
+
+			local bStroke = Instance.new("UIStroke")
+			bStroke.Color = Color3.fromRGB(214, 172, 112)
+			bStroke.Thickness = 2.4
+			bStroke.Parent = burrowOverlay
+
+			local centerSeal = Instance.new("Frame")
+			centerSeal.Size = UDim2.fromOffset(74, 74)
+			centerSeal.Position = UDim2.fromScale(0.5, 0.46)
+			centerSeal.AnchorPoint = Vector2.new(0.5, 0.5)
+			centerSeal.BackgroundColor3 = Color3.fromRGB(38, 22, 16)
+			centerSeal.BorderSizePixel = 0
+			centerSeal.ZIndex = 21
+			centerSeal.Parent = burrowOverlay
+			SeloIconRenderer.DrawIcon(centerSeal, "Cavar")
+
+			local burrowLbl = Instance.new("TextLabel")
+			burrowLbl.Size = UDim2.new(0.90, 0, 0, 26)
+			burrowLbl.Position = UDim2.fromScale(0.5, 0.78)
+			burrowLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+			burrowLbl.BackgroundTransparency = 1
+			burrowLbl.Font = ThemeConfig.Fonts.Title
+			burrowLbl.Text = "⛏ ENTERRADA"
+			burrowLbl.TextColor3 = Color3.fromRGB(234, 198, 138)
+			burrowLbl.TextScaled = true
+			burrowLbl.ZIndex = 22
+			burrowLbl.Parent = burrowOverlay
+		end
+		if data.isShielded then
+			local shOv = Instance.new("Frame")
+			shOv.Name = "SafetyShieldOverlay"
+			shOv.Size = UDim2.new(1, 10, 1, 10)
+			shOv.Position = UDim2.fromScale(0.5, 0.5)
+			shOv.AnchorPoint = Vector2.new(0.5, 0.5)
+			shOv.BackgroundColor3 = Color3.fromRGB(28, 124, 244)
+			shOv.BackgroundTransparency = 0.82
+			shOv.BorderSizePixel = 0
+			shOv.ZIndex = 19
+			shOv.Parent = root
+			Instance.new("UICorner", shOv).CornerRadius = UDim.new(0, 8)
+			local shSt = Instance.new("UIStroke")
+			shSt.Name = "ShieldStroke"
+			shSt.Color = Color3.fromRGB(68, 212, 255)
+			shSt.Thickness = 4.2
+			shSt.Transparency = 0.15
+			shSt.Parent = shOv
 		end
 		if data.unobtainable or data.race == "Fome" then
 			local banLbl = Instance.new("TextLabel")

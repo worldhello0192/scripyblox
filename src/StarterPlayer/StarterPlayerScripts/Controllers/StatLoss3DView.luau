@@ -924,7 +924,7 @@ function StatLoss3DView.Render(
 		if token ~= _runToken or _busy or not _canClickTomb then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+		if input.KeyCode == Enum.KeyCode.ButtonA then
 			AudioController.PlaySFX("Confirm", 0.95, 0.4)
 			task.spawn(runTombSequence)
 			return

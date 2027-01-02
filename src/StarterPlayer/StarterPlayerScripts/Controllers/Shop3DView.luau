@@ -13,6 +13,7 @@ local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
+local GamepadController = require(script.Parent.GamepadController)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
@@ -170,6 +171,7 @@ function Shop3DView.Render(
 	stageContainer.Visible = true
 	Shop3DView.SetDioramaVisible(true)
 	CameraController.SetMode("ShopTopDown")
+	GamepadController.ClearFocus()
 
 	local shop = getShopModel()
 	local cardsFolder = if shop then shop:FindFirstChild("ShopCards3D") else nil
@@ -455,12 +457,30 @@ function Shop3DView.Render(
 		end
 	end
 
+	local stickCooldown = 0
 	_hoverConn = RunService.RenderStepped:Connect(function()
 		if not stageContainer.Visible or _buying then
 			return
 		end
-		if string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad" then
+		if GamepadController.IsGamepadActive() then
 			applyHoverToIndex(padIdx)
+			local now = os.clock()
+			if #_cards > 0 and now >= stickCooldown then
+				for _, state in UserInputService:GetGamepadState(Enum.UserInputType.Gamepad1) do
+					if state.KeyCode == Enum.KeyCode.Thumbstick1 then
+						local x, y = state.Position.X, state.Position.Y
+						if math.abs(x) > 0.6 or math.abs(y) > 0.6 then
+							local delta = if math.abs(x) >= math.abs(y)
+								then (if x < 0 then -1 else 1)
+								else (if y > 0 then -4 else 4)
+							padIdx = ((padIdx - 1 + delta) % #_cards) + 1
+							applyHoverToIndex(padIdx)
+							stickCooldown = now + 0.24
+						end
+						break
+					end
+				end
+			end
 			return
 		end
 		local pos = UserInputService:GetMouseLocation()
@@ -479,7 +499,7 @@ function Shop3DView.Render(
 			Shop3DView.Cleanup()
 			onExitDone()
 			return
-		elseif kc == Enum.KeyCode.ButtonA and not gameProcessed then
+		elseif kc == Enum.KeyCode.ButtonA then
 			tryBuyCardAt(padIdx)
 			return
 		elseif #_cards > 0 and (kc == Enum.KeyCode.DPadLeft or kc == Enum.KeyCode.DPadRight or kc == Enum.KeyCode.DPadUp or kc == Enum.KeyCode.DPadDown or kc == Enum.KeyCode.ButtonL1 or kc == Enum.KeyCode.ButtonR1) then

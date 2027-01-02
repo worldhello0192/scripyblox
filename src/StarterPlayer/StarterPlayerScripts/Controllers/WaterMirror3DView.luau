@@ -858,7 +858,7 @@ function WaterMirror3DView.Render(
 		if token ~= _runToken or _busy or not _canClickMirror then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+		if input.KeyCode == Enum.KeyCode.ButtonA then
 			AudioController.PlaySFX("Confirm", 1.05, 0.4)
 			task.spawn(openMirrorSelection)
 			return
