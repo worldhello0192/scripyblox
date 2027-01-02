@@ -25,6 +25,7 @@ local SIN_SIGIL_COLORS: { [string]: { light: Color3, dark: Color3 } } = {
 	["Pecado da Avareza"] = { light = Color3.fromRGB(255, 236, 36), dark = Color3.fromRGB(152, 72, 2) },
 	["Toque de Midas"] = { light = Color3.fromRGB(255, 224, 28), dark = Color3.fromRGB(132, 62, 0) },
 	["Romeu e Julieta"] = { light = Color3.fromRGB(255, 112, 198), dark = Color3.fromRGB(148, 40, 224) },
+	Chamariz = { light = Color3.fromRGB(255, 232, 48), dark = Color3.fromRGB(255, 114, 16) },
 }
 
 local function isNegativeSelo(seloId: string): boolean
@@ -445,6 +446,15 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.65, 0.40), 0, rjPurple, true)
 		part(UDim2.fromScale(0.48, 0.48), UDim2.fromScale(0.50, 0.56), 45, rjPink)
 		part(UDim2.fromScale(0.20, 0.20), UDim2.fromScale(0.50, 0.46), 45, PATCH_REST_BG, false, 1, false)
+	elseif seloId == "Chamariz" then
+		-- Vibrant yellow-to-orange glowing 3-spire royal crown
+		local crownGold = Color3.fromRGB(255, 232, 64)
+		local crownOrange = Color3.fromRGB(255, 126, 24)
+		part(UDim2.fromScale(0.76, 0.22), UDim2.fromScale(0.50, 0.72), 0, crownOrange)
+		part(UDim2.fromScale(0.16, 0.42), UDim2.fromScale(0.20, 0.46), -14, crownGold)
+		part(UDim2.fromScale(0.18, 0.54), UDim2.fromScale(0.50, 0.40), 0, crownGold)
+		part(UDim2.fromScale(0.16, 0.42), UDim2.fromScale(0.80, 0.46), 14, crownGold)
+		part(UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.50, 0.72), 45, Color3.fromRGB(255, 248, 210), false, 1)
 	else
 		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.5, 0.5), 45, col)
 	end

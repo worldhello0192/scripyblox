@@ -19,6 +19,7 @@ local CostCardChoiceView = require(script.Parent.CostCardChoiceView)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
 local GamepadController = require(script.Parent.GamepadController)
 local GreedChest3DView = require(script.Parent.GreedChest3DView)
+local Jealousy3DView = require(script.Parent.Jealousy3DView)
 local MagicCave3DView = require(script.Parent.MagicCave3DView)
 local Merge3DView = require(script.Parent.Merge3DView)
 local MinerToll3DView = require(script.Parent.MinerToll3DView)
@@ -570,6 +571,7 @@ local function cleanupAllEventViews()
 	CostCardChoiceView.Cleanup()
 	MagicCave3DView.Cleanup()
 	RomeoJuliet3DView.Cleanup()
+	Jealousy3DView.Cleanup()
 end
 
 local function renderEvent(snap: ActiveEventSnapshot)
@@ -642,6 +644,9 @@ local function renderEvent(snap: ActiveEventSnapshot)
 		elseif snap.kind == "RomeoJuliet" then
 			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
 			RomeoJuliet3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "Jealousy" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			Jealousy3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
 		end
 	end
 

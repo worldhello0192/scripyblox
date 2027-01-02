@@ -58,6 +58,8 @@ local function getSinCardGlowColors(card: CardInstance): { light: Color3, dark: 
 	end
 	if card.sigils ~= nil and table.find(card.sigils, "Romeu e Julieta") ~= nil then
 		return { light = Color3.fromRGB(255, 118, 212), dark = Color3.fromRGB(154, 42, 224) }
+	elseif card.sigils ~= nil and table.find(card.sigils, "Chamariz") ~= nil then
+		return { light = Color3.fromRGB(255, 232, 62), dark = Color3.fromRGB(255, 118, 22) }
 	end
 	return nil
 end
@@ -144,8 +146,10 @@ type BoardCard3D = {
 	hasShield: boolean?,
 	isBurrowed: boolean?,
 	hasInvest: boolean?,
+	isAttacking: boolean?,
 	shieldHalo: Part?,
 	investHalo: Part?,
+	rjHalo: Part?,
 }
 
 local CombatController = {}
@@ -766,6 +770,9 @@ local function render3DCardAtSlot(
 		if prev.investHalo and prev.investHalo.Parent then
 			prev.investHalo:Destroy()
 		end
+		if prev.rjHalo and prev.rjHalo.Parent then
+			prev.rjHalo:Destroy()
+		end
 		if prev.part.Parent then
 			prev.part:Destroy()
 		end
@@ -821,18 +828,28 @@ local function render3DCardAtSlot(
 	backFrame.Parent = backGui
 	CardView.BuildMysticCardBack(backFrame, 2, nil)
 
-	if card.sigils ~= nil and table.find(card.sigils, "Romeu e Julieta") ~= nil then
-		local rjHalo = Instance.new("Part")
-		rjHalo.Name = `RomeoJulietNeonHalo_{lane}`
-		rjHalo.Anchored = true
-		rjHalo.CanCollide = false
-		rjHalo.CanQuery = false
-		rjHalo.Material = Enum.Material.Neon
-		rjHalo.Color = Color3.fromRGB(255, 102, 212)
-		rjHalo.Transparency = 0.48
-		rjHalo.Size = Vector3.new(1.32, 0.026, 1.04)
-		rjHalo.CFrame = baseCF - Vector3.new(0, 0.017, 0)
-		rjHalo.Parent = part
+	local rjHalo: Part? = nil
+	local hasRJ = card.sigils ~= nil and table.find(card.sigils, "Romeu e Julieta") ~= nil
+	local hasChamariz = card.sigils ~= nil and table.find(card.sigils, "Chamariz") ~= nil
+	if hasRJ or hasChamariz then
+		local halo = Instance.new("Part")
+		halo.Name = `CardAuraHalo_{lane}`
+		halo.Anchored = false
+		halo.Massless = true
+		halo.CanCollide = false
+		halo.CanQuery = false
+		halo.Material = Enum.Material.Neon
+		halo.Color = if hasRJ then Color3.fromRGB(255, 102, 212) else Color3.fromRGB(255, 224, 58)
+		halo.Transparency = 0.44
+		halo.Size = part.Size + Vector3.new(0.08, -0.024, 0.08)
+		halo.CFrame = baseCF
+		halo.Parent = part
+
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = part
+		weld.Part1 = halo
+		weld.Parent = halo
+		rjHalo = halo
 	end
 
 	local shieldHalo: Part? = nil
@@ -1125,6 +1142,7 @@ local function render3DCardAtSlot(
 		hasInvest = hasInvest,
 		shieldHalo = shieldHalo,
 		investHalo = investHalo,
+		rjHalo = rjHalo,
 	}
 end
 
@@ -1193,6 +1211,7 @@ local function animate3DSlotAttack(card3D: BoardCard3D?, dirZ: number, isDirect:
 	if not card3D or not card3D.part.Parent then
 		return
 	end
+	card3D.isAttacking = true
 	local orig = card3D.baseCFrame
 	local origRot = orig - orig.Position
 	local dz = if isDirect then dirZ * 1.48 else dirZ
@@ -1232,6 +1251,7 @@ local function animate3DSlotAttack(card3D: BoardCard3D?, dirZ: number, isDirect:
 	})
 	ret:Play()
 	ret.Completed:Wait()
+	card3D.isAttacking = false
 end
 
 local function animate3DCardBurn(card3D: BoardCard3D?, isSacrifice: boolean?, bloodAmount: number?)
@@ -1240,6 +1260,9 @@ local function animate3DCardBurn(card3D: BoardCard3D?, isSacrifice: boolean?, bl
 	end
 	if card3D.shieldHalo and card3D.shieldHalo.Parent then
 		card3D.shieldHalo:Destroy()
+	end
+	if card3D.rjHalo and card3D.rjHalo.Parent then
+		card3D.rjHalo:Destroy()
 	end
 	local part = card3D.part
 	part.CanQuery = false
@@ -1281,6 +1304,9 @@ local function animate3DCardDevour(card3D: BoardCard3D?, feederSlotPart: BasePar
 	end
 	if card3D.shieldHalo and card3D.shieldHalo.Parent then
 		card3D.shieldHalo:Destroy()
+	end
+	if card3D.rjHalo and card3D.rjHalo.Parent then
+		card3D.rjHalo:Destroy()
 	end
 	local part = card3D.part
 	part.CanQuery = false
@@ -2218,6 +2244,8 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 						then Color3.fromRGB(255, 224, 68)
 						elseif ev.sigil == "Romeu e Julieta"
 						then Color3.fromRGB(255, 112, 214)
+						elseif ev.sigil == "Chamariz"
+						then Color3.fromRGB(255, 218, 56)
 						else ThemeConfig.Colors.CandleAmber
 					spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.28, 0), ev.sigil .. "!", popCol)
 					if (ev.sigil == "Quebra-nozes" or ev.sigil == "Renda" or ev.sigil == "Vasculhador" or ev.sigil == "Bolsa de Moedas") and (ev.amount or 0) > 0 and ev.side == "Player" then
@@ -4717,7 +4745,7 @@ function CombatController.Show(snapshot: CombatSnapshot)
 			-- Armadillo Safety Shield: trembling neon blue/dark-blue aura on 3D board cards
 			for _, store in { _playerCards3D, _enemyCards3D } do
 				for _, bCard in store do
-					if bCard and bCard.part.Parent and bCard.hasShield then
+					if bCard and bCard.part.Parent and bCard.hasShield and not bCard.isAttacking then
 						local trembleX = math.sin(_elapsed * 32 + bCard.lane) * 0.018
 						local trembleZ = math.cos(_elapsed * 26 + bCard.lane) * 0.012
 						bCard.part.CFrame = bCard.baseCFrame + Vector3.new(trembleX, 0.015, trembleZ)

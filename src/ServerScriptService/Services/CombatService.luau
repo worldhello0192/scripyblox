@@ -495,6 +495,7 @@ local function getEffectiveAttack(state: CombatState, side: "Player" | "Enemy", 
 			local ally = ownLanes[adj]
 			if ally then
 				atk += SigilSystem.CountSigil(ally, "Coragem")
+				atk -= SigilSystem.CountSigil(ally, "Chamariz")
 			end
 		end
 	end

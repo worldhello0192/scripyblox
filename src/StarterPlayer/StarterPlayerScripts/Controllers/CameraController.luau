@@ -28,6 +28,8 @@ export type CameraMode =
 	| "MergeDeckPick"
 	| "RomeoJulietFocus"
 	| "RomeoJulietDeckPick"
+	| "JealousyFocus"
+	| "JealousyDeckPick"
 	| "ShredFocus"
 	| "ShredDeckPick"
 	| "ShredZoom"
@@ -75,9 +77,12 @@ local _mossFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.95, 3.85), Vector3.new(0
 -- [Merge] Stone fusion altar surrounded by glowing mushrooms + two orange-yellow arrows
 local _mergeFocusCFrame = CFrame.lookAt(Vector3.new(0, 6.22, 3.55), Vector3.new(0, 3.95, -0.08))
 local _mergeDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
--- [RomeoJuliet] Pink-lit twilight forest & sculpted heart altar for 2 cards + red fireflies
-local _romeoJulietFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.95, 3.85), Vector3.new(0, 3.92, -0.05))
+-- [RomeoJuliet] Pink-lit twilight forest & sculpted heart altar for 2 standing cards + red fireflies
+local _romeoJulietFocusCFrame = CFrame.lookAt(Vector3.new(0, 6.05, 4.10), Vector3.new(0, 4.35, 0.0))
 local _romeoJulietDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
+-- [Jealousy] Black-purple mist + magenta crown hovering above a single featured card
+local _jealousyFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.88, 4.05), Vector3.new(0, 4.42, -0.05))
+local _jealousyDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.20, 2.75), Vector3.new(0, 3.58, 0.90))
 -- [Shred] Bone altar stone monolith & 4 flanking pillars + candle + looming eyes
 local _shredFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.75, 4.10), Vector3.new(0, 4.05, -0.35))
 local _shredDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
@@ -218,6 +223,10 @@ function CameraController.SetMode(mode: CameraMode)
 		_targetBaseCFrame = _romeoJulietFocusCFrame
 	elseif mode == "RomeoJulietDeckPick" then
 		_targetBaseCFrame = _romeoJulietDeckPickCFrame
+	elseif mode == "JealousyFocus" then
+		_targetBaseCFrame = _jealousyFocusCFrame
+	elseif mode == "JealousyDeckPick" then
+		_targetBaseCFrame = _jealousyDeckPickCFrame
 	elseif mode == "ShredFocus" then
 		_targetBaseCFrame = _shredFocusCFrame
 	elseif mode == "ShredDeckPick" then
@@ -326,9 +335,9 @@ function CameraController.Start()
 			then 52
 			elseif _mode == "ShredZoom" or _mode == "StatLossZoom"
 			then 38
-			elseif _mode == "CampfireFocus" or _mode == "BanquetFocus" or _mode == "MossFocus" or _mode == "MergeFocus" or _mode == "RomeoJulietFocus" or _mode == "ShredFocus" or _mode == "StatLossFocus" or _mode == "WaterMirrorFocus"
+			elseif _mode == "CampfireFocus" or _mode == "BanquetFocus" or _mode == "MossFocus" or _mode == "MergeFocus" or _mode == "RomeoJulietFocus" or _mode == "JealousyFocus" or _mode == "ShredFocus" or _mode == "StatLossFocus" or _mode == "WaterMirrorFocus"
 			then 52
-			elseif _mode == "CampfireDeckPick" or _mode == "BanquetDeckPick" or _mode == "MergeDeckPick" or _mode == "RomeoJulietDeckPick" or _mode == "ShredDeckPick"
+			elseif _mode == "CampfireDeckPick" or _mode == "BanquetDeckPick" or _mode == "MergeDeckPick" or _mode == "RomeoJulietDeckPick" or _mode == "JealousyDeckPick" or _mode == "ShredDeckPick"
 			then 55
 			elseif _mode == "TableMap"
 			then 48

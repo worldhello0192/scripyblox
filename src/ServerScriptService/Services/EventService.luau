@@ -162,7 +162,11 @@ local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 	},
 	RomeoJuliet = {
 		title = "Romeu e Julieta",
-		description = "Entrelace duas criaturas de qualquer raça sob a floresta rosada (-1 custo, +1 ATQ/+1 VIDA), mas a morte de uma sela o destino da outra.",
+		description = "Entrelace duas criaturas de qualquer raça sob a floresta rosada (-1 Sangue/Osso ou -4 Ouro, +1 ATQ/+1 VIDA), mas a morte de uma sela o destino da outra.",
+	},
+	Jealousy = {
+		title = "Ciúme",
+		description = "Coroe uma criatura sob a coroa magenta com o selo Chamariz (+1 ATQ, +2 VIDA), despertando inveja (-1 ATQ) nas aliadas adjacentes.",
 	},
 }
 
@@ -293,6 +297,9 @@ local function pickGeneralEventKind(player: Player): EventKind
 	if eligibleRJCount >= 2 then
 		table.insert(candidates, { kind = "RomeoJuliet", weight = 20 })
 	end
+	if eligibleRJCount >= 1 then
+		table.insert(candidates, { kind = "Jealousy", weight = 20 })
+	end
 
 	-- Prevent back-to-back negative events (bad luck protection)
 	if consecutiveNeg < AntiLuckConfig.Events.MaxConsecutiveNegativeEvents then
@@ -347,6 +354,7 @@ local SIN_EXCLUSIVE_BY_LABEL: { [string]: EventKind } = {
 	["Altar do Julgamento"] = "JudgmentAltar",
 	["Forja em Brasas"] = "EmberForge",
 	["Romeu e Julieta"] = "RomeoJuliet",
+	["Ciúme"] = "Jealousy",
 }
 
 local CAVE_BLESSINGS: { BlessingInfo } = {
@@ -729,7 +737,8 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			local pairId = HttpService:GenerateGUID(false)
 			for _, bonded in { cardA, cardB } do
 				bonded.bondGroupId = pairId
-				bonded.cost = math.max(0, bonded.cost - 1)
+				local discount = if bonded.resourceType == "Gold" then 4 else 1
+				bonded.cost = math.max(0, bonded.cost - discount)
 				if bonded.cost == 0 and bonded.resourceType ~= "Free" then
 					bonded.resourceType = "Free"
 				end
@@ -745,7 +754,45 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			end
 
 			state.completed = true
-			state.resultMessage = `Juramento selado! {cardA.name} e {cardB.name} agora partilham o destino (-1 custo, +1 ATQ/+1 VIDA).`
+			state.resultMessage = `Juramento selado! {cardA.name} e {cardB.name} agora partilham o destino.`
+			return true, buildSnapshot(player, state)
+		end
+	elseif state.kind == "Jealousy" then
+		if action == "NoTargetLeave" then
+			local eligibleCount = 0
+			for _, c in deck.cards do
+				if isEligibleRomeoJulietCard(c) then
+					eligibleCount += 1
+				end
+			end
+			if eligibleCount >= 1 then
+				return false, "Escolha uma carta para receber a Coroa do Chamariz."
+			end
+			state.completed = true
+			state.resultMessage = "Não há criaturas elegíveis no baralho para receber a coroa."
+			return true, buildSnapshot(player, state)
+		elseif action == "ApplyJealousy" then
+			local uid = payload.cardUid
+			if type(uid) ~= "string" then
+				return false, "Escolha uma criatura."
+			end
+			local target = DeckService.FindCard(player, uid)
+			if not target or not isEligibleRomeoJulietCard(target) then
+				return false, "Esquilos, objetos e Pecados Capitais não podem receber o Chamariz."
+			end
+
+			target.attack += 1
+			target.maxHealth += 2
+			target.currentHealth += 2
+			if not table.find(target.sigils, "Chamariz") then
+				table.insert(target.sigils, "Chamariz")
+			end
+			if not table.find(target.permanentModifiers, "Jealousy") then
+				table.insert(target.permanentModifiers, "Jealousy")
+			end
+
+			state.completed = true
+			state.resultMessage = `{target.name} foi coroada com Chamariz (+1 ATQ, +2 VIDA)!`
 			return true, buildSnapshot(player, state)
 		end
 	elseif state.kind == "Shred" then

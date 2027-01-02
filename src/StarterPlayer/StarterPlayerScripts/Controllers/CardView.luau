@@ -79,6 +79,9 @@ local function ensureSeloTracker()
 							if c3d.sgui.Face == Enum.NormalId.Back then
 								u = 0.5 - (localHit.X / math.max(0.01, sz.X))
 								v = 0.5 - (localHit.Y / math.max(0.01, sz.Y))
+							elseif c3d.sgui.Face == Enum.NormalId.Front then
+								u = 0.5 + (localHit.X / math.max(0.01, sz.X))
+								v = 0.5 - (localHit.Y / math.max(0.01, sz.Y))
 							else
 								u = 0.5 - (localHit.Z / math.max(0.01, sz.Z))
 								v = 0.5 + (localHit.X / math.max(0.01, sz.X))
@@ -87,15 +90,15 @@ local function ensureSeloTracker()
 							local pxY = v * c3d.sgui.CanvasSize.Y
 
 							local sigRow = c3d.root:FindFirstChild("SigilsRow")
-							if sigRow then
-								for _, b in _activeBadges do
-									if b.badge.Parent == sigRow then
-										local bp = b.badge.AbsolutePosition
-										local bs = b.badge.AbsoluteSize
-										if pxX >= bp.X - 7 and pxX <= bp.X + bs.X + 7 and pxY >= bp.Y - 7 and pxY <= bp.Y + bs.Y + 7 then
-											nextHovered3D = b
-											break
-										end
+							local artSlotInst = c3d.root:FindFirstChild("ArtSlot")
+							local sigArtLayer = if artSlotInst then artSlotInst:FindFirstChild("SigilsArtLayer") else nil
+							for _, b in _activeBadges do
+								if b.badge.Parent and (b.badge.Parent == sigRow or b.badge.Parent == sigArtLayer) then
+									local bp = b.badge.AbsolutePosition
+									local bs = b.badge.AbsoluteSize
+									if pxX >= bp.X - 7 and pxX <= bp.X + bs.X + 7 and pxY >= bp.Y - 7 and pxY <= bp.Y + bs.Y + 7 then
+										nextHovered3D = b
+										break
 									end
 								end
 							end
@@ -1494,7 +1497,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	local atkLabel = Instance.new("TextLabel")
 	atkLabel.Name = "AttackLabel"
-	atkLabel.Size = UDim2.new(0.34, 0, 0.19, 0)
+	atkLabel.Size = UDim2.new(0.30, 0, 0.19, 0)
 	atkLabel.Position = UDim2.new(0.05, 0, 0.95, 0)
 	atkLabel.AnchorPoint = Vector2.new(0, 1)
 	atkLabel.BackgroundColor3 = INK
@@ -1513,7 +1516,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	local hpLabel = Instance.new("TextLabel")
 	hpLabel.Name = "HealthLabel"
-	hpLabel.Size = UDim2.new(0.34, 0, 0.19, 0)
+	hpLabel.Size = UDim2.new(0.30, 0, 0.19, 0)
 	hpLabel.Position = UDim2.new(0.95, 0, 0.95, 0)
 	hpLabel.AnchorPoint = Vector2.new(1, 1)
 	hpLabel.BackgroundColor3 = ThemeConfig.Colors.BloodCrimson
@@ -1617,22 +1620,56 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 				ch:Destroy()
 			end
 		end
+		local sigilsArtLayer = artButton:FindFirstChild("SigilsArtLayer") :: Frame?
+		if not sigilsArtLayer then
+			local nl = Instance.new("Frame")
+			nl.Name = "SigilsArtLayer"
+			nl.Size = UDim2.fromScale(1, 1)
+			nl.BackgroundTransparency = 1
+			nl.ZIndex = if is3DSurface then 7 else 60
+			nl.Parent = artButton
+			sigilsArtLayer = nl
+		else
+			sigilsArtLayer:ClearAllChildren()
+		end
 		root:SetAttribute("CardSigils", if data.sigils and #data.sigils > 0 then table.concat(data.sigils, "|") else "")
 		if data.sigils and #data.sigils > 0 then
 			local count = #data.sigils
-			local badgePx = if count <= 1 then 31 elseif count == 2 then 25 else 20
+			local cornerSpots = {
+				{ x = 0.15, y = 0.80, rot = -5 },
+				{ x = 0.85, y = 0.80, rot = 5 },
+				{ x = 0.15, y = 0.20, rot = 4 },
+				{ x = 0.85, y = 0.20, rot = -4 },
+				{ x = 0.50, y = 0.20, rot = 0 },
+				{ x = 0.50, y = 0.80, rot = 0 },
+			}
 			for idx, sigilId in data.sigils do
 				local badge = Instance.new("TextButton")
 				badge.Name = "SigilBadge_" .. sigilId
-				badge.Size = UDim2.fromOffset(badgePx, badgePx)
 				badge.BackgroundColor3 = Color3.fromRGB(38, 22, 16)
 				badge.BorderSizePixel = 0
 				badge.Text = ""
 				badge.AutoButtonColor = false
 				badge.Selectable = false
 				badge.Active = not is3DSurface
-				badge.ZIndex = if is3DSurface then 6 else 59
-				badge.Parent = sigilsRow
+
+				if idx == 1 then
+					-- Slot 1 fits cleanly in the bottom center gap between ATK and HP
+					local rowPx = if count <= 1 then 30 else 28
+					badge.Size = UDim2.fromOffset(rowPx, rowPx)
+					badge.ZIndex = if is3DSurface then 6 else 59
+					badge.Parent = sigilsRow
+				else
+					-- Extra selos neatly stitched onto non-overlapping artwork corners (never covering ATK or HP!)
+					local spot = cornerSpots[idx - 1] or cornerSpots[((idx - 2) % #cornerSpots) + 1]
+					local patchPx = if count <= 3 then 26 else 22
+					badge.Size = UDim2.fromOffset(patchPx, patchPx)
+					badge.Position = UDim2.fromScale(spot.x, spot.y)
+					badge.AnchorPoint = Vector2.new(0.5, 0.5)
+					badge.Rotation = spot.rot
+					badge.ZIndex = if is3DSurface then 7 else 60
+					badge.Parent = sigilsArtLayer
+				end
 
 				SeloIconRenderer.DrawIcon(badge, sigilId)
 
@@ -1764,6 +1801,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			existingRjGlow:Destroy()
 		end
 		local hasRomeoJuliet = data.sigils ~= nil and table.find(data.sigils, "Romeu e Julieta") ~= nil
+		local hasChamariz = data.sigils ~= nil and table.find(data.sigils, "Chamariz") ~= nil
 
 		local existingGoldGrad = root:FindFirstChild("GoldStatueGradient")
 		if existingGoldGrad then
@@ -1786,9 +1824,9 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			root.BackgroundColor3 = Color3.fromRGB(218, 184, 102)
 			stroke.Color = Color3.fromRGB(168, 118, 28)
 			stroke.Thickness = 2.8
-		elseif hasRomeoJuliet then
+		elseif hasRomeoJuliet or hasChamariz then
 			root.BackgroundColor3 = PARCHMENT
-			stroke.Color = Color3.fromRGB(255, 92, 206)
+			stroke.Color = if hasRomeoJuliet then Color3.fromRGB(255, 92, 206) else Color3.fromRGB(255, 220, 62)
 			stroke.Thickness = 3.2
 			local rjGlow = Instance.new("Frame")
 			rjGlow.Name = "RomeoJulietNeonGlow"
@@ -1802,17 +1840,23 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			Instance.new("UICorner", rjGlow).CornerRadius = UDim.new(0, 8)
 			local rjStroke = Instance.new("UIStroke")
 			rjStroke.Name = "RomeoJulietGlowStroke"
-			rjStroke.Color = Color3.fromRGB(255, 112, 218)
+			rjStroke.Color = if hasRomeoJuliet then Color3.fromRGB(255, 112, 218) else Color3.fromRGB(255, 226, 56)
 			rjStroke.Thickness = 4.2
 			rjStroke.Transparency = 0.22
 			rjStroke.Parent = rjGlow
 			local rjGrad = Instance.new("UIGradient")
 			rjGrad.Name = "RomeoJulietGrad"
-			rjGrad.Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 102, 204)),
-				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(178, 56, 232)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 134, 224)),
-			})
+			rjGrad.Color = if hasRomeoJuliet
+				then ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 102, 204)),
+					ColorSequenceKeypoint.new(0.5, Color3.fromRGB(178, 56, 232)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 134, 224)),
+				})
+				else ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 238, 68)),
+					ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 128, 22)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 242, 110)),
+				})
 			rjGrad.Parent = rjStroke
 			table.insert(_rjGlowStrokes, rjStroke)
 		else

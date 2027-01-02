@@ -1190,6 +1190,45 @@ local function buildInkNodeArtwork(btn: TextButton, kind: string, nodeLabel: str
 			innerParts = innerParts,
 			phase = math.random() * 6.28,
 		})
+	elseif kind == "Event" and nodeLabel == "Ciúme" then
+		-- Sculpted magenta crown node icon with golden centerpiece jewel
+		local crownCol = Color3.fromRGB(218, 44, 152)
+		local crownBand = Instance.new("Frame")
+		crownBand.Size = UDim2.fromScale(0.76, 0.22)
+		crownBand.Position = UDim2.fromScale(0.50, 0.68)
+		crownBand.AnchorPoint = Vector2.new(0.5, 0.5)
+		crownBand.BackgroundColor3 = crownCol
+		crownBand.BorderSizePixel = 0
+		crownBand.ZIndex = 5
+		crownBand.Parent = btn
+		Instance.new("UICorner", crownBand).CornerRadius = UDim.new(0.25, 0)
+		local cStroke = Instance.new("UIStroke")
+		cStroke.Color = fill
+		cStroke.Thickness = 2
+		cStroke.Parent = crownBand
+
+		for _, sSpec in { { x = 0.22, y = 0.42, rot = -14, h = 0.38 }, { x = 0.50, y = 0.36, rot = 0, h = 0.48 }, { x = 0.78, y = 0.42, rot = 14, h = 0.38 } } do
+			local spire = Instance.new("Frame")
+			spire.Size = UDim2.fromScale(0.18, sSpec.h)
+			spire.Position = UDim2.fromScale(sSpec.x, sSpec.y)
+			spire.AnchorPoint = Vector2.new(0.5, 0.5)
+			spire.Rotation = sSpec.rot
+			spire.BackgroundColor3 = crownCol
+			spire.BorderSizePixel = 0
+			spire.ZIndex = 5
+			spire.Parent = btn
+			Instance.new("UICorner", spire).CornerRadius = UDim.new(0.35, 0)
+		end
+
+		local jewel = Instance.new("Frame")
+		jewel.Size = UDim2.fromScale(0.18, 0.18)
+		jewel.Position = UDim2.fromScale(0.50, 0.68)
+		jewel.AnchorPoint = Vector2.new(0.5, 0.5)
+		jewel.Rotation = 45
+		jewel.BackgroundColor3 = Color3.fromRGB(255, 224, 58)
+		jewel.BorderSizePixel = 0
+		jewel.ZIndex = 7
+		jewel.Parent = btn
 	elseif kind == "Event" and nodeLabel == "Mandíbula Trituradora" then
 		-- Crushing jagged Bone Jaws / Fangs
 		local upperJaw = Instance.new("Frame")

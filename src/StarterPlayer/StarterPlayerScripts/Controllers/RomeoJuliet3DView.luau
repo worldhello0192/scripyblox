@@ -1,7 +1,6 @@
 --!strict
 
 local GuiService = game:GetService("GuiService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -30,7 +29,10 @@ local PURPLE_DEEP = Color3.fromRGB(88, 20, 148)
 local FIREFLY_RED = Color3.fromRGB(255, 48, 68)
 local HEART_ALTAR_BASE = Color3.fromRGB(64, 24, 42)
 local HEART_ALTAR_VELVET = Color3.fromRGB(118, 26, 62)
-local ARROW_BASE_Y = 4.86
+local ARROW_BASE_Y = 5.55
+
+local CARD_A_CF = CFrame.new(-0.66, 4.44, 0.04) * CFrame.Angles(0, math.rad(10), 0)
+local CARD_B_CF = CFrame.new(0.66, 4.44, 0.04) * CFrame.Angles(0, math.rad(-10), 0)
 
 local _pickingMode = false
 local _uidA: string? = nil
@@ -184,37 +186,28 @@ local function ensureRomeoJulietModel(): Model?
 		})
 	end
 
-	-- 4. Sculpted Heart Altar Pedestal in the Center (fits 2 flat lying cards)
-	local lobeSize = Vector3.new(1.88, 0.24, 1.88)
+	-- 4. Sculpted Heart Altar Pedestal holding two standing cards upright
 	local tipSize = Vector3.new(2.16, 0.24, 2.16)
-	makePart("HeartAltarLobeL", lobeSize, CFrame.new(-0.62, 3.63, -0.34) * CFrame.Angles(0, 0, math.rad(90)), HEART_ALTAR_BASE, Enum.Material.Marble, Enum.PartType.Cylinder)
-	-- Note Cylinder height axis is X! So rotate Z=90 makes disc vertical? Wait: rotate Z=90 makes Cylinder axis along Y!
-	-- Wait: size of Cylinder with Z=90 rotation: X = height (0.24), Y = diameter (1.88), Z = diameter (1.88)! Let's fix axis properly!
-	local existingLobeL = model:FindFirstChild("HeartAltarLobeL")
-	if existingLobeL then
-		existingLobeL:Destroy()
-	end
 	makePart("HeartAltarLobeL", Vector3.new(0.24, 1.92, 1.92), CFrame.new(-0.64, 3.63, -0.30) * CFrame.Angles(0, 0, math.rad(90)), HEART_ALTAR_BASE, Enum.Material.Marble, Enum.PartType.Cylinder)
 	makePart("HeartAltarLobeR", Vector3.new(0.24, 1.92, 1.92), CFrame.new(0.64, 3.63, -0.30) * CFrame.Angles(0, 0, math.rad(90)), HEART_ALTAR_BASE, Enum.Material.Marble, Enum.PartType.Cylinder)
 	makePart("HeartAltarPoint", tipSize, CFrame.new(0, 3.63, 0.34) * CFrame.Angles(0, math.rad(45), 0), HEART_ALTAR_BASE, Enum.Material.Marble, Enum.PartType.Block)
 
-	-- Inner glowing velvet heart surface
 	makePart("HeartVelvetL", Vector3.new(0.06, 1.66, 1.66), CFrame.new(-0.64, 3.74, -0.30) * CFrame.Angles(0, 0, math.rad(90)), HEART_ALTAR_VELVET, Enum.Material.Fabric, Enum.PartType.Cylinder)
 	makePart("HeartVelvetR", Vector3.new(0.06, 1.66, 1.66), CFrame.new(0.64, 3.74, -0.30) * CFrame.Angles(0, 0, math.rad(90)), HEART_ALTAR_VELVET, Enum.Material.Fabric, Enum.PartType.Cylinder)
 	makePart("HeartVelvetPoint", Vector3.new(1.88, 0.06, 1.88), CFrame.new(0, 3.74, 0.32) * CFrame.Angles(0, math.rad(45), 0), HEART_ALTAR_VELVET, Enum.Material.Fabric, Enum.PartType.Block)
 
-	-- Two lying card pedestals
-	makePart("RJSlotBedLeft", Vector3.new(1.04, 0.06, 1.44), CFrame.new(-0.58, 3.78, 0.04), Color3.fromRGB(44, 18, 32), Enum.Material.Slate)
-	makePart("RJSlotRimLeft", Vector3.new(1.12, 0.02, 1.52), CFrame.new(-0.58, 3.77, 0.04), PINK_LIGHT, Enum.Material.Neon, Enum.PartType.Block, 0.45)
-	makePart("RJSlotBedRight", Vector3.new(1.04, 0.06, 1.44), CFrame.new(0.58, 3.78, 0.04), Color3.fromRGB(44, 18, 32), Enum.Material.Slate)
-	makePart("RJSlotRimRight", Vector3.new(1.12, 0.02, 1.52), CFrame.new(0.58, 3.77, 0.04), PURPLE_LIGHT, Enum.Material.Neon, Enum.PartType.Block, 0.45)
+	-- Narrow upright card stand grooves on the heart altar
+	makePart("RJSlotBedLeft", Vector3.new(1.06, 0.06, 0.24), CFrame.new(-0.66, 3.78, 0.04) * CFrame.Angles(0, math.rad(10), 0), Color3.fromRGB(44, 18, 32), Enum.Material.Slate)
+	makePart("RJSlotRimLeft", Vector3.new(1.14, 0.03, 0.30), CFrame.new(-0.66, 3.77, 0.04) * CFrame.Angles(0, math.rad(10), 0), PINK_LIGHT, Enum.Material.Neon, Enum.PartType.Block, 0.35)
+	makePart("RJSlotBedRight", Vector3.new(1.06, 0.06, 0.24), CFrame.new(0.66, 3.78, 0.04) * CFrame.Angles(0, math.rad(-10), 0), Color3.fromRGB(44, 18, 32), Enum.Material.Slate)
+	makePart("RJSlotRimRight", Vector3.new(1.14, 0.03, 0.30), CFrame.new(0.66, 3.77, 0.04) * CFrame.Angles(0, math.rad(-10), 0), PURPLE_LIGHT, Enum.Material.Neon, Enum.PartType.Block, 0.35)
 
-	-- Click hitbox covering the heart altar
-	local clickHit = makePart("RJAltarClickHit", Vector3.new(3.2, 0.55, 2.5), CFrame.new(0, 3.92, 0.04), PINK_LIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
+	-- Click hitbox covering the heart altar & standing space
+	local clickHit = makePart("RJAltarClickHit", Vector3.new(3.4, 1.65, 2.5), CFrame.new(0, 4.45, 0.04), PINK_LIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
 	clickHit.CanQuery = true
 
-	-- Pink atmospheric key & rim lights
-	local keyHost = makePart("RJLightHost", Vector3.new(0.1, 0.1, 0.1), CFrame.new(0, 5.85, 0.45), PINK_LIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
+	-- Pink atmospheric key light
+	local keyHost = makePart("RJLightHost", Vector3.new(0.1, 0.1, 0.1), CFrame.new(0, 5.95, 0.75), PINK_LIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
 	local keyLight = Instance.new("PointLight")
 	keyLight.Name = "RJPinkKeyLight"
 	keyLight.Color = Color3.fromRGB(255, 134, 206)
@@ -244,27 +237,87 @@ local function ensureRomeoJulietModel(): Model?
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	mistEmitter.Lifetime = NumberRange.new(2.2, 4.0)
-	mistEmitter.Rate = 10
-	mistEmitter.Speed = NumberRange.new(0.15, 0.45)
+	mistEmitter.Rate = 12
+	mistEmitter.Speed = NumberRange.new(0.18, 0.48)
 	mistEmitter.EmissionDirection = Enum.NormalId.Top
 	mistEmitter.SpreadAngle = Vector2.new(75, 75)
 	mistEmitter.Parent = makePart("RJMistHost", Vector3.new(6.0, 0.1, 4.5), CFrame.new(0, 3.65, -0.4), PINK_LIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
 
-	-- Pink explosion particle burst for the uniting ceremony
-	local burstHost = makePart("RJBurstHost", Vector3.new(1.8, 0.2, 1.4), CFrame.new(0, 4.02, 0.04), PINK_LIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
+	-- Rising pink particles around both cards during bonding
+	for _, slotSide in { { n = "Left", pos = Vector3.new(-0.66, 3.92, 0.04) }, { n = "Right", pos = Vector3.new(0.66, 3.92, 0.04) } } do
+		local host = makePart(`RJRisingHost_{slotSide.n}`, Vector3.new(1.0, 0.1, 0.4), CFrame.new(slotSide.pos), PINK_LIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
+		local rising = Instance.new("ParticleEmitter")
+		rising.Name = "RJRisingSparks"
+		rising.Enabled = false
+		rising.LightEmission = 0.95
+		rising.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 224, 248)),
+			ColorSequenceKeypoint.new(0.5, PINK_LIGHT),
+			ColorSequenceKeypoint.new(1, PURPLE_LIGHT),
+		})
+		rising.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.07),
+			NumberSequenceKeypoint.new(0.45, 0.16),
+			NumberSequenceKeypoint.new(1, 0.03),
+		})
+		rising.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.05),
+			NumberSequenceKeypoint.new(0.7, 0.25),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		rising.Lifetime = NumberRange.new(0.9, 1.7)
+		rising.Rate = 28
+		rising.Speed = NumberRange.new(1.1, 2.2)
+		rising.EmissionDirection = Enum.NormalId.Top
+		rising.SpreadAngle = Vector2.new(25, 25)
+		rising.Parent = host
+
+		-- Large purple-gradient explosion spores bursting above each card at climax!
+		local sporeHost = makePart(`RJBigSporeHost_{slotSide.n}`, Vector3.new(0.95, 0.2, 0.5), CFrame.new(slotSide.pos + Vector3.new(0, 1.05, 0)), PURPLE_LIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
+		local bigSpores = Instance.new("ParticleEmitter")
+		bigSpores.Name = "RJPurpleBigSpores"
+		bigSpores.Enabled = false
+		bigSpores.LightEmission = 0.90
+		bigSpores.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(238, 178, 255)),
+			ColorSequenceKeypoint.new(0.45, PURPLE_LIGHT),
+			ColorSequenceKeypoint.new(0.85, PINK_LIGHT),
+			ColorSequenceKeypoint.new(1, PURPLE_DEEP),
+		})
+		bigSpores.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.18),
+			NumberSequenceKeypoint.new(0.45, 0.44),
+			NumberSequenceKeypoint.new(1, 0.10),
+		})
+		bigSpores.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.7, 0.22),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		bigSpores.Lifetime = NumberRange.new(0.9, 1.75)
+		bigSpores.Rate = 0
+		bigSpores.Speed = NumberRange.new(2.2, 5.2)
+		bigSpores.EmissionDirection = Enum.NormalId.Top
+		bigSpores.SpreadAngle = Vector2.new(68, 68)
+		bigSpores.Acceleration = Vector3.new(0, -1.6, 0)
+		bigSpores.Parent = sporeHost
+	end
+
+	-- Pink explosion particle burst for the heart crest impacts
+	local burstHost = makePart("RJBurstHost", Vector3.new(1.8, 0.2, 1.4), CFrame.new(0, 4.65, 0.04), PINK_LIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
 	local pinkBurst = Instance.new("ParticleEmitter")
 	pinkBurst.Name = "RJPinkExplosion"
 	pinkBurst.Enabled = false
-	pinkBurst.LightEmission = 0.85
+	pinkBurst.LightEmission = 0.90
 	pinkBurst.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 224, 244)),
 		ColorSequenceKeypoint.new(0.4, PINK_LIGHT),
 		ColorSequenceKeypoint.new(1, PURPLE_LIGHT),
 	})
 	pinkBurst.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.08),
-		NumberSequenceKeypoint.new(0.35, 0.26),
-		NumberSequenceKeypoint.new(1, 0.03),
+		NumberSequenceKeypoint.new(0, 0.10),
+		NumberSequenceKeypoint.new(0.35, 0.28),
+		NumberSequenceKeypoint.new(1, 0.04),
 	})
 	pinkBurst.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0),
@@ -310,8 +363,8 @@ local function ensureRomeoJulietModel(): Model?
 		end
 	end
 
-	buildGradientArrow("RJArrowPinkLeft", Vector3.new(-0.58, ARROW_BASE_Y, 0.04), PINK_LIGHT, PINK_LIGHT:Lerp(PINK_DEEP, 0.5), PINK_DEEP)
-	buildGradientArrow("RJArrowPurpleRight", Vector3.new(0.58, ARROW_BASE_Y, 0.04), PURPLE_LIGHT, PURPLE_LIGHT:Lerp(PURPLE_DEEP, 0.5), PURPLE_DEEP)
+	buildGradientArrow("RJArrowPinkLeft", Vector3.new(-0.66, ARROW_BASE_Y, 0.04), PINK_LIGHT, PINK_LIGHT:Lerp(PINK_DEEP, 0.5), PINK_DEEP)
+	buildGradientArrow("RJArrowPurpleRight", Vector3.new(0.66, ARROW_BASE_Y, 0.04), PURPLE_LIGHT, PURPLE_LIGHT:Lerp(PURPLE_DEEP, 0.5), PURPLE_DEEP)
 
 	local cardsFolder = Instance.new("Folder")
 	cardsFolder.Name = "RJCards3D"
@@ -385,7 +438,8 @@ local function setArrowVisible(arrowName: string, visible: boolean)
 	end
 end
 
-local function spawnCard3D(name: string, card: CardInstance, worldPos: Vector3): (Part?, Frame?)
+-- Spawns an upright standing 3D card on the heart altar with a glowing pink aura light
+local function spawnCard3D(name: string, card: CardInstance, worldCF: CFrame): (Part?, Frame?)
 	local model = ensureRomeoJulietModel()
 	if not model then
 		return nil, nil
@@ -402,18 +456,25 @@ local function spawnCard3D(name: string, card: CardInstance, worldPos: Vector3):
 	part.CanQuery = true
 	part.Material = Enum.Material.Cardboard
 	part.Color = Color3.fromRGB(224, 198, 152)
-	part.Size = Vector3.new(0.92, 0.036, 1.28)
-	part.CFrame = CFrame.new(worldPos)
+	part.Size = Vector3.new(0.92, 1.30, 0.046)
+	part.CFrame = worldCF
 	part.Parent = folder
+
+	local cardLight = Instance.new("PointLight")
+	cardLight.Name = "CardPinkGlowLight"
+	cardLight.Color = PINK_LIGHT
+	cardLight.Range = 5.2
+	cardLight.Brightness = 0.85
+	cardLight.Parent = part
 
 	local sgui = Instance.new("SurfaceGui")
 	sgui.Name = "CardFaceGui"
-	sgui.Face = Enum.NormalId.Top
+	sgui.Face = Enum.NormalId.Front
 	sgui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	sgui.CanvasSize = Vector2.new(236, 316)
 	sgui.ZOffset = 0.08
-	sgui.LightInfluence = 0.05
-	sgui.Brightness = 1.05
+	sgui.LightInfluence = 0.04
+	sgui.Brightness = 1.10
 	sgui.Parent = part
 
 	local v = CardView.Create(sgui, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
@@ -434,19 +495,19 @@ local function spawnCard3D(name: string, card: CardInstance, worldPos: Vector3):
 	return part, v.root
 end
 
--- Spawns a hand-crafted 2.5D/3D beveled Heart Crest on the upper-right corner of a lying card
-local function spawn25DHeartCrestOnCard(folder: Instance, cardPos: Vector3, crestName: string, outerCol: Color3, innerCol: Color3): { { part: Part, baseCF: CFrame } }
-	local cornerCenter = cardPos + Vector3.new(0.32, 0.045, -0.44)
+-- Spawns a hand-crafted 2.5D/3D beveled Heart Crest on the upper-right FRONT corner of an upright card
+local function spawn25DHeartCrestOnCard(folder: Instance, cardCF: CFrame, crestName: string, outerCol: Color3, innerCol: Color3)
+	local cornerCF = cardCF * CFrame.new(0.32, 0.44, 0.042)
 	local specs = {
-		{ name = "BevelRimL", sz = Vector3.new(0.19, 0.042, 0.19), off = CFrame.new(-0.075, 0, -0.04), col = innerCol, shape = Enum.PartType.Cylinder, zRot = 90 },
-		{ name = "BevelRimR", sz = Vector3.new(0.19, 0.042, 0.19), off = CFrame.new(0.075, 0, -0.04), col = innerCol, shape = Enum.PartType.Cylinder, zRot = 90 },
-		{ name = "BevelRimTip", sz = Vector3.new(0.22, 0.042, 0.22), off = CFrame.new(0, 0, 0.045) * CFrame.Angles(0, math.rad(45), 0), col = innerCol, shape = Enum.PartType.Block, zRot = 0 },
-		{ name = "TopLobeL", sz = Vector3.new(0.048, 0.15, 0.15), off = CFrame.new(-0.072, 0.025, -0.04), col = outerCol, shape = Enum.PartType.Cylinder, zRot = 90 },
-		{ name = "TopLobeR", sz = Vector3.new(0.048, 0.15, 0.15), off = CFrame.new(0.072, 0.025, -0.04), col = outerCol, shape = Enum.PartType.Cylinder, zRot = 90 },
-		{ name = "TopTip", sz = Vector3.new(0.175, 0.048, 0.175), off = CFrame.new(0, 0.025, 0.042) * CFrame.Angles(0, math.rad(45), 0), col = outerCol, shape = Enum.PartType.Block, zRot = 0 },
-		{ name = "InnerGem", sz = Vector3.new(0.075, 0.056, 0.075), off = CFrame.new(0, 0.038, -0.005) * CFrame.Angles(0, math.rad(45), 0), col = Color3.fromRGB(255, 224, 246), shape = Enum.PartType.Block, zRot = 0 },
+		{ name = "BevelRimL", sz = Vector3.new(0.18, 0.18, 0.042), off = CFrame.new(-0.068, 0.036, 0), col = innerCol, shape = Enum.PartType.Cylinder, xRot = 0, yRot = 90 },
+		{ name = "BevelRimR", sz = Vector3.new(0.18, 0.18, 0.042), off = CFrame.new(0.068, 0.036, 0), col = innerCol, shape = Enum.PartType.Cylinder, xRot = 0, yRot = 90 },
+		{ name = "BevelRimTip", sz = Vector3.new(0.21, 0.21, 0.042), off = CFrame.new(0, -0.042, 0) * CFrame.Angles(0, 0, math.rad(45)), col = innerCol, shape = Enum.PartType.Block, xRot = 0, yRot = 0 },
+		{ name = "TopLobeL", sz = Vector3.new(0.145, 0.145, 0.048), off = CFrame.new(-0.065, 0.036, 0.022), col = outerCol, shape = Enum.PartType.Cylinder, xRot = 0, yRot = 90 },
+		{ name = "TopLobeR", sz = Vector3.new(0.145, 0.145, 0.048), off = CFrame.new(0.065, 0.036, 0.022), col = outerCol, shape = Enum.PartType.Cylinder, xRot = 0, yRot = 90 },
+		{ name = "TopTip", sz = Vector3.new(0.17, 0.17, 0.048), off = CFrame.new(0, -0.040, 0.022) * CFrame.Angles(0, 0, math.rad(45)), col = outerCol, shape = Enum.PartType.Block, xRot = 0, yRot = 0 },
+		{ name = "InnerGem", sz = Vector3.new(0.075, 0.075, 0.056), off = CFrame.new(0, 0.004, 0.036) * CFrame.Angles(0, 0, math.rad(45)), col = Color3.fromRGB(255, 224, 246), shape = Enum.PartType.Block, xRot = 0, yRot = 0 },
 	}
-	local created: { { part: Part, baseCF: CFrame } } = {}
+	local createdTop: Part? = nil
 	for i, sp in specs do
 		local p = Instance.new("Part")
 		p.Name = `{crestName}_{sp.name}`
@@ -456,49 +517,46 @@ local function spawn25DHeartCrestOnCard(folder: Instance, cardPos: Vector3, cres
 		p.Material = Enum.Material.Neon
 		p.Color = sp.col
 		p.Shape = sp.shape
-		if sp.shape == Enum.PartType.Cylinder and sp.zRot == 90 then
-			-- For Cylinder: X is height! First 3 bevel parts had sz ordered differently; normalize:
-			if i <= 2 then
-				p.Size = Vector3.new(0.042, 0.19, 0.19)
-			else
-				p.Size = sp.sz
-			end
-			p.CFrame = CFrame.new(cornerCenter) * sp.off * CFrame.Angles(0, 0, math.rad(90))
+		local finalSz = sp.sz
+		if sp.shape == Enum.PartType.Cylinder and sp.yRot == 90 then
+			-- Cylinder X axis = thickness along Z when rotated Y=90!
+			finalSz = Vector3.new(sp.sz.Z, sp.sz.Y, sp.sz.X)
+			p.CFrame = cornerCF * sp.off * CFrame.Angles(0, math.rad(90), 0)
 		else
-			p.Size = sp.sz
-			p.CFrame = CFrame.new(cornerCenter) * sp.off
+			p.CFrame = cornerCF * sp.off
 		end
 		local baseCF = p.CFrame
 		p.Parent = folder
-		-- Start lifted & overscaled for spring drop animation
-		p.Size = p.Size * 1.45
-		p.CFrame = baseCF + Vector3.new(0, 0.42, 0)
+		-- Spring pop in from front-upward into upright corner
+		p.Size = finalSz * 1.48
+		p.CFrame = baseCF * CFrame.new(0, 0, 0.35)
 		TweenService:Create(p, TweenInfo.new(0.56, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), {
-			Size = (if i <= 2 then Vector3.new(0.042, 0.19, 0.19) else sp.sz),
+			Size = finalSz,
 			CFrame = baseCF,
 		}):Play()
-		table.insert(created, { part = p, baseCF = baseCF })
+		if i == 4 then
+			createdTop = p
+		end
 	end
 
-	local cLight = Instance.new("PointLight")
-	cLight.Color = outerCol
-	cLight.Range = 3.5
-	cLight.Brightness = 1.6
-	cLight.Parent = created[4].part
-	return created
+	if createdTop then
+		local cLight = Instance.new("PointLight")
+		cLight.Color = outerCol
+		cLight.Range = 3.8
+		cLight.Brightness = 1.8
+		cLight.Parent = createdTop
+	end
 end
 
 local function triggerPinkExplosionAt(worldPos: Vector3)
 	local model = ensureRomeoJulietModel()
-	if not model then
-		return
-	end
+	if not model then return end
 	local burstHost = model:FindFirstChild("RJBurstHost") :: Part?
 	if burstHost then
 		burstHost.CFrame = CFrame.new(worldPos)
 		local em = burstHost:FindFirstChild("RJPinkExplosion") :: ParticleEmitter?
 		if em then
-			em:Emit(48)
+			em:Emit(42)
 		end
 	end
 end
@@ -530,7 +588,6 @@ function RomeoJuliet3DView.Render(
 	stageContainer.Visible = true
 	RomeoJuliet3DView.SetDioramaVisible(true)
 
-	-- Gather eligible cards
 	local eligible: { CardInstance } = {}
 	for _, c in snap.deck do
 		if isEligibleCard(c) then
@@ -571,10 +628,10 @@ function RomeoJuliet3DView.Render(
 	clear3DCardsAndCrests()
 	if not snap.completed then
 		if cardA then
-			_partA, _rootA = spawnCard3D("RJSlotCardA", cardA, Vector3.new(-0.58, 3.84, 0.04))
+			_partA, _rootA = spawnCard3D("RJSlotCardA", cardA, CARD_A_CF)
 		end
 		if cardB then
-			_partB, _rootB = spawnCard3D("RJSlotCardB", cardB, Vector3.new(0.58, 3.84, 0.04))
+			_partB, _rootB = spawnCard3D("RJSlotCardB", cardB, CARD_B_CF)
 		end
 	end
 
@@ -603,7 +660,6 @@ function RomeoJuliet3DView.Render(
 		CameraController.SetMode("RomeoJulietFocus")
 		hText.Text = snap.resultMessage or "Juramento de Romeu e Julieta selado!"
 
-		-- Keep bonded cards displayed on the heart altar if available
 		local bonded: { CardInstance } = {}
 		for _, c in snap.deck do
 			if c.sigils and table.find(c.sigils, "Romeu e Julieta") ~= nil then
@@ -611,8 +667,8 @@ function RomeoJuliet3DView.Render(
 			end
 		end
 		if #bonded >= 2 then
-			spawnCard3D("RJCompletedA", bonded[#bonded - 1], Vector3.new(-0.58, 3.84, 0.04))
-			spawnCard3D("RJCompletedB", bonded[#bonded], Vector3.new(0.58, 3.84, 0.04))
+			spawnCard3D("RJCompletedA", bonded[#bonded - 1], CARD_A_CF)
+			spawnCard3D("RJCompletedB", bonded[#bonded], CARD_B_CF)
 		end
 
 		UIStyleUtil.CreateActionButton(stageContainer, "VOLTAR AO MAPA", UDim2.new(0, 220, 0, 44), UDim2.new(0.5, 0, 0.88, 0), {
@@ -631,16 +687,15 @@ function RomeoJuliet3DView.Render(
 	if not cardA then
 		hText.Text = if _pickingMode
 			then "1/2 — ESCOLHA A PRIMEIRA CRIATURA (QUALQUER RAÇA, EXCETO ESQUILO/PECADO)"
-			else "ROMEU E JULIETA — Clique no altar (ou [S]) para posicionar 2 cartas (-1 Custo, +1 ATQ/+1 VIDA)"
+			else "ROMEU E JULIETA — Clique no altar (ou [S]) para posicionar 2 cartas (-1 Sangue/Osso ou -4 Ouro, +1/+1)"
 	elseif not cardB then
 		hText.Text = if _pickingMode
 			then `2/2 — ESCOLHA O PAR DE "{string.upper(cardA.name)}" PARA UNIR`
-			else `1/2: {cardA.name} posicionada! Clique no altar (ou [S]) para escolher a segunda carta`
+			else `1/2: {cardA.name} de pé no altar! Clique no altar (ou [S]) para escolher a segunda carta`
 	else
-		hText.Text = `{cardA.name} e {cardB.name} repousam no altar de coração...`
+		hText.Text = `{cardA.name} e {cardB.name} se erguem no altar de coração...`
 	end
 
-	-- Deck pick grid overlay (cannot be refused!)
 	local deckSpread = Instance.new("Frame")
 	deckSpread.Name = "RJDeckSpread"
 	deckSpread.Size = UDim2.new(0.88, 0, 0.56, 0)
@@ -673,69 +728,76 @@ function RomeoJuliet3DView.Render(
 	grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	grid.Parent = gridScroll
 
-	-- Heartbeat button "Uni-los para sempre?" when both cards are placed on the heart altar
 	local uniteBtn: TextButton? = nil
 	local uniteScale: UIScale? = nil
 	local uniteStroke: UIStroke? = nil
 
 	local function executeUniteAnimation(pickedA: CardInstance, pickedB: CardInstance)
-		if _busy then
-			return
-		end
+		if _busy then return end
 		_busy = true
 		_pickingMode = false
 		deckSpread.Visible = false
-		if uniteBtn then
-			uniteBtn.Visible = false
-		end
+		if uniteBtn then uniteBtn.Visible = false end
 		setArrowVisible("RJArrowPinkLeft", false)
 		setArrowVisible("RJArrowPurpleRight", false)
 		CameraController.SetMode("RomeoJulietFocus")
-		hText.Text = "Entrelaçando seus destinos..."
+		hText.Text = "Entrelaçando seus destinos..."
 
 		task.spawn(function()
 			local model = ensureRomeoJulietModel()
 			local crestsFolder = if model then model:FindFirstChild("RJHeartCrests3D") else nil
-			local leftPos = Vector3.new(-0.58, 3.84, 0.04)
-			local rightPos = Vector3.new(0.58, 3.84, 0.04)
-
-			task.wait(0.25)
-
-			-- 1. Spring 2.5D/3D Heart crests onto the upper-right corners of BOTH cards + pink bursts
-			if crestsFolder then
-				spawn25DHeartCrestOnCard(crestsFolder, leftPos, "HeartCrestA", PINK_LIGHT, PINK_DEEP)
-				triggerPinkExplosionAt(leftPos + Vector3.new(0.32, 0.08, -0.44))
-				AudioController.PlaySFX("Confirm", 1.15, 0.55)
-				task.wait(0.18)
-				spawn25DHeartCrestOnCard(crestsFolder, rightPos, "HeartCrestB", PURPLE_LIGHT, PURPLE_DEEP)
-				triggerPinkExplosionAt(rightPos + Vector3.new(0.32, 0.08, -0.44))
-				AudioController.PlaySFX("Confirm", 1.28, 0.55)
-			end
+			local risingL = if model and model:FindFirstChild("RJRisingHost_Left") then model:FindFirstChild("RJRisingHost_Left"):FindFirstChild("RJRisingSparks") :: ParticleEmitter? else nil
+			local risingR = if model and model:FindFirstChild("RJRisingHost_Right") then model:FindFirstChild("RJRisingHost_Right"):FindFirstChild("RJRisingSparks") :: ParticleEmitter? else nil
+			local bigSporesL = if model and model:FindFirstChild("RJBigSporeHost_Left") then model:FindFirstChild("RJBigSporeHost_Left"):FindFirstChild("RJPurpleBigSpores") :: ParticleEmitter? else nil
+			local bigSporesR = if model and model:FindFirstChild("RJBigSporeHost_Right") then model:FindFirstChild("RJBigSporeHost_Right"):FindFirstChild("RJPurpleBigSpores") :: ParticleEmitter? else nil
 
 			task.wait(0.22)
 
-			-- 2. Escalating screen shake + smooth camera zoom into the paired cards for ~1.5s
+			-- 1. Spring 2.5D/3D Heart crests onto the upper-right FRONT corners of BOTH standing cards + pink sparks rising
+			if risingL then risingL.Enabled = true end
+			if risingR then risingR.Enabled = true end
+			if crestsFolder then
+				spawn25DHeartCrestOnCard(crestsFolder, CARD_A_CF, "HeartCrestA", PINK_LIGHT, PINK_DEEP)
+				triggerPinkExplosionAt((CARD_A_CF * CFrame.new(0.32, 0.44, 0.12)).Position)
+				AudioController.PlaySFX("Confirm", 1.15, 0.55)
+				task.wait(0.18)
+				spawn25DHeartCrestOnCard(crestsFolder, CARD_B_CF, "HeartCrestB", PURPLE_LIGHT, PURPLE_DEEP)
+				triggerPinkExplosionAt((CARD_B_CF * CFrame.new(0.32, 0.44, 0.12)).Position)
+				AudioController.PlaySFX("Confirm", 1.28, 0.55)
+			end
+
+			-- Brighten standing cards' neon pink glow progressively while gentle reduced shake & zoom run (~1.5s)
+			local lightA = if _partA then _partA:FindFirstChild("CardPinkGlowLight") :: PointLight? else nil
+			local lightB = if _partB then _partB:FindFirstChild("CardPinkGlowLight") :: PointLight? else nil
 			local cam = Workspace.CurrentCamera
 			local startFov = if cam then cam.FieldOfView else 52
 			local t0 = os.clock()
 			while os.clock() - t0 < 1.50 do
 				local progress = (os.clock() - t0) / 1.50
-				CameraController.Shake(0.06 + progress * 0.28, 0.12)
+				CameraController.Shake(0.02 + progress * 0.065, 0.10)
 				if cam then
-					cam.FieldOfView = startFov - (13 * progress)
+					cam.FieldOfView = startFov - (10 * progress)
 				end
+				if lightA then lightA.Brightness = 1.0 + progress * 3.6; lightA.Range = 5.5 + progress * 3.5 end
+				if lightB then lightB.Brightness = 1.0 + progress * 3.6; lightB.Range = 5.5 + progress * 3.5 end
 				task.wait(0.04)
 			end
 
-			-- Snap back to normal focus FOV
+			if risingL then risingL.Enabled = false end
+			if risingR then risingR.Enabled = false end
+
+			-- 2. Climax explosion: large purple-gradient spores surge above BOTH standing cards!
+			if bigSporesL then bigSporesL:Emit(44) end
+			if bigSporesR then bigSporesR:Emit(44) end
+			triggerPinkExplosionAt(Vector3.new(0, 4.95, 0.04))
+			AudioController.PlaySFX("BossDefeat", 1.25, 0.55)
+
 			if cam then
 				TweenService:Create(cam, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 					FieldOfView = 52,
 				}):Play()
 			end
 			CameraController.SetMode("RomeoJulietFocus")
-			triggerPinkExplosionAt(Vector3.new(0, 4.02, 0.04))
-			AudioController.PlaySFX("BossDefeat", 1.25, 0.55)
 
 			-- 3. Commit server action
 			local nextSnap = sendAction({
@@ -782,9 +844,7 @@ function RomeoJuliet3DView.Render(
 			end
 
 			slot.Activated:Connect(function()
-				if _busy or alreadyChosen then
-					return
-				end
+				if _busy or alreadyChosen then return end
 				AudioController.PlaySFX("CardSelect", 1.12, 0.45)
 				if not _uidA then
 					_uidA = card.uid
@@ -961,7 +1021,6 @@ function RomeoJuliet3DView.Render(
 			end
 		end
 
-		-- Rhythmic double-lub-dub heartbeat pulse + fade-out/in on "Uni-los para sempre?" button
 		if uniteBtn and uniteBtn.Parent and uniteScale and uniteStroke then
 			local cycle = (_elapsed * 1.25) % 1
 			local beat = 0

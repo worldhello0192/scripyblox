@@ -23,6 +23,7 @@ EventConfig.Categories = {
 	StatLoss = "Negative",
 	NegativeSigil = "Negative",
 	RomeoJuliet = "Positive",
+	Jealousy = "Positive",
 }
 
 EventConfig.GeneralEventPool = {
@@ -32,6 +33,7 @@ EventConfig.GeneralEventPool = {
 	"CostCardChoice",
 	"MagicCave",
 	"RomeoJuliet",
+	"Jealousy",
 	"Shred",
 	"StatLoss",
 	"NegativeSigil",

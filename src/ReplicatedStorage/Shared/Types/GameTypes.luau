@@ -79,6 +79,7 @@ export type EventKind =
 	| "JudgmentAltar"
 	| "EmberForge"
 	| "RomeoJuliet"
+	| "Jealousy"
 
 export type ShopOffer = {
 	offerId: string,

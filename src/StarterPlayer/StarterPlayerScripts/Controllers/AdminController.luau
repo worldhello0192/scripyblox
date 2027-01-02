@@ -40,6 +40,7 @@ local EVENTS = {
 	{ id = "SacrificeSigil", label = "Altar Sacrifício" },
 	{ id = "Merge", label = "Fusão" },
 	{ id = "RomeoJuliet", label = "Romeu e Julieta" },
+	{ id = "Jealousy", label = "Ciúme" },
 	{ id = "Shred", label = "Trituradora" },
 	{ id = "StatLoss", label = "Perda Atributo" },
 	{ id = "NegativeSigil", label = "Marca Sombria" },
