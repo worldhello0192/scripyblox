@@ -46,62 +46,68 @@ function MapService.IsSinUnlocked(sinId: any): boolean
 	return MapConfig.IsSinUnlocked(sinId)
 end
 
-local function pickBalancedKind(row: number, _sinThemeExclusive: string): MapNodeKind
-	if row == 2 then
-		return if math.random() < 0.45 then "Combat" else "Event"
-	elseif row == 3 then
-		local r = math.random()
-		if r < 0.24 then
-			return "Campfire"
-		elseif r < 0.48 then
-			return "Shop"
-		else
-			return "Event"
+local KIND_WEIGHT_OPTIONS: { { kind: MapNodeKind, weight: number } } = {
+	{ kind = "Event", weight = 39 },
+	{ kind = "Combat", weight = 22 },
+	{ kind = "ModifiedCombat", weight = 15 },
+	{ kind = "Campfire", weight = 13 },
+	{ kind = "Shop", weight = 11 },
+}
+
+local function pickBalancedKind(row: number, totalRows: number, prevRowKinds: { [MapNodeKind]: boolean }): MapNodeKind
+	local pool: { { kind: MapNodeKind, weight: number } } = {}
+	for _, entry in KIND_WEIGHT_OPTIONS do
+		local w = entry.weight
+		if row == 2 then
+			if entry.kind == "ModifiedCombat" then
+				w = 0
+			elseif entry.kind == "Campfire" then
+				w = 4
+			elseif entry.kind == "Combat" then
+				w = 34
+			elseif entry.kind == "Event" then
+				w = 46
+			elseif entry.kind == "Shop" then
+				w = 16
+			end
+		elseif row == totalRows - 1 then
+			if entry.kind == "Campfire" then
+				w = 28
+			elseif entry.kind == "Shop" then
+				w = 24
+			elseif entry.kind == "Event" then
+				w = 28
+			elseif entry.kind == "Combat" then
+				w = 12
+			else
+				w = 8
+			end
+		elseif row <= 3 and entry.kind == "ModifiedCombat" then
+			w = math.floor(w * 0.45)
 		end
-	elseif row == 4 then
-		local r = math.random()
-		if r < 0.38 then
-			return "Combat"
-		elseif r < 0.72 then
-			return "ModifiedCombat"
-		else
-			return "Event"
+
+		if (entry.kind == "Shop" or entry.kind == "Campfire") and prevRowKinds[entry.kind] then
+			w = math.max(1, math.floor(w * 0.25))
 		end
-	elseif row == 5 then
-		local r = math.random()
-		if r < 0.24 then
-			return "Campfire"
-		elseif r < 0.48 then
-			return "Shop"
-		else
-			return "Event"
-		end
-	elseif row == 6 then
-		return if math.random() < 0.45 then "ModifiedCombat" else "Event"
-	elseif row == 7 then
-		local r = math.random()
-		if r < 0.28 then
-			return "Campfire"
-		elseif r < 0.56 then
-			return "Shop"
-		else
-			return "Event"
-		end
-	elseif row == 8 then
-		return if math.random() < 0.55 then "ModifiedCombat" else "Event"
-	elseif row == 9 then
-		return if math.random() < 0.42 then "Combat" else "Event"
-	elseif row == 10 then
-		local r = math.random()
-		if r < 0.32 then
-			return "Campfire"
-		elseif r < 0.62 then
-			return "Shop"
-		else
-			return "Event"
+
+		if w > 0 then
+			table.insert(pool, { kind = entry.kind, weight = w })
 		end
 	end
-	return "Combat"
+
+	local total = 0
+	for _, entry in pool do
+		total += entry.weight
+	end
+	local roll = math.random() * math.max(1, total)
+	local acc = 0
+	for _, entry in pool do
+		acc += entry.weight
+		if roll <= acc then
+			return entry.kind
+		end
+	end
+	return "Event"
 end
 
 local COMMON_EVENT_LABELS = {
@@ -114,41 +120,195 @@ local COMMON_EVENT_LABELS = {
 	"Evento de Sangue",
 }
 
+local WIDTH_1_TEMPLATES: { { number } } = { { 2 }, { 3 }, { 4 } }
+local WIDTH_2_TEMPLATES: { { number } } = {
+	{ 1, 4 },
+	{ 2, 5 },
+	{ 1, 5 },
+	{ 2, 4 },
+	{ 1, 3 },
+	{ 3, 5 },
+}
+local WIDTH_3_TEMPLATES: { { number } } = {
+	{ 1, 3, 5 },
+	{ 1, 2, 4 },
+	{ 2, 4, 5 },
+	{ 1, 2, 5 },
+	{ 1, 4, 5 },
+	{ 1, 3, 4 },
+	{ 2, 3, 5 },
+}
+
+local function buildRandomRowLayouts(totalRows: number): { { cols: { number } } }
+	local layouts: { { cols: { number } } } = {}
+	layouts[1] = { cols = { 3 } }
+
+	local prevWidth = 1
+	local bottleneckCount = 0
+	local width3Count = 0
+
+	for r = 2, totalRows - 1 do
+		local w = 2
+		if r == 2 then
+			local roll = math.random()
+			if roll < 0.24 then
+				w = 1
+			elseif roll < 0.78 then
+				w = 2
+			else
+				w = 3
+			end
+		elseif r == totalRows - 1 then
+			w = if math.random() < AntiLuckConfig.Map.ThirdBranchChance then 3 else 2
+		else
+			local roll = math.random()
+			if prevWidth == 1 then
+				w = if roll < 0.62 then 2 elseif roll < 0.90 then 3 else 1
+				if r >= 4 and w == 1 then
+					w = 2 -- never chain long mid-map bottlenecks
+				end
+			elseif prevWidth == 2 then
+				if roll < 0.18 and r >= 4 and r <= totalRows - 3 and bottleneckCount < 2 then
+					w = 1
+				elseif roll < 0.18 + AntiLuckConfig.Map.ThirdBranchChance then
+					w = 3
+				else
+					w = 2
+				end
+			else -- prevWidth == 3
+				if roll < 0.16 and r >= 4 and r <= totalRows - 3 and bottleneckCount < 2 then
+					w = 1
+				elseif roll < 0.74 then
+					w = 2
+				else
+					w = 3
+				end
+			end
+		end
+
+		if w == 1 then
+			bottleneckCount += 1
+		elseif w == 3 then
+			width3Count += 1
+		end
+
+		local cols: { number }
+		if w == 1 then
+			if r <= 3 and math.random() < 0.55 then
+				cols = { 3 }
+			else
+				cols = table.clone(WIDTH_1_TEMPLATES[math.random(1, #WIDTH_1_TEMPLATES)])
+			end
+		elseif w == 2 then
+			cols = table.clone(WIDTH_2_TEMPLATES[math.random(1, #WIDTH_2_TEMPLATES)])
+		else
+			cols = table.clone(WIDTH_3_TEMPLATES[math.random(1, #WIDTH_3_TEMPLATES)])
+		end
+
+		layouts[r] = { cols = cols }
+		prevWidth = w
+	end
+
+	-- Guarantee at least one 3-branch row somewhere in the map
+	if width3Count == 0 and totalRows >= 6 then
+		local pickR = math.random(3, totalRows - 2)
+		layouts[pickR] = { cols = table.clone(WIDTH_3_TEMPLATES[math.random(1, #WIDTH_3_TEMPLATES)]) }
+	end
+
+	layouts[totalRows] = { cols = { 3 } }
+	return layouts
+end
+
+local function connectRowsPlanar(nodes: { [string]: MapNode }, r: number, curCols: { number }, nxtCols: { number })
+	local function addEdge(fromCol: number, toCol: number)
+		local fromNode = nodes[`r{r}_c{fromCol}`]
+		local toId = `r{r + 1}_c{toCol}`
+		if fromNode and not table.find(fromNode.nextIds, toId) then
+			table.insert(fromNode.nextIds, toId)
+		end
+	end
+
+	local m = #curCols
+	local n = #nxtCols
+
+	if m == 1 then
+		for _, nc in nxtCols do
+			addEdge(curCols[1], nc)
+		end
+	elseif n == 1 then
+		for _, cc in curCols do
+			addEdge(cc, nxtCols[1])
+		end
+	elseif m == 2 and n == 2 then
+		addEdge(curCols[1], nxtCols[1])
+		addEdge(curCols[2], nxtCols[2])
+		if math.random() < 0.45 then
+			if math.random() < 0.5 then
+				addEdge(curCols[1], nxtCols[2])
+			else
+				addEdge(curCols[2], nxtCols[1])
+			end
+		end
+	elseif m == 2 and n == 3 then
+		addEdge(curCols[1], nxtCols[1])
+		addEdge(curCols[2], nxtCols[3])
+		local midPick = math.random()
+		if midPick < 0.35 then
+			addEdge(curCols[1], nxtCols[2])
+		elseif midPick < 0.70 then
+			addEdge(curCols[2], nxtCols[2])
+		else
+			addEdge(curCols[1], nxtCols[2])
+			addEdge(curCols[2], nxtCols[2])
+		end
+		if math.random() < 0.25 then
+			addEdge(curCols[1], nxtCols[2])
+		end
+	elseif m == 3 and n == 2 then
+		addEdge(curCols[1], nxtCols[1])
+		addEdge(curCols[3], nxtCols[2])
+		local midPick = math.random()
+		if midPick < 0.35 then
+			addEdge(curCols[2], nxtCols[1])
+		elseif midPick < 0.70 then
+			addEdge(curCols[2], nxtCols[2])
+		else
+			addEdge(curCols[2], nxtCols[1])
+			addEdge(curCols[2], nxtCols[2])
+		end
+	elseif m == 3 and n == 3 then
+		addEdge(curCols[1], nxtCols[1])
+		addEdge(curCols[2], nxtCols[2])
+		addEdge(curCols[3], nxtCols[3])
+		if math.random() < 0.38 then
+			if math.random() < 0.5 then
+				addEdge(curCols[1], nxtCols[2])
+			else
+				addEdge(curCols[2], nxtCols[1])
+			end
+		end
+		if math.random() < 0.38 then
+			if math.random() < 0.5 then
+				addEdge(curCols[2], nxtCols[3])
+			else
+				addEdge(curCols[3], nxtCols[2])
+			end
+		end
+	end
+end
+
 local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCave: boolean?, totalMaps: number?): MapGraph
 	local theme = MapConfig.Get(sinId) or MapConfig.Get("Sloth") :: any
 	local nodes: { [string]: MapNode } = {}
 	local nodeOrder: { string } = {}
 
-	-- Extended 11-row branching path; occasionally expands 2-branch rows into a connected 3rd path
-	local rowLayouts: { { cols: { number } } } = {
-		{ cols = { 2 } },
-		{ cols = { 1, 3 } },
-		{ cols = { 1, 2, 3 } },
-		{ cols = { 1, 3 } },
-		{ cols = { 1, 2, 3 } },
-		{ cols = { 1, 3 } },
-		{ cols = { 1, 2, 3 } },
-		{ cols = { 1, 3 } },
-		{ cols = { 1, 2, 3 } },
-		{ cols = { 1, 3 } },
-		{ cols = { 2 } },
-	}
-	local thirdAdded = false
-	for rIdx = 2, #rowLayouts - 1 do
-		if #rowLayouts[rIdx].cols == 2 and math.random() < AntiLuckConfig.Map.ThirdBranchChance then
-			rowLayouts[rIdx] = { cols = { 1, 2, 3 } }
-			thirdAdded = true
-		end
-	end
-	if not thirdAdded then
-		-- Guarantee occasional 3rd branch connectivity even on unlucky rolls
-		local fallbackRow = ({ 2, 4, 6, 8 })[math.random(1, 4)]
-		rowLayouts[fallbackRow] = { cols = { 1, 2, 3 } }
-	end
+	local totalRows = math.random(13, 15)
+	local rowLayouts = buildRandomRowLayouts(totalRows)
 
 	local rowNodeIds: { { string } } = {}
 	local commonEventBag: { string } = {}
 	local prevRowEventLabels: { [string]: boolean } = {}
+	local prevRowKinds: { [MapNodeKind]: boolean } = {}
 
 	local function refillCommonBag()
 		table.clear(commonEventBag)
@@ -178,11 +338,11 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 			if rowIdx == 1 then
 				kind = "Start"
 				label = KIND_LABELS.Start
-			elseif rowIdx == #rowLayouts then
+			elseif rowIdx == totalRows then
 				kind = "Boss"
 				label = `Chefe: {theme.title}`
 			else
-				kind = pickBalancedKind(rowIdx, theme.exclusiveEvent)
+				kind = pickBalancedKind(rowIdx, totalRows, prevRowKinds)
 				if AntiLuckConfig.Map.PreventDuplicateKindsInRow and usedKindsInRow[kind] then
 					local altPool: { MapNodeKind } = {}
 					for _, kCand in allBranchKinds do
@@ -259,47 +419,12 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 			table.insert(ids, id)
 		end
 		prevRowEventLabels = usedRowEventLabels
+		prevRowKinds = usedKindsInRow
 		table.insert(rowNodeIds, ids)
 	end
 
-	-- Connect every node forward cleanly across all rows (supports 1->2, 1->3, 2->2, 2->3, 3->2, 3->3, 2->1, 3->1)
 	for r = 1, #rowLayouts - 1 do
-		local curCols = rowLayouts[r].cols
-		local nxtCols = rowLayouts[r + 1].cols
-		if #curCols == 1 then
-			local fromId = `r{r}_c{curCols[1]}`
-			for _, nc in nxtCols do
-				table.insert(nodes[fromId].nextIds, `r{r + 1}_c{nc}`)
-			end
-		elseif #nxtCols == 1 then
-			for _, cc in curCols do
-				table.insert(nodes[`r{r}_c{cc}`].nextIds, `r{r + 1}_c{nxtCols[1]}`)
-			end
-		elseif #curCols == 2 and #nxtCols == 2 then
-			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c1`)
-			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c3`)
-			if math.random() < 0.5 then
-				table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c3`)
-			else
-				table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c1`)
-			end
-		elseif #curCols == 2 and #nxtCols == 3 then
-			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c1`)
-			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c2`)
-			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c2`)
-			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c3`)
-		elseif #curCols == 3 and #nxtCols == 2 then
-			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c1`)
-			table.insert(nodes[`r{r}_c2`].nextIds, `r{r + 1}_c1`)
-			table.insert(nodes[`r{r}_c2`].nextIds, `r{r + 1}_c3`)
-			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c3`)
-		elseif #curCols == 3 and #nxtCols == 3 then
-			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c1`)
-			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c2`)
-			table.insert(nodes[`r{r}_c2`].nextIds, `r{r + 1}_c2`)
-			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c2`)
-			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c3`)
-		end
+		connectRowsPlanar(nodes, r, rowLayouts[r].cols, rowLayouts[r + 1].cols)
 	end
 
 	return {

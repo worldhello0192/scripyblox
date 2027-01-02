@@ -85,19 +85,36 @@ local CREASE_COLOR = Color3.fromRGB(142, 108, 66)
 local _canvasScaleY = 1.0
 local _revealItems: { { rowValue: number, targets: { { inst: GuiObject, baseBg: number?, baseText: number?, baseStroke: number? } } } } = {}
 
--- Vertical bottom-to-top progression inside the scrollable MapCanvas
+local function deterministicNodeJitter(nodeId: string, row: number, totalRows: number): (number, number)
+	if row <= 1 or row >= totalRows then
+		return 0, 0
+	end
+	local h1 = 17
+	local h2 = 31
+	for i = 1, #nodeId do
+		local b = string.byte(nodeId, i)
+		h1 = (h1 * 37 + b * 13) % 997
+		h2 = (h2 * 41 + b * 19) % 991
+	end
+	local jx = ((h1 / 997) - 0.5) * 0.052
+	local jy = ((h2 / 991) - 0.5) * 0.016
+	return jx, jy
+end
+
+-- Vertical bottom-to-top progression inside the scrollable MapCanvas (supports 5 organic horizontal slots + jitter)
 local function getNodeScreenPos(node: MapNode, totalRows: number): UDim2
-	local x = 0.30 + ((node.col - 1) / 2) * 0.40
-	local pad = 0.065
-	local y = (1 - pad) - ((node.row - 1) / math.max(1, totalRows - 1)) * (1 - 2 * pad)
-	return UDim2.fromScale(x, y)
+	local baseX = 0.21 + ((node.col - 1) / 4) * 0.58
+	local pad = 0.055
+	local baseY = (1 - pad) - ((node.row - 1) / math.max(1, totalRows - 1)) * (1 - 2 * pad)
+	local jx, jy = deterministicNodeJitter(node.id, node.row, totalRows)
+	return UDim2.fromScale(math.clamp(baseX + jx, 0.16, 0.84), math.clamp(baseY + jy, pad, 1 - pad))
 end
 
 local function getCanvasTargetY(currentRow: number, totalRows: number, canvasScaleY: number): number
 	if canvasScaleY <= 1.01 then
 		return 0
 	end
-	local pad = 0.065
+	local pad = 0.055
 	local nodeYFrac = (1 - pad) - ((currentRow - 1) / math.max(1, totalRows - 1)) * (1 - 2 * pad)
 	local desiredWindowY = 0.72
 	local yPos = desiredWindowY - nodeYFrac * canvasScaleY
@@ -1448,7 +1465,7 @@ local function renderMap(state: RunMapState)
 		end
 	end
 
-	_canvasScaleY = math.max(1, 1 + (map.totalRows - 5) * 0.22)
+	_canvasScaleY = math.max(1, 1 + (map.totalRows - 5) * 0.24)
 	_canvas.Size = UDim2.fromScale(1, _canvasScaleY)
 	_canvas.AnchorPoint = Vector2.new(0.5, 0)
 
@@ -1486,11 +1503,13 @@ local function renderMap(state: RunMapState)
 
 	-- Hand-drawn Terrain Ranges in margins across the taller map
 	local isDesertMap = (map.sinId == "Gluttony")
+	local rng = Random.new(map.mapIndex * 7919 + #map.nodeOrder * 271 + string.byte(map.sinId, 1) * 53)
 	local mountainSpots = {
-		{ x = 0.20, y = 0.22, w = 0.30, h = 0.16 },
-		{ x = 0.19, y = 0.48, w = 0.28, h = 0.15 },
-		{ x = 0.80, y = 0.68, w = 0.26, h = 0.14 },
-		{ x = 0.78, y = 0.86, w = 0.24, h = 0.13 },
+		{ x = if rng:NextNumber() < 0.5 then 0.16 else 0.84, y = 0.16 + rng:NextNumber() * 0.06, w = 0.28, h = 0.15 },
+		{ x = 0.15 + rng:NextNumber() * 0.08, y = 0.36 + rng:NextNumber() * 0.06, w = 0.26, h = 0.14 },
+		{ x = 0.78 + rng:NextNumber() * 0.07, y = 0.56 + rng:NextNumber() * 0.06, w = 0.26, h = 0.14 },
+		{ x = 0.17 + rng:NextNumber() * 0.08, y = 0.74 + rng:NextNumber() * 0.06, w = 0.25, h = 0.13 },
+		{ x = 0.78 + rng:NextNumber() * 0.07, y = 0.88 + rng:NextNumber() * 0.04, w = 0.24, h = 0.12 },
 	}
 	for _, ms in mountainSpots do
 		if not isTooCloseToPath(Vector2.new(ms.x, ms.y), nodePositions, segments) then
@@ -1504,8 +1523,7 @@ local function renderMap(state: RunMapState)
 	end
 
 	-- Dense Hand-Drawn Ink Environment Props (Desert Cacti/Skulls in Gluttony vs Ink Pine Forest elsewhere)
-	local rng = Random.new(map.mapIndex * 7919)
-	local gyCount = math.round(10 * _canvasScaleY)
+	local gyCount = math.round(11 * _canvasScaleY)
 	for gx = 1, 11 do
 		for gy = 1, gyCount do
 			local tx = 0.055 + ((gx - 1) / 10) * 0.89 + (rng:NextNumber() - 0.5) * 0.035

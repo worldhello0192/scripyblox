@@ -131,6 +131,7 @@ export type ActiveEventSnapshot = {
 	cavePassed: boolean?,
 	grantedBlessing: BlessingInfo?,
 	magicCaveVisitedBefore: boolean?,
+	blessingsExhausted: boolean?,
 }
 
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"

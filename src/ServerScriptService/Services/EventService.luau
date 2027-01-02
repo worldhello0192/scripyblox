@@ -48,6 +48,7 @@ export type ActiveEventState = {
 	cavePassed: boolean?,
 	grantedBlessing: BlessingInfo?,
 	magicCaveVisitedBefore: boolean?,
+	blessingsExhausted: boolean?,
 }
 
 local EventService = {}
@@ -190,6 +191,7 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 		cavePassed = state.cavePassed,
 		grantedBlessing = state.grantedBlessing,
 		magicCaveVisitedBefore = state.magicCaveVisitedBefore,
+		blessingsExhausted = state.blessingsExhausted,
 	}
 end
 
@@ -419,6 +421,7 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 	local resMult = if diffDef then diffDef.modifiers.resourceMultiplier else 1.0
 
 	local caveVisitedBefore = (_visitedMagicCave[player.UserId] == true)
+	local caveExhausted = (kind == "MagicCave") and (#DeckService.GetBlessings(player) >= #CAVE_BLESSINGS)
 	if kind == "MagicCave" then
 		_visitedMagicCave[player.UserId] = true
 	end
@@ -433,12 +436,13 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 		campfireAttempt = 0,
 		campfireCardUid = nil,
 		shopOffers = if kind == "Shop" then generateShopOffers(mapIndex, resMult, activeSinId, playerGold) else {},
-		completed = false,
-		resultMessage = nil,
+		completed = caveExhausted,
+		resultMessage = if caveExhausted then "Olha só, garoto. Parece que você esgotou todos os meus estoques de bênção. É um ser muito abençoado mesmo..." else nil,
 		minerTollAmount = if kind == "MinerToll" then computeProportionalToll(playerGold) else nil,
 		pickThreeChoices = if kind == "PickThreeCards" then buildPickThreePool(player) else nil,
 		costCardSlots = if kind == "CostCardChoice" then buildCostCardSlots() else nil,
 		magicCaveVisitedBefore = if kind == "MagicCave" then caveVisitedBefore else nil,
+		blessingsExhausted = if caveExhausted then true else nil,
 	}
 
 	_activeEvents[player.UserId] = state
@@ -458,6 +462,7 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 	local resMult = if diffDef then diffDef.modifiers.resourceMultiplier else 1.0
 
 	local caveVisitedBefore = (_visitedMagicCave[player.UserId] == true)
+	local caveExhausted = (exactKind == "MagicCave") and (#DeckService.GetBlessings(player) >= #CAVE_BLESSINGS)
 	if exactKind == "MagicCave" then
 		_visitedMagicCave[player.UserId] = true
 	end
@@ -471,12 +476,13 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 		campfireAttempt = 0,
 		campfireCardUid = nil,
 		shopOffers = if exactKind == "Shop" then generateShopOffers(mapIndex, resMult, activeSinId, playerGold) else {},
-		completed = false,
-		resultMessage = nil,
+		completed = caveExhausted,
+		resultMessage = if caveExhausted then "Olha só, garoto. Parece que você esgotou todos os meus estoques de bênção. É um ser muito abençoado mesmo..." else nil,
 		minerTollAmount = if exactKind == "MinerToll" then computeProportionalToll(playerGold) else nil,
 		pickThreeChoices = if exactKind == "PickThreeCards" then buildPickThreePool(player) else nil,
 		costCardSlots = if exactKind == "CostCardChoice" then buildCostCardSlots() else nil,
 		magicCaveVisitedBefore = if exactKind == "MagicCave" then caveVisitedBefore else nil,
+		blessingsExhausted = if caveExhausted then true else nil,
 	}
 
 	_activeEvents[player.UserId] = state
@@ -1183,7 +1189,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 					end
 				else
 					state.grantedBlessing = nil
-					state.resultMessage = "Você já possui todas as bênçãos da caverna."
+					state.blessingsExhausted = true
+					state.resultMessage = "Olha só, garoto. Parece que você esgotou todos os meus estoques de bênção. É um ser muito abençoado mesmo..."
+					MapService.ScrubMagicCaveNodes(player)
 				end
 			else
 				state.grantedBlessing = nil

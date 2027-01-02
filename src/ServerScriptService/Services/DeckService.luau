@@ -373,11 +373,9 @@ function DeckService.AddBlessing(player: Player, blessingId: GameTypes.BlessingI
 	if not state.blessings then
 		state.blessings = {}
 	end
-	-- BoneLordBlessing & TricksterBlessing never stack if rolled again
-	if blessingId == "BoneLordBlessing" or blessingId == "TricksterBlessing" or blessingId == "GoatBloodBlessing" or blessingId == "SquirrelBlessing" then
-		if table.find(state.blessings, blessingId) ~= nil then
-			return
-		end
+	-- Never grant duplicate blessings
+	if table.find(state.blessings, blessingId) ~= nil then
+		return
 	end
 	table.insert(state.blessings, blessingId)
 end

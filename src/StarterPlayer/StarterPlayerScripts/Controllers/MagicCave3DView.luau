@@ -552,12 +552,19 @@ function MagicCave3DView.Render(
 		task.wait(0.32)
 		if token ~= _runToken then return end
 
-		-- Display the random Blessing with Symbol + Vibrant Moving Neon Rainbow Text!
-		local blessing: BlessingInfo = res.grantedBlessing or {
-			id = "SquirrelBlessing",
-			name = "Bênção dos Esquilos",
-			description = "Você sempre começará com 2 Esquilos extras no início de cada batalha.",
-		}
+		if res.blessingsExhausted or not res.grantedBlessing then
+			DialogueController.PlaySequence("Voz Misteriosa", CAVE_BLUE_LIGHT, {
+				"Olha só, garoto. Parece que você esgotou todos os meus estoques de bênção. É um ser muito abençoado mesmo...",
+			}, {
+				voicePitch = 0.52,
+			})
+			if token ~= _runToken then return end
+			MagicCave3DView.Cleanup()
+			onExitDone()
+			return
+		end
+
+		local blessing: BlessingInfo = res.grantedBlessing
 
 		local rewardGroup = Instance.new("Frame")
 		rewardGroup.Name = "BlessingRewardGroup"
@@ -744,6 +751,24 @@ function MagicCave3DView.Render(
 		end
 		task.wait(0.50)
 		if token ~= _runToken then return end
+
+		if snap.blessingsExhausted then
+			for _, ce in challengeEntries do
+				ce.ready = false
+				if ce.btn.Parent then
+					ce.btn.Visible = false
+				end
+			end
+			DialogueController.PlaySequence("Voz Misteriosa", CAVE_BLUE_LIGHT, {
+				"Olha só, garoto. Parece que você esgotou todos os meus estoques de bênção. É um ser muito abençoado mesmo...",
+			}, {
+				voicePitch = 0.52,
+			})
+			if token ~= _runToken then return end
+			MagicCave3DView.Cleanup()
+			onExitDone()
+			return
+		end
 
 		if snap.magicCaveVisitedBefore then
 			DialogueController.PlaySequence("Voz Misteriosa", CAVE_BLUE_LIGHT, {
