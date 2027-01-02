@@ -136,7 +136,9 @@ type BoardCard3D = {
 	lane: number,
 	hasShield: boolean?,
 	isBurrowed: boolean?,
+	hasInvest: boolean?,
 	shieldHalo: Part?,
+	investHalo: Part?,
 }
 
 local CombatController = {}
@@ -153,6 +155,7 @@ local _hoveredZoomKind: string? = nil
 local _lastDisplayedBalance = 0
 local _stickCooldown = 0
 local _openDeckPickerFn: ((drawPileCards: { CardInstance }, titleText: string?, drawSource: ("Deck" | "Tutor")?) -> ())? = nil
+local _openInvestModalFn: ((card: CardInstance, lane: number) -> ())? = nil
 local _openCardZoomFn: ((card: CardInstance, isQueue: boolean, lane: number) -> ())? = nil
 
 local _queueSlotParts: { BasePart } = {}
@@ -753,6 +756,9 @@ local function render3DCardAtSlot(
 		if prev.shieldHalo and prev.shieldHalo.Parent then
 			prev.shieldHalo:Destroy()
 		end
+		if prev.investHalo and prev.investHalo.Parent then
+			prev.investHalo:Destroy()
+		end
 		if prev.part.Parent then
 			prev.part:Destroy()
 		end
@@ -1071,6 +1077,23 @@ local function render3DCardAtSlot(
 		exhSt.Parent = exhTag
 	end
 
+	local investHalo: Part? = nil
+	local hasInvest = (store == _playerCards3D and not isQueue and card.sigils ~= nil and table.find(card.sigils, "Investimento") ~= nil)
+	if hasInvest then
+		local iHalo = Instance.new("Part")
+		iHalo.Name = `InvestNeonHalo_{lane}`
+		iHalo.Anchored = true
+		iHalo.CanCollide = false
+		iHalo.CanQuery = false
+		iHalo.Material = Enum.Material.Neon
+		iHalo.Color = Color3.fromRGB(255, 232, 64)
+		iHalo.Transparency = 0.28
+		iHalo.Size = Vector3.new(1.38, 0.032, 1.08)
+		iHalo.CFrame = baseCF - Vector3.new(0, 0.016, 0)
+		iHalo.Parent = cardsFolder
+		investHalo = iHalo
+	end
+
 	store[lane] = {
 		part = part,
 		cardRoot = v.root,
@@ -1078,7 +1101,9 @@ local function render3DCardAtSlot(
 		lane = lane,
 		hasShield = isShielded == true,
 		isBurrowed = isBurrowed == true,
+		hasInvest = hasInvest,
 		shieldHalo = shieldHalo,
+		investHalo = investHalo,
 	}
 end
 
@@ -2168,8 +2193,16 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 						then Color3.fromRGB(182, 108, 255)
 						elseif ev.sigil == "Atrapalhão"
 						then Color3.fromRGB(246, 196, 78)
+						elseif ev.sigil == "Ganância" or ev.sigil == "Renda" or ev.sigil == "Vasculhador" or ev.sigil == "Quebra-nozes" or ev.sigil == "Bolsa de Moedas" or ev.sigil == "Investimento"
+						then Color3.fromRGB(255, 224, 68)
 						else ThemeConfig.Colors.CandleAmber
 					spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.28, 0), ev.sigil .. "!", popCol)
+					if (ev.sigil == "Quebra-nozes" or ev.sigil == "Renda" or ev.sigil == "Vasculhador" or ev.sigil == "Bolsa de Moedas") and (ev.amount or 0) > 0 and ev.side == "Player" then
+						spawn3DFloatingPopup(c3d.part.Position + Vector3.new(0, 0.44, 0), `+{ev.amount} 🪙 Ouro!`, Color3.fromRGB(255, 224, 72))
+						if _flyCoinsFn then
+							_flyCoinsFn(ev.amount or 1, Vector2.new(0.50, 0.62))
+						end
+					end
 					if ev.sigil == "Cavar" and string.find(ev.text or "", "escondeu") then
 						c3d.isBurrowed = true
 						task.spawn(function()
@@ -2224,6 +2257,15 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 					local slotP = _playerSlotParts[ev.lane]
 					if slotP then
 						spawn3DFloatingPopup(slotP.Position + Vector3.new(0, 0.35, 0), `+{ev.amount} 🪙 Ouro!`, Color3.fromRGB(255, 224, 72))
+					end
+					if _flyCoinsFn then
+						_flyCoinsFn(ev.amount or 10, Vector2.new(0.50, 0.62))
+					end
+				elseif ev.sigil == "Bolsa de Moedas" and (ev.amount or 0) > 0 then
+					local slotP = _playerSlotParts[ev.lane]
+					if slotP then
+						spawnRareYellowExplosion3D(slotP.Position + Vector3.new(0, 0.14, 0))
+						spawn3DFloatingPopup(slotP.Position + Vector3.new(0, 0.38, 0), `+{ev.amount} 🪙 Bolsa de Moedas!`, Color3.fromRGB(255, 224, 72))
 					end
 					if _flyCoinsFn then
 						_flyCoinsFn(ev.amount or 10, Vector2.new(0.50, 0.62))
@@ -2583,6 +2625,13 @@ local function bind3DBoardInteractions(
 				end
 				if _snapshot then applySnapshotToUI(_snapshot) end
 			end
+		else
+			local occCard = getLaneCard(_snapshot.playerLanes, lane)
+			if occCard and occCard.sigils and table.find(occCard.sigils, "Investimento") ~= nil and _openInvestModalFn then
+				_openInvestModalFn(occCard, lane)
+			elseif occCard and (occCard.definitionId == "Hamster" or occCard.definitionId == "Enemy_Hamster") then
+				SeloJournalController.Open("Ataque da Balança")
+			end
 		end
 	end
 
@@ -2632,6 +2681,15 @@ local function bind3DBoardInteractions(
 			return
 		end
 		if _gui:FindFirstChild("GreedTollModal") or _gui:FindFirstChild("GreedSaleModal") then
+			return
+		end
+		local investModal = _gui:FindFirstChild("DesertInvestModal")
+		if investModal then
+			if input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.Escape then
+				investModal:Destroy()
+				GamepadController.ClearFocus()
+				AudioController.PlaySFX("Cancel", 1.0, 0.3)
+			end
 			return
 		end
 		if _resultModal and _resultModal.Visible then
@@ -3076,6 +3134,13 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		if _snapshot and _snapshot.bleedingUids and _snapshot.bleedingUids[card.uid] then table.insert(condParts, "🩸 Sangrando (-1♥/turno)") end
 		local pStk = if _snapshot and _snapshot.poisonStacks then (_snapshot.poisonStacks[card.uid] or 0) else 0
 		if pStk > 0 then table.insert(condParts, `🧪 Envenenado ({pStk}♥/turno antes de atacar)`) end
+		if card.sigils and table.find(card.sigils, "Investimento") ~= nil then
+			local invCount = if _snapshot and _snapshot.investCounts then (_snapshot.investCounts[card.uid] or 0) else 0
+			table.insert(condParts, `💰 Investimento: +{invCount}⚔ (Próx: {5 * (invCount + 1)}🪙)`)
+		end
+		if card.definitionId == "Hamster" or card.definitionId == "Enemy_Hamster" then
+			table.insert(condParts, "⚖ Ataque da Balança (clique no ataque laranja/vermelho)")
+		end
 		if card.definitionId == "Starvation" then table.insert(condParts, "💀 Fome (+1⚔/turno)") end
 		if card.permanentModifiers and table.find(card.permanentModifiers, "EnvyMirrored") then table.insert(condParts, "🪞 Reflexo Roubado") end
 
@@ -3244,6 +3309,111 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		end)
 	end
 	_openCardZoomFn = openCardZoomModal
+
+	local function openDesertInvestModal(card: CardInstance, lane: number)
+		if not _snapshot or _snapshot.phase ~= "Action" or _animating then
+			return
+		end
+		local old = gui:FindFirstChild("DesertInvestModal")
+		if old then
+			old:Destroy()
+		end
+		local times = if _snapshot.investCounts then (_snapshot.investCounts[card.uid] or 0) else 0
+		local nextCost = 5 * (times + 1)
+
+		local modalBg = Instance.new("Frame")
+		modalBg.Name = "DesertInvestModal"
+		modalBg.Size = UDim2.fromScale(1, 1)
+		modalBg.BackgroundColor3 = Color3.fromRGB(8, 7, 10)
+		modalBg.BackgroundTransparency = 0.28
+		modalBg.ZIndex = 46
+		modalBg.Active = true
+		modalBg.Parent = gui
+
+		local box = Instance.new("Frame")
+		box.Size = UDim2.new(0, 500, 0, 290)
+		box.Position = UDim2.fromScale(0.5, 0.5)
+		box.AnchorPoint = Vector2.new(0.5, 0.5)
+		box.ZIndex = 47
+		UIStyleUtil.StyleParchmentPanel(box, Color3.fromRGB(255, 224, 62))
+		box.Parent = modalBg
+
+		local hdr = Instance.new("TextLabel")
+		hdr.Size = UDim2.new(0.92, 0, 0, 38)
+		hdr.Position = UDim2.new(0.5, 0, 0, 16)
+		hdr.AnchorPoint = Vector2.new(0.5, 0)
+		hdr.BackgroundTransparency = 1
+		hdr.Font = ThemeConfig.Fonts.Title
+		hdr.Text = "🪙 INVESTIMENTO — FENECO-DO-DESERTO"
+		hdr.TextColor3 = Color3.fromRGB(255, 232, 96)
+		hdr.TextScaled = true
+		hdr.ZIndex = 48
+		hdr.Parent = box
+
+		local body = Instance.new("TextLabel")
+		body.Size = UDim2.new(0.90, 0, 0, 128)
+		body.Position = UDim2.new(0.5, 0, 0, 64)
+		body.AnchorPoint = Vector2.new(0.5, 0)
+		body.BackgroundTransparency = 1
+		body.Font = ThemeConfig.Fonts.Heavyweight
+		body.RichText = true
+		body.TextWrapped = true
+		body.TextColor3 = ThemeConfig.Colors.BoneWhite
+		body.TextSize = 20
+		body.Text = UIStyleUtil.FormatHeavyweightRichText(
+			`Ataque atual: {card.attack} (Investido: +{times})\nDeseja investir {nextCost} moedas para aumentar +1 de dano?\n(Próximo investimento custará {nextCost + 5} moedas. O bônus zera se a carta morrer ou a batalha acabar.)`,
+			24,
+			"#FFE694"
+		)
+		body.ZIndex = 48
+		body.Parent = box
+
+		local errLbl = Instance.new("TextLabel")
+		errLbl.Size = UDim2.new(0.90, 0, 0, 22)
+		errLbl.Position = UDim2.new(0.5, 0, 0, 198)
+		errLbl.AnchorPoint = Vector2.new(0.5, 0)
+		errLbl.BackgroundTransparency = 1
+		errLbl.Font = ThemeConfig.Fonts.Body
+		errLbl.TextColor3 = Color3.fromRGB(255, 118, 118)
+		errLbl.TextScaled = true
+		errLbl.Text = ""
+		errLbl.ZIndex = 48
+		errLbl.Parent = box
+
+		local buyBtn = UIStyleUtil.CreateActionButton(box, `COMPRAR +1⚔ ({nextCost} 🪙)`, UDim2.new(0, 236, 0, 44), UDim2.new(0.30, 0, 0.85, 0), {
+			onClick = function()
+				local res = combatBossFn:InvokeServer({ action = "InvestDesertFennec", lane = lane })
+				if res and res.ok and res.snapshot then
+					modalBg:Destroy()
+					GamepadController.ClearFocus()
+					AudioController.PlaySFX("Confirm", 1.22, 0.45)
+					local pSlot = _playerSlotParts[lane]
+					if pSlot then
+						spawnRareYellowExplosion3D(pSlot.Position + Vector3.new(0, 0.14, 0))
+						spawn3DFloatingPopup(pSlot.Position + Vector3.new(0, 0.42, 0), `+1⚔ (-{nextCost}🪙)`, Color3.fromRGB(255, 236, 82))
+					end
+					applySnapshotToUI(res.snapshot)
+				else
+					AudioController.PlaySFX("Cancel", 0.85, 0.35)
+					errLbl.Text = tostring(res and res.reason or "Ouro insuficiente.")
+				end
+			end,
+		})
+		buyBtn.ZIndex = 48
+
+		local cancelBtn = UIStyleUtil.CreateActionButton(box, "CANCELAR", UDim2.new(0, 150, 0, 44), UDim2.new(0.76, 0, 0.85, 0), {
+			onClick = function()
+				modalBg:Destroy()
+				GamepadController.ClearFocus()
+				AudioController.PlaySFX("Cancel", 0.95, 0.3)
+			end,
+		})
+		cancelBtn.ZIndex = 48
+
+		GamepadController.EnsureGroup(box)
+		GamepadController.FocusFirst(box, buyBtn)
+	end
+	_openInvestModalFn = openDesertInvestModal
 
 	local function openTricksterPicker(drawPileCards: { CardInstance }, titleText: string?, drawSource: ("Deck" | "Tutor")?)
 		local old = gui:FindFirstChild("TricksterDrawModal")
@@ -4535,6 +4705,16 @@ function CombatController.Show(snapshot: CombatSnapshot)
 							bCard.shieldHalo.CFrame = (bCard.baseCFrame - Vector3.new(0, 0.012, 0)) + Vector3.new(trembleX * 0.6, 0, trembleZ * 0.6)
 						end
 					end
+					if bCard and bCard.part.Parent and bCard.investHalo and bCard.investHalo.Parent then
+						local canInteract = (_snapshot ~= nil and _snapshot.phase == "Action" and not _animating)
+						if canInteract then
+							local pulse = 0.5 + 0.5 * math.sin(_elapsed * 4.8 + bCard.lane)
+							bCard.investHalo.Color = Color3.fromRGB(255, 212, 24):Lerp(Color3.fromRGB(255, 252, 178), pulse)
+							bCard.investHalo.Transparency = 0.18 + pulse * 0.22
+						else
+							bCard.investHalo.Transparency = 1
+						end
+					end
 				end
 			end
 
@@ -4552,7 +4732,7 @@ function CombatController.Show(snapshot: CombatSnapshot)
 			-- Real-time 3D Board & Bell hover detection + Gamepad Thumbstick1 board navigation
 			local mousePos = UserInputService:GetMouseLocation()
 			local padMode = isGamepadActive()
-			local modalOpen = (_gui ~= nil and (_gui:FindFirstChild("CardZoomModal") ~= nil or _gui:FindFirstChild("TricksterDrawModal") ~= nil or _gui:FindFirstChild("PadPlaceConfirmModal") ~= nil or _gui:FindFirstChild("GreedTollModal") ~= nil or _gui:FindFirstChild("GreedSaleModal") ~= nil or (_resultModal ~= nil and _resultModal.Visible)))
+			local modalOpen = (_gui ~= nil and (_gui:FindFirstChild("CardZoomModal") ~= nil or _gui:FindFirstChild("TricksterDrawModal") ~= nil or _gui:FindFirstChild("PadPlaceConfirmModal") ~= nil or _gui:FindFirstChild("GreedTollModal") ~= nil or _gui:FindFirstChild("GreedSaleModal") ~= nil or _gui:FindFirstChild("DesertInvestModal") ~= nil or (_resultModal ~= nil and _resultModal.Visible)))
 			if padMode and _gui and _gui.Enabled and not _animating and _snapshot and not modalOpen then
 				local now = os.clock()
 				if now >= _stickCooldown then

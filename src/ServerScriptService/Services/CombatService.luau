@@ -66,6 +66,8 @@ export type CombatState = {
 	dryTurnsUids: { [string]: number },
 	bloodthirstPenalizedUids: { [string]: boolean },
 	leaderHpBonus: { [string]: number },
+	greedGrowthStacks: { [string]: number },
+	investCounts: { [string]: number },
 	gluttonyFirstDevourSpoken: boolean,
 	gluttonyReserveBones: number,
 	gluttonyLastBalance: number,
@@ -478,9 +480,14 @@ local function getEffectiveAttack(state: CombatState, side: "Player" | "Enemy", 
 		return 0
 	end
 
-	local atk = if SigilSystem.HasSigil(card, "Pecado da Avareza")
-		then math.floor(math.max(0, state.currentGold) / 10)
-		else card.attack
+	local atk: number
+	if SigilSystem.HasSigil(card, "Pecado da Avareza") then
+		atk = math.floor(math.max(0, state.currentGold) / 10)
+	elseif card.definitionId == "Hamster" or card.definitionId == "Enemy_Hamster" then
+		atk = if side == "Player" then math.max(0, state.balance) else math.max(0, -state.balance)
+	else
+		atk = card.attack
+	end
 	for _, offset in { -1, 1 } do
 		local adj = lane + offset
 		if adj >= 1 and adj <= LANE_COUNT then
@@ -611,11 +618,16 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 	for _, c in state.hand do
 		local effCost = getEffectiveCardCost(state, c)
 		local isGreedSin = SigilSystem.HasSigil(c, "Pecado da Avareza")
-		local greedAtk = if isGreedSin then math.floor(math.max(0, state.currentGold) / 10) else c.attack
-		if effCost ~= c.cost or greedAtk ~= c.attack then
+		local isHamster = (c.definitionId == "Hamster")
+		local dynAtk = if isGreedSin
+			then math.floor(math.max(0, state.currentGold) / 10)
+			elseif isHamster
+			then math.max(0, state.balance)
+			else c.attack
+		if effCost ~= c.cost or dynAtk ~= c.attack then
 			local copy = table.clone(c)
 			copy.cost = effCost
-			copy.attack = greedAtk
+			copy.attack = dynAtk
 			table.insert(handView, copy)
 		else
 			table.insert(handView, c)
@@ -670,6 +682,7 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		exhaustedSacrificeUids = table.clone(state.exhaustedSacrificeUids),
 		bleedingUids = table.clone(state.bleedingUids),
 		poisonStacks = table.clone(state.poisonStacks),
+		investCounts = table.clone(state.investCounts),
 		shieldedUids = table.clone(state.shieldedUids),
 		burrowedUids = table.clone(state.burrowedUids),
 		pendingTutorPick = state.pendingTutorPick,
@@ -1005,6 +1018,8 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 	end
 
 	local auraBonus = state.leaderHpBonus[card.uid] or 0
+	local greedGrowthBonus = state.greedGrowthStacks[card.uid] or 0
+	local investBonus = state.investCounts[card.uid] or 0
 	lanes[lane] = nil
 	state.sleepingPlayerUids[card.uid] = nil
 	state.sleepingPlayerTurns[card.uid] = nil
@@ -1021,6 +1036,8 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 	state.dryTurnsUids[card.uid] = nil
 	state.bloodthirstPenalizedUids[card.uid] = nil
 	state.leaderHpBonus[card.uid] = nil
+	state.greedGrowthStacks[card.uid] = nil
+	state.investCounts[card.uid] = nil
 	pushEvent(state, {
 		kind = "Death",
 		side = side,
@@ -1058,11 +1075,31 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 			state.bones += 1
 		end
 
+		if SigilSystem.HasSigil(card, "Bolsa de Moedas") then
+			local owner = getOwnerPlayer(state)
+			if owner then
+				state.currentGold = DeckService.AddGold(owner, 10)
+			else
+				state.currentGold += 10
+			end
+			pushEvent(state, {
+				kind = "Sigil",
+				side = "Player",
+				lane = lane,
+				sigil = "Bolsa de Moedas",
+				amount = 10,
+				text = `{card.name} derramou Bolsa de Moedas (+10 moedas)!`,
+			})
+		end
+
 		-- Imortal (Barata): always returns intact to player's hand upon dying on the battlefield
 		if SigilSystem.HasSigil(card, "Imortal") then
 			local returned = cloneCard(card)
 			if auraBonus > 0 then
 				returned.maxHealth = math.max(1, returned.maxHealth - auraBonus)
+			end
+			if greedGrowthBonus + investBonus > 0 then
+				returned.attack = math.max(0, returned.attack - greedGrowthBonus - investBonus)
 			end
 			returned.currentHealth = returned.maxHealth
 			returned.temporaryModifiers = {}
@@ -1289,6 +1326,50 @@ local function tickPoisonBeforeAttack(state: CombatState, side: "Player" | "Enem
 	return true
 end
 
+local function applyNutcrackerForLane(state: CombatState, side: "Player" | "Enemy", lane: number, card: CardInstance)
+	if not SigilSystem.HasSigil(card, "Quebra-nozes") then
+		return
+	end
+	local oppLanes = if side == "Player" then state.enemyLanes else state.playerLanes
+	local opp = oppLanes[lane]
+	if not opp or #opp.sigils == 0 then
+		return
+	end
+	local broken = 0
+	for _, s in opp.sigils do
+		if s ~= "" then
+			broken += 1
+		end
+	end
+	if broken <= 0 then
+		return
+	end
+	opp.sigils = {}
+	state.shieldedUids[opp.uid] = nil
+	syncLeaderHealthAuras(state)
+	local goldGain = broken * 8
+	if side == "Player" then
+		local owner = getOwnerPlayer(state)
+		if owner then
+			state.currentGold = DeckService.AddGold(owner, goldGain)
+		else
+			state.currentGold += goldGain
+		end
+		state.bones += broken
+	end
+	pushEvent(state, {
+		kind = "Sigil",
+		side = side,
+		lane = lane,
+		targetLane = lane,
+		sigil = "Quebra-nozes",
+		amount = if side == "Player" then goldGain else broken,
+		text = if side == "Player"
+			then `{card.name} quebrou {broken} selo(s) de {opp.name} (+{goldGain}🪙 e +{broken}🦴)!`
+			else `{card.name} quebrou {broken} selo(s) de {opp.name}!`,
+	})
+end
+
 local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | "Enemy", lane: number, depth: number)
 	if depth > MAX_TRIGGER_DEPTH or state.phase == "Victory" or state.phase == "Defeat" then
 		return
@@ -1330,6 +1411,10 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 	for _, tLane in targets do
 		if tLane < 1 or tLane > LANE_COUNT or atkLanes[lane] ~= attacker or state.phase == "Victory" or state.phase == "Defeat" then
 			continue
+		end
+
+		if tLane == lane then
+			applyNutcrackerForLane(state, attackerSide, lane, attacker)
 		end
 
 		local rawDef = defLanes[tLane]
@@ -1714,8 +1799,23 @@ local function applyTurnStartBoardSigils(state: CombatState, side: "Player" | "E
 				tryTriggerGreedMidas(state, "Player", lane, card)
 			end
 
-			-- Track board survival turns for Evolução (2 turns on board -> +1 ATK, +2 HP once)
+			-- Track board survival turns for Evolução (2 turns on board -> +1 ATK, +2 HP once) and Ganância (+1 ATK/turn up to +6)
 			state.boardTurns[card.uid] = (state.boardTurns[card.uid] or 0) + 1
+			if SigilSystem.HasSigil(card, "Ganância") then
+				local curBonus = state.greedGrowthStacks[card.uid] or 0
+				if curBonus < 6 then
+					state.greedGrowthStacks[card.uid] = curBonus + 1
+					card.attack += 1
+					pushEvent(state, {
+						kind = "Sigil",
+						side = side,
+						lane = lane,
+						sigil = "Ganância",
+						amount = curBonus + 1,
+						text = `{card.name} acumulou +1⚔ pela Ganância ({curBonus + 1}/6)!`,
+					})
+				end
+			end
 			if state.boardTurns[card.uid] >= 2 and SigilSystem.HasSigil(card, "Evolução") and not state.evolvedUids[card.uid] then
 				state.evolvedUids[card.uid] = true
 				card.attack += 1
@@ -2060,6 +2160,7 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 			applyRivalidadeOnEnter(state, "Enemy", lane, queued)
 			resolveAtrapalhaoOnPlay(state, "Enemy", lane, queued)
 			applyUsurpForLane(state, "Enemy", lane)
+			applyNutcrackerForLane(state, "Enemy", lane, queued)
 			if state.isBoss and state.bossSinId == "Envy" and queued.permanentModifiers and table.find(queued.permanentModifiers, "EnvyMirrored") ~= nil then
 				state.envyQuoteCounter += 1
 				local quoteFmt = ENVY_MIRROR_QUOTES[((state.envyQuoteCounter - 1) % #ENVY_MIRROR_QUOTES) + 1]
@@ -2482,6 +2583,8 @@ function CombatService.StartCombat(
 		dryTurnsUids = {},
 		bloodthirstPenalizedUids = {},
 		leaderHpBonus = {},
+		greedGrowthStacks = {},
+		investCounts = {},
 		gluttonyFirstDevourSpoken = false,
 		gluttonyReserveBones = 0,
 		gluttonyLastBalance = 0,
@@ -2932,6 +3035,9 @@ local function executeCardPlay(state: CombatState, player: Player, handIndex: nu
 
 	resolveAtrapalhaoOnPlay(state, "Player", lane, card)
 	applyUsurpForLane(state, "Player", lane)
+	if state.playerLanes[lane] == card then
+		applyNutcrackerForLane(state, "Player", lane, card)
+	end
 
 	if checkVictoryOrDefeat(state) then
 		grantVictoryRewardsIfNeeded(state, player)
@@ -3207,6 +3313,7 @@ function CombatService.HandleBossAction(player: Player, payload: any): (boolean,
 				end
 				applyRivalidadeOnEnter(state, "Player", offer.lane, card)
 				applyUsurpForLane(state, "Player", offer.lane)
+				applyNutcrackerForLane(state, "Player", offer.lane, card)
 				syncLeaderHealthAuras(state)
 				tryRollSafetyShield(state, "Player", offer.lane, card)
 				pushEvent(state, {
@@ -3226,6 +3333,35 @@ function CombatService.HandleBossAction(player: Player, payload: any): (boolean,
 				text = `A Inveja recusou copiar o selo de {offer.targetName}.`,
 			})
 		end
+		return true, buildSnapshot(state)
+	elseif action == "InvestDesertFennec" then
+		if state.phase ~= "Action" or state.greedTollPending or state.greedSalePending or state.envyCopyPending then
+			return false, "Só é possível investir antes de iniciar o combate."
+		end
+		local lane = tonumber(payload.lane)
+		if not lane or lane ~= math.floor(lane) or lane < 1 or lane > LANE_COUNT then
+			return false, "Coluna inválida."
+		end
+		local card = state.playerLanes[lane]
+		if not card or not SigilSystem.HasSigil(card, "Investimento") then
+			return false, "Carta com Investimento não encontrada nessa coluna."
+		end
+		local times = state.investCounts[card.uid] or 0
+		local cost = 5 * (times + 1)
+		if state.currentGold < cost then
+			return false, `Ouro insuficiente (precisa de {cost} moedas).`
+		end
+		state.currentGold = DeckService.AddGold(player, -cost)
+		state.investCounts[card.uid] = times + 1
+		card.attack += 1
+		pushEvent(state, {
+			kind = "Sigil",
+			side = "Player",
+			lane = lane,
+			sigil = "Investimento",
+			amount = cost,
+			text = `{card.name} recebeu +1⚔ por {cost} moedas!`,
+		})
 		return true, buildSnapshot(state)
 	end
 
@@ -3322,6 +3458,31 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 					sigil = "Mutilador de Ossos",
 					amount = gain,
 					text = `{pCard.name} gerou +{gain} Ossos (Mutilador de Ossos)!`,
+				})
+			end
+			local incomeStacks = SigilSystem.CountSigil(pCard, "Renda")
+			if incomeStacks > 0 then
+				state.currentGold = DeckService.AddGold(player, incomeStacks)
+				pushEvent(state, {
+					kind = "Sigil",
+					side = "Player",
+					lane = lane,
+					sigil = "Renda",
+					amount = incomeStacks,
+					text = `{pCard.name} gerou +{incomeStacks} moeda(s) (Renda)!`,
+				})
+			end
+			local scavCount = SigilSystem.CountSigil(pCard, "Vasculhador")
+			if scavCount > 0 and state.currentGold > 0 then
+				local pctGain = math.max(1, math.floor(state.currentGold * 0.05 * scavCount))
+				state.currentGold = DeckService.AddGold(player, pctGain)
+				pushEvent(state, {
+					kind = "Sigil",
+					side = "Player",
+					lane = lane,
+					sigil = "Vasculhador",
+					amount = pctGain,
+					text = `{pCard.name} rendeu +5% (+{pctGain}🪙 Vasculhador)!`,
 				})
 			end
 			if SigilSystem.HasSigil(pCard, "Sede de Sangue") then

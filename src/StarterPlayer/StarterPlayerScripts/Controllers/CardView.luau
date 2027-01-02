@@ -98,6 +98,22 @@ local function ensureSeloTracker()
 									end
 								end
 							end
+							if not nextHovered3D then
+								local atkLbl = c3d.root:FindFirstChild("AttackLabel")
+								local balBadge = if atkLbl then atkLbl:FindFirstChild("BalanceAtkBadge") else nil
+								if balBadge and balBadge:IsA("GuiObject") then
+									for _, b in _activeBadges do
+										if b.badge == balBadge then
+											local bp = balBadge.AbsolutePosition
+											local bs = balBadge.AbsoluteSize
+											if pxX >= bp.X - 6 and pxX <= bp.X + bs.X + 6 and pxY >= bp.Y - 6 and pxY <= bp.Y + bs.Y + 6 then
+												nextHovered3D = b
+												break
+											end
+										end
+									end
+								end
+							end
 						end
 					end
 				end
@@ -126,6 +142,20 @@ local function ensureSeloTracker()
 					_hovered2DBadge = nil
 				end
 				table.remove(_activeBadges, idx)
+			elseif b.seloId == "Ataque da Balança" and b.badge.Name == "BalanceAtkBadge" then
+				local parentAtk = b.badge.Parent :: TextLabel
+				local isHov = (b.hovered2D or b.hovered3D)
+				local pulse = 0.5 + 0.5 * math.sin(_elapsed * 4.2 + b.phase)
+				local bSt = parentAtk:FindFirstChild("BalanceAtkStroke") :: UIStroke?
+				local bGrad = parentAtk:FindFirstChild("BalanceAtkGradient") :: UIGradient?
+				if bSt then
+					bSt.Color = if isHov then Color3.fromRGB(72, 224, 255) else Color3.fromRGB(255, 112, 32):Lerp(Color3.fromRGB(255, 206, 68), pulse)
+					bSt.Thickness = if isHov then 2.8 else 2.0
+				end
+				if bGrad then
+					bGrad.Rotation = 35 + math.sin(_elapsed * 2.4) * 18
+				end
+				parentAtk.Rotation = if isHov then math.sin(_elapsed * 28 + b.phase) * 4.8 else 0
 			else
 				SeloIconRenderer.UpdatePatchVisual(b.badge, b.seloId, b.hovered2D or b.hovered3D, _elapsed, b.phase)
 			end
@@ -1173,6 +1203,112 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		add(UDim2.fromScale(0.12, 0.08), UDim2.fromScale(0.44, 0.74), 45, INK, false, 4)
 		add(UDim2.fromScale(0.14, 0.04), UDim2.fromScale(0.84, 0.30), -8, Color3.fromRGB(132, 244, 86), false, 6)
 
+	elseif motif == "HoneypotAnt" then
+		-- Formiga-de-pote: ant silhouette with huge translucent amber-gold swollen abdomen
+		add(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.30, 0.54), 0, INK, true, 3)
+		add(UDim2.fromScale(0.34, 0.34), UDim2.fromScale(0.30, 0.54), 0, accent, true, 4)
+		add(UDim2.fromScale(0.14, 0.12), UDim2.fromScale(0.26, 0.46), -18, Color3.fromRGB(255, 232, 128), true, 5)
+		add(UDim2.fromScale(0.20, 0.16), UDim2.fromScale(0.56, 0.54), 0, INK, true, 4)
+		add(UDim2.fromScale(0.22, 0.20), UDim2.fromScale(0.74, 0.44), 0, INK, true, 5)
+		for _, lx in { 0.46, 0.56, 0.66 } do
+			add(UDim2.fromScale(0.05, 0.22), UDim2.fromScale(lx, 0.68), 18, INK, false, 2)
+		end
+		add(UDim2.fromScale(0.05, 0.18), UDim2.fromScale(0.82, 0.32), 28, INK, false, 4)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.77, 0.42), 0, PARCHMENT_HIGHLIGHT, true, 6)
+
+	elseif motif == "Hamster" then
+		-- Hamster: plump rounded body, puffed rosy cheeks, small round ears, dark button eyes & tiny paws
+		add(UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.36, 0.28), 0, INK, true, 2)
+		add(UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.64, 0.28), 0, INK, true, 2)
+		add(UDim2.fromScale(0.58, 0.54), UDim2.fromScale(0.50, 0.54), 0, INK, true, 3)
+		add(UDim2.fromScale(0.48, 0.46), UDim2.fromScale(0.50, 0.54), 0, accent, true, 4)
+		add(UDim2.fromScale(0.26, 0.22), UDim2.fromScale(0.50, 0.66), 0, PARCHMENT_HIGHLIGHT, true, 5)
+		add(UDim2.fromScale(0.16, 0.14), UDim2.fromScale(0.36, 0.46), 0, Color3.fromRGB(238, 168, 132), true, 5)
+		add(UDim2.fromScale(0.16, 0.14), UDim2.fromScale(0.64, 0.46), 0, Color3.fromRGB(238, 168, 132), true, 5)
+		add(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.41, 0.40), 0, INK, true, 6)
+		add(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.59, 0.40), 0, INK, true, 6)
+		add(UDim2.fromScale(0.06, 0.05), UDim2.fromScale(0.50, 0.48), 0, Color3.fromRGB(224, 128, 128), true, 6)
+
+	elseif motif == "GoldenRaven" then
+		-- Corvo Dourado: regal spread wings + sharp raven profile plated in gleaming gold & dark ink trim
+		add(UDim2.fromScale(0.24, 0.44), UDim2.fromScale(0.28, 0.42), -34, INK, true, 2)
+		add(UDim2.fromScale(0.16, 0.36), UDim2.fromScale(0.28, 0.42), -34, accent, true, 3)
+		add(UDim2.fromScale(0.40, 0.38), UDim2.fromScale(0.48, 0.58), -12, INK, true, 3)
+		add(UDim2.fromScale(0.30, 0.28), UDim2.fromScale(0.48, 0.58), -12, accent, true, 4)
+		add(UDim2.fromScale(0.24, 0.24), UDim2.fromScale(0.60, 0.36), 0, INK, true, 5)
+		add(UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.60, 0.36), 0, accent, true, 6)
+		add(UDim2.fromScale(0.24, 0.10), UDim2.fromScale(0.76, 0.37), 8, accent, true, 5)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.63, 0.34), 0, INK, true, 7)
+
+	elseif motif == "FiddlerCrab" then
+		-- Caranguejo-violinista: wide carapace, stalked eyes, one tiny claw & one ENORMOUS orange-crimson crusher claw!
+		add(UDim2.fromScale(0.44, 0.28), UDim2.fromScale(0.56, 0.60), 0, INK, true, 3)
+		add(UDim2.fromScale(0.36, 0.22), UDim2.fromScale(0.56, 0.60), 0, accent, true, 4)
+		-- Giant fiddler claw on left
+		add(UDim2.fromScale(0.42, 0.36), UDim2.fromScale(0.26, 0.42), -14, INK, true, 5)
+		add(UDim2.fromScale(0.34, 0.28), UDim2.fromScale(0.26, 0.42), -14, accent, true, 6)
+		add(UDim2.fromScale(0.24, 0.10), UDim2.fromScale(0.22, 0.26), -18, Color3.fromRGB(248, 224, 168), false, 7)
+		-- Eyestalks & walking legs
+		add(UDim2.fromScale(0.04, 0.16), UDim2.fromScale(0.49, 0.40), -10, INK, false, 4)
+		add(UDim2.fromScale(0.04, 0.16), UDim2.fromScale(0.63, 0.40), 10, INK, false, 4)
+		for _, lx in { 0.38, 0.50, 0.64, 0.74 } do
+			add(UDim2.fromScale(0.05, 0.22), UDim2.fromScale(lx, 0.76), (lx - 0.56) * 65, INK, false, 2)
+		end
+
+	elseif motif == "RedBilledChough" then
+		-- Gralha-de-bico-vermelho: sleek black chough corvid with unmistakable bright crimson curved beak
+		add(UDim2.fromScale(0.14, 0.46), UDim2.fromScale(0.24, 0.72), 40, INK, false, 2)
+		add(UDim2.fromScale(0.36, 0.40), UDim2.fromScale(0.46, 0.56), -18, INK, true, 3)
+		add(UDim2.fromScale(0.24, 0.24), UDim2.fromScale(0.58, 0.34), 0, INK, true, 4)
+		add(UDim2.fromScale(0.28, 0.09), UDim2.fromScale(0.76, 0.38), 16, accent, true, 5)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.61, 0.32), 0, Color3.fromRGB(248, 232, 168), true, 6)
+		add(UDim2.fromScale(0.05, 0.20), UDim2.fromScale(0.48, 0.78), 0, accent, false, 3)
+
+	elseif motif == "Pangolin" then
+		-- Pangolim: armored overlapping pinecone scales over arched back, long snout, curved scaled tail
+		add(UDim2.fromScale(0.56, 0.40), UDim2.fromScale(0.46, 0.56), -6, INK, true, 2)
+		add(UDim2.fromScale(0.46, 0.32), UDim2.fromScale(0.46, 0.56), -6, accent, true, 3)
+		for _, sx in { 0.32, 0.44, 0.56 } do
+			add(UDim2.fromScale(0.12, 0.14), UDim2.fromScale(sx, 0.44), 45, PARCHMENT, false, 4)
+			add(UDim2.fromScale(0.12, 0.14), UDim2.fromScale(sx, 0.56), 45, SHADOW_INK, false, 4)
+		end
+		add(UDim2.fromScale(0.26, 0.14), UDim2.fromScale(0.20, 0.66), -26, INK, true, 2)
+		add(UDim2.fromScale(0.26, 0.14), UDim2.fromScale(0.76, 0.62), 20, INK, true, 4)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.72, 0.58), 0, PARCHMENT_HIGHLIGHT, true, 5)
+
+	elseif motif == "MoleRat" then
+		-- Rato-toupeira: pink-grey cylindrical burrower, oversized buck teeth, tiny dark eyes & whiskers
+		add(UDim2.fromScale(0.54, 0.34), UDim2.fromScale(0.46, 0.58), 0, INK, true, 2)
+		add(UDim2.fromScale(0.46, 0.26), UDim2.fromScale(0.46, 0.58), 0, accent, true, 3)
+		add(UDim2.fromScale(0.24, 0.24), UDim2.fromScale(0.70, 0.54), 0, accent, true, 4)
+		add(UDim2.fromScale(0.05, 0.12), UDim2.fromScale(0.80, 0.64), 0, PARCHMENT_HIGHLIGHT, false, 5)
+		add(UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.70, 0.48), 0, INK, true, 5)
+		add(UDim2.fromScale(0.20, 0.05), UDim2.fromScale(0.18, 0.62), -14, accent, false, 2)
+
+	elseif motif == "DesertFennec" then
+		-- Feneco-do-deserto: oversized triangular golden-sand ears, sleek sand fox face & gleaming gold iris
+		add(UDim2.fromScale(0.20, 0.42), UDim2.fromScale(0.32, 0.28), -18, INK, true, 2)
+		add(UDim2.fromScale(0.20, 0.42), UDim2.fromScale(0.68, 0.28), 18, INK, true, 2)
+		add(UDim2.fromScale(0.12, 0.30), UDim2.fromScale(0.32, 0.30), -18, accent, true, 3)
+		add(UDim2.fromScale(0.12, 0.30), UDim2.fromScale(0.68, 0.30), 18, accent, true, 3)
+		add(UDim2.fromScale(0.36, 0.34), UDim2.fromScale(0.50, 0.56), 0, INK, true, 4)
+		add(UDim2.fromScale(0.28, 0.26), UDim2.fromScale(0.50, 0.56), 0, accent, true, 5)
+		add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(0.42, 0.52), 0, Color3.fromRGB(255, 224, 72), true, 6)
+		add(UDim2.fromScale(0.07, 0.07), UDim2.fromScale(0.58, 0.52), 0, Color3.fromRGB(255, 224, 72), true, 6)
+		add(UDim2.fromScale(0.07, 0.06), UDim2.fromScale(0.50, 0.64), 0, INK, true, 6)
+
+	elseif motif == "RedFox" then
+		-- Raposa-vermelha: fiery rust-red fur, black ear tips & paws, white cheek fur & fluffy tail tip
+		add(UDim2.fromScale(0.34, 0.18), UDim2.fromScale(0.22, 0.60), -28, accent, true, 2)
+		add(UDim2.fromScale(0.14, 0.12), UDim2.fromScale(0.10, 0.52), -28, PARCHMENT_HIGHLIGHT, true, 3)
+		add(UDim2.fromScale(0.46, 0.28), UDim2.fromScale(0.46, 0.62), 0, INK, true, 3)
+		add(UDim2.fromScale(0.40, 0.22), UDim2.fromScale(0.46, 0.62), 0, accent, true, 4)
+		add(UDim2.fromScale(0.28, 0.24), UDim2.fromScale(0.66, 0.44), 0, accent, true, 5)
+		add(UDim2.fromScale(0.14, 0.12), UDim2.fromScale(0.68, 0.50), 0, PARCHMENT_HIGHLIGHT, true, 6)
+		add(UDim2.fromScale(0.09, 0.16), UDim2.fromScale(0.58, 0.26), -12, INK, false, 4)
+		add(UDim2.fromScale(0.09, 0.16), UDim2.fromScale(0.72, 0.26), 12, INK, false, 4)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.70, 0.42), 0, INK, true, 7)
+
 	else
 		-- Esquilo: classic Inscryption SQUIRREL side silhouette with S-curved upright bushy tail
 		add(UDim2.fromScale(0.24, 0.46), UDim2.fromScale(0.30, 0.46), -18, INK, true, 2)
@@ -1392,8 +1528,74 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	local function setData(data: CardViewData)
 		local isUnknownEnvy = (data.illustrationId == "Sin_Envy" and (data :: any).unresolvedEnvy == true)
-		atkLabel.Text = if isUnknownEnvy then "⚔?" else `⚔{data.attack}`
+		local isBalanceAtk = (data.illustrationId == "Hamster" or (data :: any).balanceAttack == true)
+		atkLabel.Text = if isUnknownEnvy then "⚔?" elseif isBalanceAtk then `⚖{data.attack}` else `⚔{data.attack}`
 		hpLabel.Text = if isUnknownEnvy then "♥?" else `♥{data.health}`
+
+		local oldBalGrad = atkLabel:FindFirstChild("BalanceAtkGradient")
+		if oldBalGrad then oldBalGrad:Destroy() end
+		local oldBalSt = atkLabel:FindFirstChild("BalanceAtkStroke")
+		if oldBalSt then oldBalSt:Destroy() end
+		local oldBalBtn = atkLabel:FindFirstChild("BalanceAtkBadge")
+		if oldBalBtn then oldBalBtn:Destroy() end
+
+		if isBalanceAtk then
+			atkLabel.BackgroundColor3 = Color3.new(1, 1, 1)
+			atkLabel.TextColor3 = Color3.fromRGB(255, 246, 214)
+			local bGrad = Instance.new("UIGradient")
+			bGrad.Name = "BalanceAtkGradient"
+			bGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(238, 42, 32)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 162, 38)),
+			})
+			bGrad.Rotation = 35
+			bGrad.Parent = atkLabel
+			local bSt = Instance.new("UIStroke")
+			bSt.Name = "BalanceAtkStroke"
+			bSt.Color = Color3.fromRGB(255, 186, 68)
+			bSt.Thickness = 2.0
+			bSt.Parent = atkLabel
+
+			local balBtn = Instance.new("TextButton")
+			balBtn.Name = "BalanceAtkBadge"
+			balBtn.Size = UDim2.fromScale(1, 1)
+			balBtn.BackgroundTransparency = 1
+			balBtn.Text = ""
+			balBtn.AutoButtonColor = false
+			balBtn.Selectable = false
+			balBtn.Active = not is3DSurface
+			balBtn.ZIndex = if is3DSurface then 8 else 62
+			balBtn.Parent = atkLabel
+
+			local bEntry: BadgeEntry = {
+				badge = balBtn,
+				seloId = "Ataque da Balança",
+				hovered2D = false,
+				hovered3D = false,
+				phase = 0.5,
+			}
+			table.insert(_activeBadges, bEntry)
+
+			if not is3DSurface then
+				balBtn.MouseEnter:Connect(function()
+					bEntry.hovered2D = true
+					_hovered2DBadge = bEntry
+					AudioController.PlaySFX("Hover", 1.32, 0.18)
+				end)
+				balBtn.MouseLeave:Connect(function()
+					bEntry.hovered2D = false
+					if _hovered2DBadge == bEntry then
+						_hovered2DBadge = nil
+					end
+				end)
+				balBtn.Activated:Connect(function()
+					SeloJournalController.Open("Ataque da Balança")
+				end)
+			end
+		else
+			atkLabel.BackgroundColor3 = INK
+			atkLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
+		end
 
 		for _, ch in sigilsRow:GetChildren() do
 			if not ch:IsA("UIListLayout") then
