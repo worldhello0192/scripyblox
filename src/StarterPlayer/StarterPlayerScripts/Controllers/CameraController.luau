@@ -345,15 +345,15 @@ function CameraController.Start()
 					or _mode == "MergeDeckPick"
 					or _mode == "ShredDeckPick"
 					or _mode == "ShredZoom"
-				then 0.20
-				else 0.72
-			local maxYaw = math.rad(3.8 * _sensitivity * parallaxScale)
-			local maxPitch = math.rad(2.4 * _sensitivity * parallaxScale)
+				then 0.32
+				else 1.0
+			local maxYaw = math.rad(6.2 * _sensitivity * parallaxScale)
+			local maxPitch = math.rad(4.2 * _sensitivity * parallaxScale)
 			targetYaw = -nx * maxYaw
 			targetPitch = -ny * maxPitch
 		end
 
-		local alpha = math.clamp(dt * 8, 0, 1)
+		local alpha = math.clamp(dt * 9.5, 0, 1)
 		_currentYaw += (targetYaw - _currentYaw) * alpha
 		_currentPitch += (targetPitch - _currentPitch) * alpha
 

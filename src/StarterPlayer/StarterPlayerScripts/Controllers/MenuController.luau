@@ -54,10 +54,10 @@ local function buildCreditsModal(parent: Frame)
 	body.Position = UDim2.new(0.5, 0, 0, 82)
 	body.AnchorPoint = Vector2.new(0.5, 0)
 	body.BackgroundTransparency = 1
-	body.Font = ThemeConfig.Fonts.Body
+	body.Font = Enum.Font.GothamMedium
 	body.TextWrapped = true
 	body.TextYAlignment = Enum.TextYAlignment.Top
-	body.TextSize = 20
+	body.TextSize = 21
 	body.TextColor3 = ThemeConfig.Colors.BoneWhite
 	body.Text = "DARK OMENS\n\nUm roguelike de cartas em primeira pessoa sobre escolhas irreversíveis diante dos Sete Pecados Capitais.\n\nDesign, Arquitetura Luau & Arte Procedural: Equipe scripyblox\nInspiração conceitual: Jogos físicos de cartas e gravuras sombrias originais."
 	body.ZIndex = 21
@@ -125,13 +125,13 @@ function MenuController.Init(callbacks: { onPlay: () -> (), onTutorial: () -> ()
 
 	local subtitle = Instance.new("TextLabel")
 	subtitle.Name = "Subtitle"
-	subtitle.Size = UDim2.new(1, -40, 0, 28)
-	subtitle.Position = UDim2.new(0.5, 0, 0, 90)
+	subtitle.Size = UDim2.new(1, -28, 0, 34)
+	subtitle.Position = UDim2.new(0.5, 0, 0, 88)
 	subtitle.AnchorPoint = Vector2.new(0.5, 0)
 	subtitle.BackgroundTransparency = 1
-	subtitle.Font = ThemeConfig.Fonts.Body
+	subtitle.Font = Enum.Font.GothamMedium
 	subtitle.Text = "Sente-se à mesa. Escolha seu destino."
-	subtitle.TextColor3 = ThemeConfig.Colors.MutedAsh
+	subtitle.TextColor3 = ThemeConfig.Colors.BoneWhite
 	subtitle.TextScaled = true
 	subtitle.Parent = leftPanel
 

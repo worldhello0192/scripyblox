@@ -290,6 +290,45 @@ type SinSlot = {
 	phase: number,
 }
 
+type RevealSlot = {
+	btn: TextButton,
+	baseXOff: number,
+	baseYOff: number,
+	phase: number,
+	landed: boolean,
+	hovered: boolean,
+	auraFrame: Frame,
+	auraGrad: UIGradient,
+}
+
+local function spawnAmbientSinMote(parent: Instance, colorA: Color3, colorB: Color3)
+	local mote = Instance.new("Frame")
+	local sz = math.random(3, 6)
+	mote.Size = UDim2.fromOffset(sz, sz)
+	mote.AnchorPoint = Vector2.new(0.5, 0.5)
+	local sx = 0.08 + math.random() * 0.84
+	local sy = 0.25 + math.random() * 0.52
+	mote.Position = UDim2.fromScale(sx, sy)
+	mote.BackgroundColor3 = colorA:Lerp(colorB, math.random())
+	mote.BackgroundTransparency = 0.35 + math.random() * 0.25
+	mote.BorderSizePixel = 0
+	mote.ZIndex = 18
+	mote.Parent = parent
+	Instance.new("UICorner", mote).CornerRadius = UDim.new(1, 0)
+
+	local dur = 1.1 + math.random() * 0.8
+	local tw = TweenService:Create(mote, TweenInfo.new(dur, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+		Position = UDim2.fromScale(sx + (math.random() - 0.5) * 0.06, sy - (0.08 + math.random() * 0.12)),
+		BackgroundTransparency = 1,
+	})
+	tw:Play()
+	task.delay(dur + 0.05, function()
+		if mote.Parent then
+			mote:Destroy()
+		end
+	end)
+end
+
 --[=[
 	Plays the full 7-Sin-Card pitch-black selection screen, burn animation, and revealed sin deck pack.
 	Returns the confirmed RunMapState from the server (or nil on failure).
@@ -338,74 +377,82 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 
 	local header = Instance.new("TextLabel")
 	header.Name = "SinHeader"
-	header.Size = UDim2.fromScale(0.84, 0.08)
-	header.Position = UDim2.fromScale(0.5, 0.09)
+	header.Size = UDim2.fromScale(0.90, 0.095)
+	header.Position = UDim2.fromScale(0.5, 0.075)
 	header.AnchorPoint = Vector2.new(0.5, 0.5)
 	header.BackgroundTransparency = 1
-	header.Font = ThemeConfig.Fonts.Title
+	header.Font = ThemeConfig.Fonts.Mono
 	header.Text = "ESCOLHA O SEU PECADO"
-	header.TextColor3 = Color3.fromRGB(242, 232, 210)
+	header.TextColor3 = Color3.fromRGB(246, 236, 214)
+	header.TextStrokeColor3 = Color3.fromRGB(8, 6, 8)
+	header.TextStrokeTransparency = 0.15
 	header.TextTransparency = 1
 	header.TextScaled = true
 	header.ZIndex = 15
 	header.Parent = root
 	local hConstraint = Instance.new("UITextSizeConstraint")
-	hConstraint.MaxTextSize = 34
-	hConstraint.MinTextSize = 18
+	hConstraint.MaxTextSize = 42
+	hConstraint.MinTextSize = 22
 	hConstraint.Parent = header
 
 	local promptBar = Instance.new("Frame")
 	promptBar.Name = "PromptBar"
-	promptBar.Size = UDim2.fromScale(0.76, 0.11)
-	promptBar.Position = UDim2.fromScale(0.5, 0.87)
+	promptBar.Size = UDim2.fromScale(0.84, 0.135)
+	promptBar.Position = UDim2.fromScale(0.5, 0.875)
 	promptBar.AnchorPoint = Vector2.new(0.5, 0.5)
 	promptBar.BackgroundColor3 = Color3.fromRGB(16, 12, 16)
-	promptBar.BackgroundTransparency = 0.25
+	promptBar.BackgroundTransparency = 0.18
 	promptBar.BorderSizePixel = 0
 	promptBar.ZIndex = 25
 	promptBar.Parent = root
 	Instance.new("UICorner", promptBar).CornerRadius = UDim.new(0, 8)
 	local pStroke = Instance.new("UIStroke")
 	pStroke.Color = Color3.fromRGB(140, 118, 92)
-	pStroke.Thickness = 1.6
-	pStroke.Transparency = 0.25
+	pStroke.Thickness = 2
+	pStroke.Transparency = 0.18
 	pStroke.Parent = promptBar
 
 	local speakerLabel = Instance.new("TextLabel")
-	speakerLabel.Size = UDim2.fromScale(0.94, 0.30)
-	speakerLabel.Position = UDim2.fromScale(0.5, 0.26)
+	speakerLabel.Size = UDim2.fromScale(0.94, 0.28)
+	speakerLabel.Position = UDim2.fromScale(0.5, 0.23)
 	speakerLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 	speakerLabel.BackgroundTransparency = 1
-	speakerLabel.Font = ThemeConfig.Fonts.Body
+	speakerLabel.Font = ThemeConfig.Fonts.Mono
 	speakerLabel.Text = "VOZ MISTERIOSA"
-	speakerLabel.TextColor3 = Color3.fromRGB(194, 152, 255)
-	speakerLabel.TextSize = 14
+	speakerLabel.TextColor3 = Color3.fromRGB(204, 166, 255)
+	speakerLabel.TextSize = 18
 	speakerLabel.ZIndex = 26
 	speakerLabel.Parent = promptBar
 
 	local promptText = Instance.new("TextLabel")
-	promptText.Size = UDim2.fromScale(0.94, 0.54)
+	promptText.Size = UDim2.fromScale(0.94, 0.58)
 	promptText.Position = UDim2.fromScale(0.5, 0.64)
 	promptText.AnchorPoint = Vector2.new(0.5, 0.5)
 	promptText.BackgroundTransparency = 1
-	promptText.Font = ThemeConfig.Fonts.Title
+	promptText.Font = ThemeConfig.Fonts.Mono
 	promptText.Text = "Cada carta carrega um destino... passe o cursor para senti-lo."
-	promptText.TextColor3 = Color3.fromRGB(246, 238, 224)
+	promptText.TextColor3 = Color3.fromRGB(250, 244, 232)
 	promptText.TextScaled = true
 	promptText.TextWrapped = true
 	promptText.ZIndex = 26
 	promptText.Parent = promptBar
 	local ptConstraint = Instance.new("UITextSizeConstraint")
-	ptConstraint.MaxTextSize = 24
-	ptConstraint.MinTextSize = 13
+	ptConstraint.MaxTextSize = 28
+	ptConstraint.MinTextSize = 17
 	ptConstraint.Parent = promptText
 
 	local slots: { SinSlot } = {}
+	local revealSlots: { RevealSlot } = {}
+	local activeRevealSpec: SinCardSpec? = nil
+	local revealContainerRef: Frame? = nil
 	local hoveredSpec: SinCardSpec? = nil
 	local phase: "Selecting" | "Burning" | "Revealing" | "Done" = "Selecting"
 	local busy = false
 	local resultMapState: GameTypes.RunMapState? = nil
 	local elapsed = 0
+	local moteTimer = 0
+	local parallaxX = 0
+	local parallaxY = 0
 	local conns: { RBXScriptConnection } = {}
 	local revealSigilCards: { CardInstance } = {}
 	local sigilProvider: (() -> { string })? = nil
@@ -430,8 +477,9 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 	end
 
 	-- Fade screen to pitch black
+	-- Fade screen to deep dark backdrop (leaving slight ambient depth so 3D camera parallax stays alive)
 	TweenService:Create(bg, TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
-		BackgroundTransparency = 0,
+		BackgroundTransparency = 0.08,
 	}):Play()
 	task.wait(0.32)
 	TweenService:Create(header, TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
@@ -470,6 +518,8 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 
 	local function handleRevealPhase(sinSpec: SinCardSpec, grantedCards: { CardInstance })
 		phase = "Revealing"
+		activeRevealSpec = sinSpec
+		table.clear(revealSlots)
 		revealSigilCards = grantedCards
 		header.Text = `{sinSpec.name} — {#grantedCards} CARTAS DO SEU DESTINO`
 		header.TextColor3 = sinSpec.lightColor
@@ -486,6 +536,7 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 		revealContainer.BackgroundTransparency = 1
 		revealContainer.ZIndex = 20
 		revealContainer.Parent = root
+		revealContainerRef = revealContainer
 
 		local n = #grantedCards
 		local cols = if n <= 5 then n elseif n <= 6 then 6 elseif n <= 10 then 5 else 6
@@ -527,9 +578,46 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 			btn.ZIndex = 22
 			btn.Parent = revealContainer
 
+			-- Subtle sin-colored aura behind each revealed card (tasteful, not exaggerated)
+			local auraFrame = Instance.new("Frame")
+			auraFrame.Name = "SinCardAura"
+			auraFrame.Size = UDim2.new(1, 14, 1, 14)
+			auraFrame.Position = UDim2.fromScale(0.5, 0.5)
+			auraFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+			auraFrame.BackgroundColor3 = sinSpec.lightColor
+			auraFrame.BackgroundTransparency = 0.64
+			auraFrame.BorderSizePixel = 0
+			auraFrame.ZIndex = 21
+			auraFrame.Parent = btn
+			Instance.new("UICorner", auraFrame).CornerRadius = UDim.new(0, 10)
+			local auraGrad = Instance.new("UIGradient")
+			auraGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, sinSpec.lightColor),
+				ColorSequenceKeypoint.new(0.5, sinSpec.darkColor),
+				ColorSequenceKeypoint.new(1, sinSpec.lightColor),
+			})
+			auraGrad.Parent = auraFrame
+			local auraStroke = Instance.new("UIStroke")
+			auraStroke.Color = sinSpec.lightColor
+			auraStroke.Thickness = 1.6
+			auraStroke.Transparency = 0.42
+			auraStroke.Parent = auraFrame
+
 			local handle = CardView.Create(btn, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
 			handle.setData(card)
 			handle.root.ZIndex = 23
+
+			local rSlot: RevealSlot = {
+				btn = btn,
+				baseXOff = xOff,
+				baseYOff = yOff,
+				phase = idx * 0.72,
+				landed = false,
+				hovered = false,
+				auraFrame = auraFrame,
+				auraGrad = auraGrad,
+			}
+			table.insert(revealSlots, rSlot)
 
 			local sc = handle.root:FindFirstChildOfClass("UIScale") :: UIScale?
 			if not sc then
@@ -539,22 +627,26 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 			end
 			btn.MouseEnter:Connect(function()
 				focusedCard = card
+				rSlot.hovered = true
 				btn.ZIndex = 32
 				handle.root.ZIndex = 33
-				TweenService:Create(sc :: UIScale, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.12 }):Play()
+				TweenService:Create(sc :: UIScale, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.14 }):Play()
 			end)
 			btn.MouseLeave:Connect(function()
+				rSlot.hovered = false
 				btn.ZIndex = 22
 				handle.root.ZIndex = 23
 				TweenService:Create(sc :: UIScale, TweenInfo.new(0.14), { Scale = 1 }):Play()
 			end)
 			btn.SelectionGained:Connect(function()
 				focusedCard = card
+				rSlot.hovered = true
 				btn.ZIndex = 32
 				handle.root.ZIndex = 33
-				TweenService:Create(sc :: UIScale, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.12 }):Play()
+				TweenService:Create(sc :: UIScale, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.14 }):Play()
 			end)
 			btn.SelectionLost:Connect(function()
+				rSlot.hovered = false
 				btn.ZIndex = 22
 				handle.root.ZIndex = 23
 				TweenService:Create(sc :: UIScale, TweenInfo.new(0.14), { Scale = 1 }):Play()
@@ -566,11 +658,15 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 
 			task.delay(0.055 * (idx - 1), function()
 				if btn.Parent then
-					TweenService:Create(
+					local drop = TweenService:Create(
 						btn,
 						TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 						{ Position = UDim2.new(0.5, xOff, 0.5, yOff) }
-					):Play()
+					)
+					drop:Play()
+					drop.Completed:Once(function()
+						rSlot.landed = true
+					end)
 				end
 			end)
 		end
@@ -588,15 +684,15 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 
 		local confirmBtn = Instance.new("TextButton")
 		confirmBtn.Name = "ConfirmSinPackBtn"
-		confirmBtn.Size = UDim2.fromOffset(290, 46)
+		confirmBtn.Size = UDim2.fromOffset(330, 52)
 		confirmBtn.Position = UDim2.fromScale(0.5, 0.77)
 		confirmBtn.AnchorPoint = Vector2.new(0.5, 0.5)
 		confirmBtn.BackgroundColor3 = sinSpec.darkColor
 		confirmBtn.BorderSizePixel = 0
-		confirmBtn.Font = ThemeConfig.Fonts.Title
+		confirmBtn.Font = ThemeConfig.Fonts.Mono
 		confirmBtn.Text = "CONTINUAR PARA O MAPA"
 		confirmBtn.TextColor3 = Color3.fromRGB(255, 248, 228)
-		confirmBtn.TextSize = 20
+		confirmBtn.TextSize = 23
 		confirmBtn.Selectable = true
 		confirmBtn.ZIndex = 36
 		confirmBtn.Parent = root
@@ -901,25 +997,25 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 		drawSinAnimalEmblem(artBox, spec.animalMotif, spec.lightColor, 13)
 
 		local nameLabel = Instance.new("TextLabel")
-		nameLabel.Size = UDim2.fromScale(0.92, 0.14)
-		nameLabel.Position = UDim2.fromScale(0.5, 0.10)
+		nameLabel.Size = UDim2.fromScale(0.94, 0.16)
+		nameLabel.Position = UDim2.fromScale(0.5, 0.105)
 		nameLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 		nameLabel.BackgroundTransparency = 1
-		nameLabel.Font = ThemeConfig.Fonts.Title
+		nameLabel.Font = ThemeConfig.Fonts.Mono
 		nameLabel.Text = spec.name
 		nameLabel.TextColor3 = Color3.fromRGB(255, 250, 236)
 		nameLabel.TextStrokeColor3 = Color3.fromRGB(12, 8, 10)
-		nameLabel.TextStrokeTransparency = 0.2
+		nameLabel.TextStrokeTransparency = 0.15
 		nameLabel.TextScaled = true
 		nameLabel.ZIndex = 14
 		nameLabel.Parent = faceFrame
 
 		local statusLbl = Instance.new("TextLabel")
-		statusLbl.Size = UDim2.fromScale(0.90, 0.11)
-		statusLbl.Position = UDim2.fromScale(0.5, 0.88)
+		statusLbl.Size = UDim2.fromScale(0.92, 0.125)
+		statusLbl.Position = UDim2.fromScale(0.5, 0.89)
 		statusLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 		statusLbl.BackgroundTransparency = 1
-		statusLbl.Font = ThemeConfig.Fonts.Body
+		statusLbl.Font = ThemeConfig.Fonts.Mono
 		statusLbl.Text = if spec.unlocked then "DISPONÍVEL" else "EM BREVE"
 		statusLbl.TextColor3 = if spec.unlocked then Color3.fromRGB(245, 240, 215) else Color3.fromRGB(210, 180, 190)
 		statusLbl.TextScaled = true
@@ -1008,14 +1104,49 @@ function SinSelectionView.Play(): GameTypes.RunMapState?
 	-- Gentle floating hover & animated light-to-dark border sheen via Rotation (zero color rebuilds!)
 	table.insert(conns, RunService.RenderStepped:Connect(function(dt: number)
 		elapsed += dt
+		-- Smooth mouse-follow camera parallax throughout the entire Sin selection & reveal sequence
+		local svp = uiGui.AbsoluteSize
+		if svp.X > 0 and svp.Y > 0 then
+			local m = UserInputService:GetMouseLocation()
+			local nx = math.clamp((m.X / svp.X) * 2 - 1, -1, 1)
+			local ny = math.clamp((m.Y / svp.Y) * 2 - 1, -1, 1)
+			local targetPX = -nx * 0.022
+			local targetPY = -ny * 0.016
+			local pAlpha = math.clamp(dt * 8, 0, 1)
+			parallaxX += (targetPX - parallaxX) * pAlpha
+			parallaxY += (targetPY - parallaxY) * pAlpha
+		end
+
 		if phase == "Selecting" then
 			for _, s in slots do
 				if s.btn.Parent and elapsed > 0.72 then
 					local bob = math.sin(elapsed * 2.1 + s.phase) * 0.014
 					local lift = if hoveredSpec == s.spec then -0.025 else 0
-					s.btn.Position = UDim2.fromScale(s.baseX, s.baseY + bob + lift)
+					s.btn.Position = UDim2.fromScale(s.baseX + parallaxX, s.baseY + bob + lift + parallaxY)
 				end
 				s.ringGrad.Rotation = (elapsed * (if s.spec.highlightGold then 76 else 44) + s.phase * 40) % 360
+			end
+		elseif phase == "Revealing" then
+			if revealContainerRef and revealContainerRef.Parent then
+				revealContainerRef.Position = UDim2.fromScale(0.5 + parallaxX * 0.85, 0.45 + parallaxY * 0.85)
+			end
+			for _, rSlot in revealSlots do
+				if rSlot.btn.Parent then
+					if rSlot.landed then
+						local bobPx = math.sin(elapsed * 2.0 + rSlot.phase) * 6.5
+						local swayDeg = if rSlot.hovered then 0 else math.sin(elapsed * 1.45 + rSlot.phase) * 1.35
+						rSlot.btn.Position = UDim2.new(0.5, rSlot.baseXOff, 0.5, math.floor(rSlot.baseYOff + bobPx))
+						rSlot.btn.Rotation = swayDeg
+					end
+					rSlot.auraGrad.Rotation = (elapsed * 42 + rSlot.phase * 45) % 360
+					local auraPulse = 0.5 + 0.5 * math.sin(elapsed * 2.8 + rSlot.phase)
+					rSlot.auraFrame.BackgroundTransparency = if rSlot.hovered then 0.44 else (0.58 + auraPulse * 0.14)
+				end
+			end
+			moteTimer -= dt
+			if moteTimer <= 0 and activeRevealSpec then
+				moteTimer = 0.18
+				spawnAmbientSinMote(root, activeRevealSpec.lightColor, activeRevealSpec.glowAccent)
 			end
 		end
 	end))

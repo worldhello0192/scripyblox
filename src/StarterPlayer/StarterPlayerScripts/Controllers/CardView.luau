@@ -1073,10 +1073,10 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Name = "CardName"
-	nameLabel.Size = UDim2.new(0.68, 0, 0, 22)
-	nameLabel.Position = UDim2.new(0.06, 0, 0.035, 0)
+	nameLabel.Size = UDim2.new(0.65, 0, 0.115, 0)
+	nameLabel.Position = UDim2.new(0.055, 0, 0.03, 0)
 	nameLabel.BackgroundTransparency = 1
-	nameLabel.Font = ThemeConfig.Fonts.Title
+	nameLabel.Font = ThemeConfig.Fonts.Mono
 	nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 	nameLabel.TextColor3 = INK
 	nameLabel.TextScaled = true
@@ -1085,8 +1085,8 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	local costLabel = Instance.new("TextLabel")
 	costLabel.Name = "CostLabel"
-	costLabel.Size = UDim2.new(0.28, 0, 0, 26)
-	costLabel.Position = UDim2.new(0.95, 0, 0.032, 0)
+	costLabel.Size = UDim2.new(0.29, 0, 0.13, 0)
+	costLabel.Position = UDim2.new(0.95, 0, 0.028, 0)
 	costLabel.AnchorPoint = Vector2.new(1, 0)
 	costLabel.BackgroundColor3 = INK
 	costLabel.Font = ThemeConfig.Fonts.Numbers
@@ -1096,16 +1096,16 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	costLabel.Parent = root
 	Instance.new("UICorner", costLabel).CornerRadius = UDim.new(0, 4)
 	local costPad = Instance.new("UIPadding")
-	costPad.PaddingLeft = UDim.new(0, 3)
-	costPad.PaddingRight = UDim.new(0, 3)
+	costPad.PaddingLeft = UDim.new(0, 2)
+	costPad.PaddingRight = UDim.new(0, 2)
 	costPad.PaddingTop = UDim.new(0, 1)
 	costPad.PaddingBottom = UDim.new(0, 1)
 	costPad.Parent = costLabel
 
 	local raceLabel = Instance.new("TextLabel")
 	raceLabel.Name = "RaceLabel"
-	raceLabel.Size = UDim2.new(0.88, 0, 0, 12)
-	raceLabel.Position = UDim2.new(0.06, 0, 0.145, 0)
+	raceLabel.Size = UDim2.new(0.88, 0, 0.065, 0)
+	raceLabel.Position = UDim2.new(0.055, 0, 0.145, 0)
 	raceLabel.BackgroundTransparency = 1
 	raceLabel.Font = ThemeConfig.Fonts.Mono
 	raceLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -1203,8 +1203,8 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 
 	local atkLabel = Instance.new("TextLabel")
 	atkLabel.Name = "AttackLabel"
-	atkLabel.Size = UDim2.new(0.30, 0, 0, 38)
-	atkLabel.Position = UDim2.new(0.055, 0, 0.945, 0)
+	atkLabel.Size = UDim2.new(0.32, 0, 0.175, 0)
+	atkLabel.Position = UDim2.new(0.05, 0, 0.95, 0)
 	atkLabel.AnchorPoint = Vector2.new(0, 1)
 	atkLabel.BackgroundColor3 = INK
 	atkLabel.Font = ThemeConfig.Fonts.Numbers
@@ -1214,16 +1214,16 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	atkLabel.Parent = root
 	Instance.new("UICorner", atkLabel).CornerRadius = UDim.new(0, 5)
 	local atkPad = Instance.new("UIPadding")
-	atkPad.PaddingLeft = UDim.new(0, 3)
-	atkPad.PaddingRight = UDim.new(0, 3)
-	atkPad.PaddingTop = UDim.new(0, 2)
-	atkPad.PaddingBottom = UDim.new(0, 2)
+	atkPad.PaddingLeft = UDim.new(0, 2)
+	atkPad.PaddingRight = UDim.new(0, 2)
+	atkPad.PaddingTop = UDim.new(0, 1)
+	atkPad.PaddingBottom = UDim.new(0, 1)
 	atkPad.Parent = atkLabel
 
 	local hpLabel = Instance.new("TextLabel")
 	hpLabel.Name = "HealthLabel"
-	hpLabel.Size = UDim2.new(0.30, 0, 0, 38)
-	hpLabel.Position = UDim2.new(0.945, 0, 0.945, 0)
+	hpLabel.Size = UDim2.new(0.32, 0, 0.175, 0)
+	hpLabel.Position = UDim2.new(0.95, 0, 0.95, 0)
 	hpLabel.AnchorPoint = Vector2.new(1, 1)
 	hpLabel.BackgroundColor3 = ThemeConfig.Colors.BloodCrimson
 	hpLabel.Font = ThemeConfig.Fonts.Numbers
@@ -1233,10 +1233,10 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	hpLabel.Parent = root
 	Instance.new("UICorner", hpLabel).CornerRadius = UDim.new(0, 5)
 	local hpPad = Instance.new("UIPadding")
-	hpPad.PaddingLeft = UDim.new(0, 3)
-	hpPad.PaddingRight = UDim.new(0, 3)
-	hpPad.PaddingTop = UDim.new(0, 2)
-	hpPad.PaddingBottom = UDim.new(0, 2)
+	hpPad.PaddingLeft = UDim.new(0, 2)
+	hpPad.PaddingRight = UDim.new(0, 2)
+	hpPad.PaddingTop = UDim.new(0, 1)
+	hpPad.PaddingBottom = UDim.new(0, 1)
 	hpPad.Parent = hpLabel
 
 	root.MouseEnter:Connect(function()

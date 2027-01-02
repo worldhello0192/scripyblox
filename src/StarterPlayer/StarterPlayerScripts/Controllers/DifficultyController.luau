@@ -217,8 +217,8 @@ local function createTarotCard(parent: Frame, def: DifficultyDefinition, index: 
 	scale.Parent = card
 
 	local diffTag = Instance.new("TextLabel")
-	diffTag.Size = UDim2.new(1, -16, 0, 24)
-	diffTag.Position = UDim2.new(0.5, 0, 0.05, 0)
+	diffTag.Size = UDim2.new(1, -16, 0, 30)
+	diffTag.Position = UDim2.new(0.5, 0, 0.04, 0)
 	diffTag.AnchorPoint = Vector2.new(0.5, 0)
 	diffTag.BackgroundTransparency = 1
 	diffTag.Font = ThemeConfig.Fonts.Mono
@@ -230,27 +230,31 @@ local function createTarotCard(parent: Frame, def: DifficultyDefinition, index: 
 	local eyeGroup, eyePupil = buildTarotArtwork(card :: any, def)
 
 	local tarotTitle = Instance.new("TextLabel")
-	tarotTitle.Size = UDim2.new(1, -16, 0, 34)
-	tarotTitle.Position = UDim2.new(0.5, 0, 0.62, 0)
+	tarotTitle.Size = UDim2.new(1, -14, 0, 40)
+	tarotTitle.Position = UDim2.new(0.5, 0, 0.59, 0)
 	tarotTitle.AnchorPoint = Vector2.new(0.5, 0)
 	tarotTitle.BackgroundTransparency = 1
-	tarotTitle.Font = ThemeConfig.Fonts.Title
+	tarotTitle.Font = ThemeConfig.Fonts.Mono
 	tarotTitle.Text = def.tarotTitle
 	tarotTitle.TextColor3 = ThemeConfig.Colors.BoneWhite
 	tarotTitle.TextScaled = true
 	tarotTitle.Parent = card
 
 	local desc = Instance.new("TextLabel")
-	desc.Size = UDim2.new(1, -24, 0.24, 0)
-	desc.Position = UDim2.new(0.5, 0, 0.72, 0)
+	desc.Size = UDim2.new(1, -20, 0.25, 0)
+	desc.Position = UDim2.new(0.5, 0, 0.70, 0)
 	desc.AnchorPoint = Vector2.new(0.5, 0)
 	desc.BackgroundTransparency = 1
-	desc.Font = ThemeConfig.Fonts.Body
+	desc.Font = Enum.Font.GothamMedium
 	desc.TextWrapped = true
 	desc.Text = def.description
-	desc.TextColor3 = ThemeConfig.Colors.AgedPaper
-	desc.TextSize = 15
+	desc.TextColor3 = ThemeConfig.Colors.BoneWhite
+	desc.TextScaled = true
 	desc.Parent = card
+	local descConstraint = Instance.new("UITextSizeConstraint")
+	descConstraint.MinTextSize = 14
+	descConstraint.MaxTextSize = 21
+	descConstraint.Parent = desc
 
 	local dimOverlay = Instance.new("Frame")
 	dimOverlay.Size = UDim2.fromScale(1, 1)
@@ -355,11 +359,11 @@ function DifficultyController.Init(callbacks: { onSelect: (DifficultyId) -> (), 
 	_root = root
 
 	local heading = Instance.new("TextLabel")
-	heading.Size = UDim2.new(0.8, 0, 0, 44)
-	heading.Position = UDim2.new(0.5, 0, 0.06, 0)
+	heading.Size = UDim2.new(0.86, 0, 0, 52)
+	heading.Position = UDim2.new(0.5, 0, 0.045, 0)
 	heading.AnchorPoint = Vector2.new(0.5, 0)
 	heading.BackgroundTransparency = 1
-	heading.Font = ThemeConfig.Fonts.Title
+	heading.Font = ThemeConfig.Fonts.Mono
 	heading.Text = "ESCOLHA SEU PRESSÁGIO"
 	heading.TextColor3 = ThemeConfig.Colors.BoneWhite
 	heading.TextScaled = true
