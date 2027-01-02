@@ -20,6 +20,8 @@ local _titleLabel: TextLabel? = nil
 local _descLabel: TextLabel? = nil
 local _iconPatch: Frame? = nil
 local _activeSeloId: string? = nil
+local _activeSeloList: { string } = {}
+local _activeSeloIndex = 1
 local _openedAt = 0
 local _closedAt = 0
 
@@ -181,7 +183,8 @@ local function ensureGui()
 	buildOrnamentFlourish(panel)
 
 	local closeHint = Instance.new("TextLabel")
-	closeHint.Size = UDim2.new(0.54, 0, 0, 16)
+	closeHint.Name = "CloseHint"
+	closeHint.Size = UDim2.new(0.68, 0, 0, 16)
 	closeHint.Position = UDim2.new(0.5, 0, 0.93, 0)
 	closeHint.AnchorPoint = Vector2.new(0.5, 1)
 	closeHint.BackgroundTransparency = 1
@@ -211,6 +214,8 @@ local function ensureGui()
 			or input.KeyCode == Enum.KeyCode.ButtonB
 		then
 			SeloJournalController.Close()
+		elseif input.KeyCode == Enum.KeyCode.ButtonR2 and #_activeSeloList > 1 then
+			SeloJournalController.CycleNext()
 		end
 	end)
 
@@ -231,23 +236,41 @@ function SeloJournalController.IsBlockingClick(): boolean
 	return SeloJournalController.IsOpen() or (os.clock() - _openedAt) < 0.30 or (os.clock() - _closedAt) < 0.18
 end
 
-function SeloJournalController.Open(seloId: string)
-	ensureGui()
-	if not _gui or not _panel or not _titleLabel or not _descLabel or not _iconPatch then
+local function renderActiveSelo()
+	if not _gui or not _panel or not _titleLabel or not _descLabel or not _iconPatch or not _activeSeloId then
 		return
 	end
-
+	local seloId = _activeSeloId
 	local def = SigilConfig.Get(seloId)
 	local titleText = if def then string.upper(def.name) else string.upper(seloId)
+	if #_activeSeloList > 1 then
+		titleText = `{titleText}  ({_activeSeloIndex}/{#_activeSeloList})`
+	end
 	local descText = if def then string.upper(def.description) else "HABILIDADE ESPECIAL DE CRIATURA."
 
-	_activeSeloId = seloId
-	_openedAt = os.clock()
 	_titleLabel.Text = titleText
 	_descLabel.Text = descText
+	local closeHint = _panel:FindFirstChild("CloseHint")
+	if closeHint and closeHint:IsA("TextLabel") then
+		closeHint.Text = if #_activeSeloList > 1
+			then "[R2: Próximo selo  •  Clique ou A/B para fechar]"
+			else "[Clique em qualquer lugar ou pressione A/B para fechar]"
+	end
 
 	SeloIconRenderer.DrawIcon(_iconPatch, seloId)
 	SeloIconRenderer.UpdatePatchVisual(_iconPatch, seloId, true, 0, 0)
+end
+
+function SeloJournalController.Open(seloId: string)
+	ensureGui()
+	if not _gui or not _panel then
+		return
+	end
+	_activeSeloList = { seloId }
+	_activeSeloIndex = 1
+	_activeSeloId = seloId
+	_openedAt = os.clock()
+	renderActiveSelo()
 
 	_gui.Enabled = true
 	AudioController.PlaySFX("Confirm", 1.12, 0.35)
@@ -259,11 +282,48 @@ function SeloJournalController.Open(seloId: string)
 	end
 end
 
+function SeloJournalController.OpenForList(seloIds: { string })
+	if not seloIds or #seloIds == 0 then
+		return
+	end
+	ensureGui()
+	if not _gui or not _panel then
+		return
+	end
+	_activeSeloList = table.clone(seloIds)
+	_activeSeloIndex = 1
+	_activeSeloId = _activeSeloList[1]
+	_openedAt = os.clock()
+	renderActiveSelo()
+
+	_gui.Enabled = true
+	AudioController.PlaySFX("Confirm", 1.12, 0.35)
+
+	local sc = _panel:FindFirstChildOfClass("UIScale")
+	if sc then
+		sc.Scale = 0.88
+		TweenService:Create(sc, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
+end
+
+function SeloJournalController.CycleNext()
+	if #_activeSeloList <= 1 then
+		return
+	end
+	_activeSeloIndex = (_activeSeloIndex % #_activeSeloList) + 1
+	_activeSeloId = _activeSeloList[_activeSeloIndex]
+	_openedAt = os.clock()
+	renderActiveSelo()
+	AudioController.PlaySFX("Hover", 1.18, 0.3)
+end
+
 function SeloJournalController.Close()
 	if not _gui or not _gui.Enabled then
 		return
 	end
 	_activeSeloId = nil
+	table.clear(_activeSeloList)
+	_activeSeloIndex = 1
 	_closedAt = os.clock()
 	_gui.Enabled = false
 	AudioController.PlaySFX("Cancel", 0.96, 0.24)

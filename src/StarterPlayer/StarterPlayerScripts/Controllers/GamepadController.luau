@@ -13,6 +13,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 
+local CardView = require(script.Parent.CardView)
+local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 local GamepadController = {}
@@ -71,6 +73,7 @@ local CONTEXTS: { [string]: HelpContext } = {
 		rows = {
 			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Selecionar carta" },
 			{ keys = { Enum.KeyCode.ButtonA }, text = "Revelar carta / confirmar" },
+			{ keys = { Enum.KeyCode.ButtonR2 }, text = "Ler selo(s) da carta" },
 			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
 		},
 	},
@@ -87,6 +90,7 @@ local CONTEXTS: { [string]: HelpContext } = {
 		title = "SEU BARALHO",
 		rows = {
 			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Inspecionar cartas" },
+			{ keys = { Enum.KeyCode.ButtonR2 }, text = "Ler selo(s) da carta", highlight = true },
 			{ keys = { Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonB }, text = "Voltar ao mapa" },
 			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
 		},
@@ -96,6 +100,7 @@ local CONTEXTS: { [string]: HelpContext } = {
 		rows = {
 			{ keys = { Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight }, text = "Escolher carta à venda" },
 			{ keys = { Enum.KeyCode.DPadUp, Enum.KeyCode.DPadDown }, text = "Trocar fileira da mesa" },
+			{ keys = { Enum.KeyCode.ButtonR2 }, text = "Ler selo(s) da carta", highlight = true },
 			{ keys = { Enum.KeyCode.ButtonA }, text = "Comprar carta" },
 			{ keys = { Enum.KeyCode.ButtonB }, text = "Sair da loja" },
 			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
@@ -106,6 +111,7 @@ local CONTEXTS: { [string]: HelpContext } = {
 		rows = {
 			{ keys = { Enum.KeyCode.DPadDown, Enum.KeyCode.DPadUp }, text = "Alternar baralho / fogueira" },
 			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Escolher carta / atributo" },
+			{ keys = { Enum.KeyCode.ButtonR2 }, text = "Ler selo(s) da carta" },
 			{ keys = { Enum.KeyCode.ButtonA }, text = "Aquecer / confirmar" },
 			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
 		},
@@ -115,6 +121,7 @@ local CONTEXTS: { [string]: HelpContext } = {
 		rows = {
 			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Navegar opções / cartas" },
 			{ keys = { Enum.KeyCode.DPadDown, Enum.KeyCode.DPadUp }, text = "Alternar baralho / altar" },
+			{ keys = { Enum.KeyCode.ButtonR2 }, text = "Ler selo(s) da carta" },
 			{ keys = { Enum.KeyCode.ButtonA }, text = "Interagir / confirmar" },
 			{ keys = { Enum.KeyCode.ButtonB }, text = "Recusar / voltar" },
 			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
@@ -123,6 +130,7 @@ local CONTEXTS: { [string]: HelpContext } = {
 	Journal = {
 		title = "DIÁRIO DE SELOS",
 		rows = {
+			{ keys = { Enum.KeyCode.ButtonR2 }, text = "Próximo selo (se houver +1)" },
 			{ keys = { Enum.KeyCode.ButtonA, Enum.KeyCode.ButtonB }, text = "Fechar página do diário" },
 			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
 		},
@@ -159,6 +167,7 @@ local CONTEXTS: { [string]: HelpContext } = {
 		rows = {
 			{ keys = { Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight }, text = "Escolher criatura sua", highlight = true },
 			{ keys = { Enum.KeyCode.ButtonA }, text = "Sacrificar criatura", highlight = true },
+			{ keys = { Enum.KeyCode.ButtonR2 }, text = "Ler selo(s) da carta" },
 			{ keys = { Enum.KeyCode.ButtonB }, text = "Cancelar sacrifício" },
 			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Ocultar / mostrar ajuda" },
 		},
@@ -169,6 +178,7 @@ local CONTEXTS: { [string]: HelpContext } = {
 			{ keys = { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1 }, text = "Trocar carta da mão" },
 			{ keys = { Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight }, text = "Escolher espaço vazio" },
 			{ keys = { Enum.KeyCode.ButtonA }, text = "Selecionar / Invocar", highlight = true },
+			{ keys = { Enum.KeyCode.ButtonR2 }, text = "Ler selo(s) da carta", highlight = true },
 			{ keys = { Enum.KeyCode.ButtonX }, text = "Modo Sacrifício" },
 			{ keys = { Enum.KeyCode.ButtonY }, text = "Tocar o Sino (fim turno)", highlight = true },
 			{ keys = { Enum.KeyCode.ButtonB }, text = "Cancelar" },
@@ -182,6 +192,7 @@ local CONTEXTS: { [string]: HelpContext } = {
 			{ keys = { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1 }, text = "Trocar carta da mão" },
 			{ keys = { Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight }, text = "Escolher espaço vazio" },
 			{ keys = { Enum.KeyCode.ButtonA }, text = "Selecionar / jogar / comprar" },
+			{ keys = { Enum.KeyCode.ButtonR2 }, text = "Ler selo(s) da carta" },
 			{ keys = { Enum.KeyCode.ButtonX }, text = "Sacrificar / pegar Esquilo" },
 			{ keys = { Enum.KeyCode.ButtonY }, text = "Tocar o Sino (fim do turno)" },
 			{ keys = { Enum.KeyCode.ButtonB }, text = "Cancelar seleção" },
@@ -201,6 +212,39 @@ local _manualContext: string? = nil
 local _collapsed = false
 local _connected = false
 local _gamepadMode = false
+local _externalSigilsProvider: (() -> { string })? = nil
+
+function GamepadController.SetExternalSigilsProvider(provider: (() -> { string })?)
+	_externalSigilsProvider = provider
+end
+
+function GamepadController.ClearExternalSigilsProvider(provider: (() -> { string })?)
+	if not provider or _externalSigilsProvider == provider then
+		_externalSigilsProvider = nil
+	end
+end
+
+local function tryOpenFocusedCardSigils(): boolean
+	if SeloJournalController.IsOpen() then
+		return false
+	end
+	local selected = GuiService.SelectedObject
+	if selected then
+		local selSigils = CardView.GetSigilsFromInstance(selected)
+		if #selSigils > 0 then
+			SeloJournalController.OpenForList(selSigils)
+			return true
+		end
+	end
+	if _externalSigilsProvider then
+		local extSigils = _externalSigilsProvider()
+		if extSigils and #extSigils > 0 then
+			SeloJournalController.OpenForList(extSigils)
+			return true
+		end
+	end
+	return false
+end
 
 local function isGamepadInputType(ut: Enum.UserInputType): boolean
 	return string.sub(ut.Name, 1, 7) == "Gamepad"
@@ -244,7 +288,7 @@ local function isButtonVisibleInTree(btn: GuiObject, root: Instance?): boolean
 		if cur:IsA("GuiObject") and not cur.Visible then
 			return false
 		elseif cur:IsA("ScreenGui") then
-			if not cur.Enabled then
+			if not cur.Enabled or cur.Name == "DarkOmensAdminGui" then
 				return false
 			end
 			break
@@ -708,6 +752,8 @@ function GamepadController.Init()
 			end
 			if input.KeyCode == Enum.KeyCode.ButtonSelect then
 				GamepadController.SetCollapsed(not _collapsed)
+			elseif input.KeyCode == Enum.KeyCode.ButtonR2 then
+				tryOpenFocusedCardSigils()
 			elseif GuiService.SelectedObject == nil and (input.KeyCode == Enum.KeyCode.DPadUp or input.KeyCode == Enum.KeyCode.DPadDown or input.KeyCode == Enum.KeyCode.DPadLeft or input.KeyCode == Enum.KeyCode.DPadRight or input.KeyCode == Enum.KeyCode.ButtonA) then
 				focusCurrentVisibleScreen()
 			end

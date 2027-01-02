@@ -129,6 +129,7 @@ local function addButtonGrid(parent: Instance, items: { { label: string, onClick
 		local btn = UIStyleUtil.CreateActionButton(wrap, item.label, UDim2.new(0, 146, 0, 32), UDim2.new(), {
 			onClick = item.onClick,
 		})
+		btn.Selectable = false
 		btn.LayoutOrder = idx
 	end
 end
@@ -158,6 +159,7 @@ function AdminController.Init()
 			end,
 		}
 	)
+	toggleBtn.Selectable = false
 	toggleBtn.ZIndex = 95
 
 	local panel = Instance.new("Frame")
@@ -167,6 +169,8 @@ function AdminController.Init()
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Visible = false
 	panel.Active = true
+	panel.Selectable = false
+	panel.SelectionGroup = false
 	panel.ZIndex = 91
 	UIStyleUtil.StyleParchmentPanel(panel, ThemeConfig.Colors.CandleAmber)
 	panel.Parent = gui
@@ -189,6 +193,7 @@ function AdminController.Init()
 			panel.Visible = false
 		end,
 	})
+	closeBtn.Selectable = false
 	closeBtn.ZIndex = 92
 
 	local status = Instance.new("TextLabel")
@@ -212,6 +217,7 @@ function AdminController.Init()
 	scroll.BorderSizePixel = 0
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	scroll.Selectable = false
 	scroll.ZIndex = 92
 	scroll.Parent = panel
 

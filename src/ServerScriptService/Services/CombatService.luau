@@ -47,6 +47,7 @@ export type CombatState = {
 	mapSinId: string?,
 	sleepingPlayerUids: { [string]: boolean },
 	sleepingPlayerTurns: { [string]: number },
+	exhaustedSacrificeUids: { [string]: boolean },
 	bleedingUids: { [string]: boolean },
 	shieldedUids: { [string]: boolean },
 	burrowedUids: { [string]: boolean },
@@ -394,6 +395,25 @@ local function createEnemyCard(state: CombatState, _player: Player?): CardInstan
 				if state.isBoss or (entry.id ~= "Enemy_TreasureRat" and entry.id ~= "Enemy_VaultToad" and entry.id ~= "Enemy_KomodoDragon") then
 					table.insert(filtered, entry)
 				end
+			elseif state.difficultyId == "Easy" or state.difficultyId == "Medium" then
+				-- Easy & Medium balance ONLY (Hard/Insane left untouched):
+				-- Prevent Sloth/early Boss from immediately throwing Bear (and heavy Blood-3 predators on Turn 1)
+				local isHeavyPredator = (entry.id == "Enemy_Bear" or entry.id == "Enemy_Lion" or entry.id == "Enemy_Hawk")
+				if not state.isBoss and state.mapIndex <= 1 and isHeavyPredator then
+					-- keep Map 1 normal encounters gentle
+				elseif state.isBoss and state.difficultyId == "Easy" and state.bossPhase == 1 and (
+					(state.turn <= 4 and entry.id == "Enemy_Bear")
+					or (state.turn <= 2 and isHeavyPredator)
+				) then
+					-- delay Bear / heavy predators in Easy Boss Phase 1
+				elseif state.isBoss and state.difficultyId == "Medium" and state.bossPhase == 1 and (
+					(state.turn <= 3 and entry.id == "Enemy_Bear")
+					or (state.turn <= 1 and isHeavyPredator)
+				) then
+					-- delay Bear / opening Lion/Hawk in Medium Boss Phase 1
+				else
+					table.insert(filtered, entry)
+				end
 			elseif not (state.mapIndex <= 1 and not state.isBoss and (entry.id == "Enemy_Bear" or entry.id == "Enemy_Lion" or entry.id == "Enemy_Hawk")) then
 				table.insert(filtered, entry)
 			end
@@ -568,6 +588,7 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		totemSigil = state.totemSigil,
 		mapSinId = state.mapSinId,
 		sleepingUids = table.clone(state.sleepingPlayerUids),
+		exhaustedSacrificeUids = table.clone(state.exhaustedSacrificeUids),
 		bleedingUids = table.clone(state.bleedingUids),
 		shieldedUids = table.clone(state.shieldedUids),
 		burrowedUids = table.clone(state.burrowedUids),
@@ -733,6 +754,7 @@ local function triggerBossPhase2(state: CombatState)
 	state.blood = 0
 	state.hasDrawnThisTurn = false
 	state.phase = "Draw"
+	table.clear(state.exhaustedSacrificeUids)
 	state.greedTollPending = nil
 	pushEvent(state, {
 		kind = "Scale",
@@ -902,6 +924,7 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 	lanes[lane] = nil
 	state.sleepingPlayerUids[card.uid] = nil
 	state.sleepingPlayerTurns[card.uid] = nil
+	state.exhaustedSacrificeUids[card.uid] = nil
 	state.bleedingUids[card.uid] = nil
 	state.shieldedUids[card.uid] = nil
 	state.burrowedUids[card.uid] = nil
@@ -1888,6 +1911,7 @@ function CombatService.StartCombat(
 		mapSinId = bossSinId,
 		sleepingPlayerUids = {},
 		sleepingPlayerTurns = {},
+		exhaustedSacrificeUids = {},
 		bleedingUids = {},
 		shieldedUids = {},
 		burrowedUids = {},
@@ -2073,6 +2097,9 @@ function CombatService.SacrificeLane(player: Player, laneRaw: any): (boolean, Co
 	if card.definitionId == "GoldBoulder" then
 		return false, "Pedra de Ouro não pode ser sacrificada."
 	end
+	if state.exhaustedSacrificeUids[card.uid] then
+		return false, `{card.name} já forneceu 1 de Sangue neste turno. Aguarde o próximo turno.`
+	end
 
 	state.events = {}
 	local bloodGain = if SigilSystem.HasSigil(card, "Sacrifício Digno") then 3 else 1
@@ -2080,13 +2107,14 @@ function CombatService.SacrificeLane(player: Player, laneRaw: any): (boolean, Co
 	state.blood += bloodGain
 
 	if immortalSacrifice then
+		state.exhaustedSacrificeUids[card.uid] = true
 		pushEvent(state, {
 			kind = "Sacrifice",
 			side = "Player",
 			lane = lane,
 			amount = bloodGain,
 			sigil = "Sacrifício Infinito",
-			text = `{card.name} resistiu ao sacrifício (+{bloodGain} Sangue)!`,
+			text = `{card.name} resistiu ao sacrifício (+{bloodGain} Sangue • limite 1/turno).`,
 		})
 	else
 		pushEvent(state, {
@@ -2533,6 +2561,7 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 	state.turn += 1
 	state.hasDrawnThisTurn = false
 	state.phase = "Draw"
+	table.clear(state.exhaustedSacrificeUids)
 	applyTurnStartBoardSigils(state, "Player")
 	pushEvent(state, {
 		kind = "Turn",

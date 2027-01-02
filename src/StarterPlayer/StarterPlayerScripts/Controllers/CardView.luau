@@ -179,6 +179,35 @@ function CardView.TryClickHoveredSelo(): boolean
 	return false
 end
 
+function CardView.GetSigilsFromInstance(inst: Instance?): { string }
+	if not inst then
+		return {}
+	end
+	local attr = inst:GetAttribute("CardSigils")
+	if type(attr) == "string" and attr ~= "" then
+		return string.split(attr, "|")
+	end
+	local cardChild = inst:FindFirstChild("CardFrame", true)
+	if cardChild then
+		local childAttr = cardChild:GetAttribute("CardSigils")
+		if type(childAttr) == "string" and childAttr ~= "" then
+			return string.split(childAttr, "|")
+		end
+	end
+	local cur: Instance? = inst.Parent
+	while cur do
+		if cur:IsA("ScreenGui") then
+			break
+		end
+		local pAttr = cur:GetAttribute("CardSigils")
+		if type(pAttr) == "string" and pAttr ~= "" then
+			return string.split(pAttr, "|")
+		end
+		cur = cur.Parent
+	end
+	return {}
+end
+
 export type CardViewData = {
 	name: string?,
 	species: string?,
@@ -1077,6 +1106,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 				ch:Destroy()
 			end
 		end
+		root:SetAttribute("CardSigils", if data.sigils and #data.sigils > 0 then table.concat(data.sigils, "|") else "")
 		if data.sigils and #data.sigils > 0 then
 			local count = #data.sigils
 			local badgePx = if count <= 1 then 31 elseif count == 2 then 25 else 20

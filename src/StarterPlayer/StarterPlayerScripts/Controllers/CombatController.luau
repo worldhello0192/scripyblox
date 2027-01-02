@@ -210,6 +210,9 @@ local _drawPromptText: TextLabel? = nil
 local _drawPromptGlyphs: Frame? = nil
 local _pendingPadConfirmLane: number? = nil
 local _openPadPlaceConfirmFn: ((card: CardInstance, lane: number) -> ())? = nil
+local _combatSigilsProvider: (() -> { string })? = nil
+local _sacrificeTargetMarker: BillboardGui? = nil
+local _sacrificeTargetLabel: TextLabel? = nil
 
 local NUMBER_KEY_SLOTS: { [Enum.KeyCode]: number } = {
 	[Enum.KeyCode.One] = 1,
@@ -448,7 +451,70 @@ local function animate3DBellPress()
 	end)
 end
 
-local function set3DSlotHighlight(slotPart: BasePart?, mode: "Normal" | "Ready" | "PlaceHover" | "SacrificeHover")
+local function isCardExhaustedSacrifice(snap: CombatSnapshot?, card: CardInstance?): boolean
+	return snap ~= nil and card ~= nil and snap.exhaustedSacrificeUids ~= nil and snap.exhaustedSacrificeUids[card.uid] == true
+end
+
+local function isLaneSacrificeable(snap: CombatSnapshot?, lane: number): boolean
+	if not snap then
+		return false
+	end
+	local card = getLaneCard(snap.playerLanes, lane)
+	if not card or card.definitionId == "GoldBoulder" then
+		return false
+	end
+	return not isCardExhaustedSacrifice(snap, card)
+end
+
+local function hideSacrificeTargetMarker()
+	if _sacrificeTargetMarker then
+		_sacrificeTargetMarker.Enabled = false
+		_sacrificeTargetMarker.Adornee = nil
+	end
+end
+
+local function showSacrificeTargetMarker(slotPart: BasePart?)
+	if not slotPart then
+		hideSacrificeTargetMarker()
+		return
+	end
+	if not _sacrificeTargetMarker or not _sacrificeTargetMarker.Parent then
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "SacrificeTargetMarker"
+		bb.Size = UDim2.fromOffset(180, 52)
+		bb.StudsOffset = Vector3.new(0, 1.35, 0)
+		bb.AlwaysOnTop = true
+		bb.LightInfluence = 0
+		bb.Parent = _gui or slotPart
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "MarkerText"
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(160, 18, 18)
+		lbl.BackgroundTransparency = 0.08
+		lbl.Font = ThemeConfig.Fonts.Title
+		lbl.TextColor3 = Color3.fromRGB(255, 232, 92)
+		lbl.TextStrokeColor3 = Color3.fromRGB(18, 4, 4)
+		lbl.TextStrokeTransparency = 0
+		lbl.TextScaled = true
+		lbl.Parent = bb
+		Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 8)
+		local st = Instance.new("UIStroke")
+		st.Color = Color3.fromRGB(255, 224, 68)
+		st.Thickness = 2.6
+		st.Parent = lbl
+
+		_sacrificeTargetMarker = bb
+		_sacrificeTargetLabel = lbl
+	end
+	if _sacrificeTargetLabel then
+		_sacrificeTargetLabel.Text = if isGamepadActive() then "▼ SACRIFICAR [A]" else "▼ SACRIFICAR"
+	end
+	_sacrificeTargetMarker.Adornee = slotPart
+	_sacrificeTargetMarker.Enabled = true
+end
+
+local function set3DSlotHighlight(slotPart: BasePart?, mode: "Normal" | "Ready" | "PlaceHover" | "SacrificeHover" | "SacrificeReady")
 	if not slotPart then
 		return
 	end
@@ -463,14 +529,18 @@ local function set3DSlotHighlight(slotPart: BasePart?, mode: "Normal" | "Ready" 
 		elseif mode == "Ready"
 		then Color3.fromRGB(242, 178, 56)
 		elseif mode == "SacrificeHover"
-		then Color3.fromRGB(248, 48, 48)
+		then Color3.fromRGB(255, 58, 32) -- High-contrast neon crimson-orange target glow
+		elseif mode == "SacrificeReady"
+		then Color3.fromRGB(255, 168, 42)
 		else Color3.fromRGB(224, 102, 26)
 
 	border.BackgroundColor3 = col
 	border.BackgroundTransparency = if mode == "PlaceHover"
-		then 0.48
+		then 0.42
 		elseif mode == "SacrificeHover"
-		then 0.48
+		then 0.18
+		elseif mode == "SacrificeReady"
+		then 0.70
 		elseif mode == "Ready"
 		then 0.84
 		else 1
@@ -478,22 +548,31 @@ local function set3DSlotHighlight(slotPart: BasePart?, mode: "Normal" | "Ready" 
 	for _, ch in border:GetChildren() do
 		if ch:IsA("Frame") then
 			ch.BackgroundColor3 = col
+			if mode == "SacrificeHover" then
+				ch.BackgroundTransparency = 0
+			else
+				ch.BackgroundTransparency = if mode == "Normal" then 0.15 else 0
+			end
 		end
 	end
 end
 
 local function refreshPlayerLaneHighlights()
 	local isAction = (_snapshot ~= nil and _snapshot.phase == "Action" and not _animating)
+	local hoveredSacPart: BasePart? = nil
 	for lane = 1, 4 do
 		local pPart = _playerSlotParts[lane]
+		local pCard3D = _playerCards3D[lane]
 		if pPart then
 			if not isAction or not _snapshot then
 				set3DSlotHighlight(pPart, "Normal")
 			else
 				local laneCard = getLaneCard(_snapshot.playerLanes, lane)
+				local canSac = isLaneSacrificeable(_snapshot, lane)
 				if _hoveredLane == lane then
-					if _sacrificeMode and laneCard ~= nil then
+					if _sacrificeMode and canSac then
 						set3DSlotHighlight(pPart, "SacrificeHover")
+						hoveredSacPart = pPart
 					elseif _selectedCardUid and not _sacrificeMode and laneCard == nil then
 						set3DSlotHighlight(pPart, "PlaceHover")
 					else
@@ -501,20 +580,31 @@ local function refreshPlayerLaneHighlights()
 					end
 				elseif _selectedCardUid and not _sacrificeMode and laneCard == nil then
 					set3DSlotHighlight(pPart, "Ready")
-				elseif _sacrificeMode and laneCard ~= nil then
-					set3DSlotHighlight(pPart, "Ready")
+				elseif _sacrificeMode and canSac then
+					set3DSlotHighlight(pPart, "SacrificeReady")
 				else
 					set3DSlotHighlight(pPart, "Normal")
 				end
+				-- Subtle lift on the currently targeted sacrifice card for extra clarity
+				if pCard3D and pCard3D.part.Parent and not pCard3D.hasShield then
+					local isSacTarget = (_sacrificeMode and _hoveredLane == lane and canSac)
+					local targetCF = if isSacTarget then pCard3D.baseCFrame + Vector3.new(0, 0.24, 0) else pCard3D.baseCFrame
+					pCard3D.part.CFrame = targetCF
+				end
 			end
 		end
+	end
+	if hoveredSacPart then
+		showSacrificeTargetMarker(hoveredSacPart)
+	else
+		hideSacrificeTargetMarker()
 	end
 end
 
 local function isPadLaneValid(snap: CombatSnapshot, lane: number, sacMode: boolean, hasCardSelected: boolean): boolean
 	local occ = getLaneCard(snap.playerLanes, lane)
 	if sacMode then
-		return occ ~= nil
+		return isLaneSacrificeable(snap, lane)
 	elseif hasCardSelected then
 		return occ == nil
 	end
@@ -623,7 +713,8 @@ local function render3DCardAtSlot(
 	isSleeping: boolean?,
 	isBleeding: boolean?,
 	isShielded: boolean?,
-	isBurrowed: boolean?
+	isBurrowed: boolean?,
+	isExhaustedSacrifice: boolean?
 )
 	local prev = store[lane]
 	if prev then
@@ -894,6 +985,27 @@ local function render3DCardAtSlot(
 		bleedTag.ZIndex = 12
 		bleedTag.Parent = v.root
 		Instance.new("UICorner", bleedTag).CornerRadius = UDim.new(0, 4)
+	end
+	if isExhaustedSacrifice then
+		v.root.BackgroundColor3 = Color3.fromRGB(132, 122, 128)
+		local exhTag = Instance.new("TextLabel")
+		exhTag.Name = "ExhaustedSacrificeTag"
+		exhTag.Size = UDim2.new(0.94, 0, 0, 24)
+		exhTag.Position = UDim2.new(0.5, 0, 0.34, 0)
+		exhTag.AnchorPoint = Vector2.new(0.5, 0.5)
+		exhTag.BackgroundColor3 = Color3.fromRGB(34, 18, 22)
+		exhTag.BackgroundTransparency = 0.08
+		exhTag.Font = ThemeConfig.Fonts.Mono
+		exhTag.Text = "USADO (1/TURNO)"
+		exhTag.TextColor3 = Color3.fromRGB(255, 168, 128)
+		exhTag.TextScaled = true
+		exhTag.ZIndex = 13
+		exhTag.Parent = v.root
+		Instance.new("UICorner", exhTag).CornerRadius = UDim.new(0, 4)
+		local exhSt = Instance.new("UIStroke")
+		exhSt.Color = Color3.fromRGB(218, 92, 72)
+		exhSt.Thickness = 1.4
+		exhSt.Parent = exhTag
 	end
 
 	store[lane] = {
@@ -1166,9 +1278,10 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		local eShielded = eCard ~= nil and snap.shieldedUids ~= nil and snap.shieldedUids[eCard.uid] == true
 		local pBurrowed = pCard ~= nil and snap.burrowedUids ~= nil and snap.burrowedUids[pCard.uid] == true
 		local eBurrowed = eCard ~= nil and snap.burrowedUids ~= nil and snap.burrowedUids[eCard.uid] == true
-		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true, false, false, false, false)
-		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], eCard, false, false, eBleeding, eShielded, eBurrowed)
-		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], pCard, false, isSleeping, pBleeding, pShielded, pBurrowed)
+		local pExhaustedSac = isCardExhaustedSacrifice(snap, pCard)
+		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true, false, false, false, false, false)
+		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], eCard, false, false, eBleeding, eShielded, eBurrowed, false)
+		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], pCard, false, isSleeping, pBleeding, pShielded, pBurrowed, pExhaustedSac)
 	end
 	refreshPlayerLaneHighlights()
 	if snap.pendingTutorPick and snap.drawPilePreview and #snap.drawPilePreview > 0 and _openDeckPickerFn and _gui and not _gui:FindFirstChild("TricksterDrawModal") then
@@ -1362,7 +1475,7 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 			if card.resourceType == "Blood" and _snapshot.blood < card.cost then
 				local hasAlly = false
 				for l = 1, 4 do
-					if getLaneCard(_snapshot.playerLanes, l) ~= nil then
+					if isLaneSacrificeable(_snapshot, l) then
 						hasAlly = true
 						break
 					end
@@ -2035,6 +2148,16 @@ local function bind3DBoardInteractions(
 		end
 
 		if _sacrificeMode then
+			if not isLaneSacrificeable(_snapshot, lane) then
+				AudioController.PlaySFX("Cancel", 0.85, 0.35)
+				if _statusLabel then
+					local blockedCard = getLaneCard(_snapshot.playerLanes, lane)
+					if isCardExhaustedSacrifice(_snapshot, blockedCard) then
+						_statusLabel.Text = `{blockedCard and blockedCard.name or "Gato Preto"} já forneceu 1 de Sangue neste turno!`
+					end
+				end
+				return
+			end
 			local victim3D = _playerCards3D[lane]
 			local res = sacrificeFn:InvokeServer(lane)
 			if res and res.ok and res.snapshot then
@@ -2043,7 +2166,7 @@ local function bind3DBoardInteractions(
 				if survivedSacrifice then
 					AudioController.PlaySFX("Confirm", 1.15, 0.45)
 					if victim3D and victim3D.part.Parent then
-						spawn3DFloatingPopup(victim3D.part.Position + Vector3.new(0, 0.28, 0), "+1 🩸 Infinito!", Color3.fromRGB(238, 72, 72))
+						spawn3DFloatingPopup(victim3D.part.Position + Vector3.new(0, 0.28, 0), "+1 🩸 (1/turno!)", Color3.fromRGB(238, 72, 72))
 						local orig = victim3D.baseCFrame
 						local up = TweenService:Create(victim3D.part, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 							CFrame = orig + Vector3.new(0, 0.28, 0),
@@ -2068,10 +2191,10 @@ local function bind3DBoardInteractions(
 						animate3DCardBurn(victim3D, true, bloodAmt)
 					end
 				end
-				-- Continuous Sacrifice QoL: stay in sacrifice mode while player still controls at least 1 creature
+				-- Continuous Sacrifice QoL: stay in sacrifice mode while player still controls at least 1 sacrificeable creature
 				local hasRemainingAlly = false
 				for l = 1, 4 do
-					if getLaneCard(res.snapshot.playerLanes, l) ~= nil then
+					if isLaneSacrificeable(res.snapshot, l) then
 						hasRemainingAlly = true
 						break
 					end
@@ -2084,6 +2207,9 @@ local function bind3DBoardInteractions(
 			else
 				_sacrificeMode = false
 				AudioController.PlaySFX("Cancel", 0.85, 0.3)
+				if res and type(res.reason) == "string" and _statusLabel then
+					_statusLabel.Text = res.reason
+				end
 				if _snapshot then applySnapshotToUI(_snapshot) end
 			end
 		elseif _selectedCardUid then
@@ -2260,7 +2386,7 @@ local function bind3DBoardInteractions(
 							AudioController.PlaySFX("Cancel", 0.85, 0.3)
 						end
 					elseif _sacrificeMode and _triggerLaneClickAction then
-						if getLaneCard(snap.playerLanes, _qol.padLane) ~= nil then
+						if isLaneSacrificeable(snap, _qol.padLane) then
 							_triggerLaneClickAction(_qol.padLane)
 						else
 							AudioController.PlaySFX("Cancel", 0.85, 0.3)
@@ -3836,6 +3962,34 @@ function CombatController.Show(snapshot: CombatSnapshot)
 		_camToggleLabel.Text = "[W] Visão Tabuleiro (Wx2 Zoom Inimigo)  •  [S] Visão Mão (Ativa)"
 	end
 	_gui.Enabled = true
+	_combatSigilsProvider = function(): { string }
+		if not _gui or not _gui.Enabled or not _snapshot then
+			return {}
+		end
+		if _sacrificeMode then
+			local pCard = getLaneCard(_snapshot.playerLanes, _qol.padLane)
+			if pCard and pCard.sigils and #pCard.sigils > 0 then
+				return pCard.sigils
+			end
+		end
+		if _selectedCardUid then
+			for _, c in _snapshot.hand do
+				if c.uid == _selectedCardUid and c.sigils and #c.sigils > 0 then
+					return c.sigils
+				end
+			end
+		end
+		local handCard = _snapshot.hand[_qol.padHandIdx]
+		if handCard and handCard.sigils and #handCard.sigils > 0 then
+			return handCard.sigils
+		end
+		local laneCard = getLaneCard(_snapshot.playerLanes, _qol.padLane) or getLaneCard(_snapshot.enemyLanes, _qol.padLane)
+		if laneCard and laneCard.sigils and #laneCard.sigils > 0 then
+			return laneCard.sigils
+		end
+		return {}
+	end
+	GamepadController.SetExternalSigilsProvider(_combatSigilsProvider)
 	local activeSin = snapshot.mapSinId or snapshot.bossSinId
 	DesertSceneryController.SetActive(activeSin == "Gluttony")
 	SlothSceneryController.SetActive(activeSin == "Sloth")
@@ -4005,6 +4159,9 @@ function CombatController.Show(snapshot: CombatSnapshot)
 			end
 
 			-- Living Opponent Eyes: float organically, blink, and actively track player's cursor!
+			if _sacrificeTargetMarker and _sacrificeTargetMarker.Enabled then
+				_sacrificeTargetMarker.StudsOffset = Vector3.new(0, 1.32 + math.sin(_elapsed * 7.5) * 0.14, 0)
+			end
 			local room = getRoom()
 			local oppEyes = if room then room:FindFirstChild("OpponentEyes3D") else nil
 			if oppEyes then
@@ -4083,6 +4240,8 @@ function CombatController.Hide()
 	_spoilsPlayed = false
 	_bossDefeatSpoke = false
 	_pendingPadConfirmLane = nil
+	GamepadController.ClearExternalSigilsProvider(_combatSigilsProvider)
+	hideSacrificeTargetMarker()
 	GamepadController.SetManualContext(nil)
 	DesertSceneryController.SetActive(false)
 	SlothSceneryController.SetActive(false)

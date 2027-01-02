@@ -398,9 +398,9 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 		_floatConn = nil
 	end
 	_gui.Enabled = false
-	if prevSelected and prevSelected.Parent and prevSelected.Visible then
+	if prevSelected and prevSelected.Parent and prevSelected.Visible and prevSelected.Selectable then
 		local sg = prevSelected:FindFirstAncestorOfClass("ScreenGui")
-		if sg and sg.Enabled then
+		if sg and sg.Enabled and sg.Name ~= "DarkOmensAdminGui" then
 			GuiService.SelectedObject = prevSelected
 		end
 	end

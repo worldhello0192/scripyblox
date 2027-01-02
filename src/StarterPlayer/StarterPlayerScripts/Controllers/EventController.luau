@@ -359,13 +359,17 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 	if snap.completed then
 		setCampfireDeckPickView(false)
 		clearCampfire3DCard()
-		UIStyleUtil.CreateActionButton(_campfireStage, "VOLTAR AO MAPA", UDim2.new(0, 220, 0, 44), UDim2.new(0.5, 0, 0.84, 0), {
+		local backBtn = UIStyleUtil.CreateActionButton(_campfireStage, "VOLTAR AO MAPA", UDim2.new(0, 220, 0, 44), UDim2.new(0.5, 0, 0.84, 0), {
 			onClick = function()
 				AudioController.PlaySFX("Confirm", 1.0, 0.4)
 				EventController.Hide()
 				_onDone()
 			end,
-		}).Name = "CampfireControls"
+		})
+		backBtn.Name = "CampfireControls"
+		backBtn.Selectable = true
+		GamepadController.EnsureGroup(_campfireStage)
+		GamepadController.FocusFirst(_campfireStage, backBtn)
 		return
 	end
 
@@ -460,21 +464,22 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 			renderCampfireEvent(nextSnap)
 		end
 
-		UIStyleUtil.CreateActionButton(ctrl, "+1 ATAQUE", UDim2.new(0, 150, 0, 42), UDim2.new(0.18, 0, 0.5, 0), {
+		local atkBtn = UIStyleUtil.CreateActionButton(ctrl, "+1 ATAQUE", UDim2.new(0, 150, 0, 42), UDim2.new(0.18, 0, 0.5, 0), {
 			onClick = function() triggerWarm("Attack") end,
 		})
-		UIStyleUtil.CreateActionButton(ctrl, "+2 VIDA", UDim2.new(0, 150, 0, 42), UDim2.new(0.5, 0, 0.5, 0), {
+		local hpBtn = UIStyleUtil.CreateActionButton(ctrl, "+2 VIDA", UDim2.new(0, 150, 0, 42), UDim2.new(0.5, 0, 0.5, 0), {
 			onClick = function() triggerWarm("Health") end,
 		})
+		local thirdBtn: TextButton? = nil
 		if (snap.campfireAttempt or 0) > 0 then
-			UIStyleUtil.CreateActionButton(ctrl, "RECOLHER", UDim2.new(0, 150, 0, 42), UDim2.new(0.82, 0, 0.5, 0), {
+			thirdBtn = UIStyleUtil.CreateActionButton(ctrl, "RECOLHER", UDim2.new(0, 150, 0, 42), UDim2.new(0.82, 0, 0.5, 0), {
 				onClick = function()
 					local nextSnap = sendAction({ action = "Stop" })
 					if nextSnap then renderCampfireEvent(nextSnap) end
 				end,
 			})
 		elseif (snap.campfireAttempt or 0) == 0 then
-			UIStyleUtil.CreateActionButton(ctrl, "[S] TROCAR", UDim2.new(0, 140, 0, 42), UDim2.new(0.82, 0, 0.5, 0), {
+			thirdBtn = UIStyleUtil.CreateActionButton(ctrl, "[S] TROCAR", UDim2.new(0, 140, 0, 42), UDim2.new(0.82, 0, 0.5, 0), {
 				onClick = function()
 					_selectedUidA = nil
 					clearCampfire3DCard()
@@ -483,6 +488,12 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 				end,
 			})
 		end
+		atkBtn.Selectable = true
+		hpBtn.Selectable = true
+		if thirdBtn then thirdBtn.Selectable = true end
+		GamepadController.EnsureGroup(ctrl)
+		GamepadController.EnsureGroup(_campfireStage)
+		GamepadController.FocusFirst(ctrl, if (snap.campfireAttempt or 0) > 0 and thirdBtn then thirdBtn else atkBtn)
 		return
 	end
 
@@ -501,13 +512,18 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 		}
 	)
 	toggleBtn.Name = "CampfireViewToggle"
+	toggleBtn.Selectable = true
 
 	if not _campfirePickingMode then
 		CameraController.SetMode("CampfireFocus")
 		_campfireDeckSpread.Visible = false
+		GamepadController.EnsureGroup(_campfireStage)
+		GamepadController.FocusFirst(_campfireStage, toggleBtn)
 	else
 		CameraController.SetMode("CampfireDeckPick")
 		_campfireDeckSpread.Visible = true
+		GamepadController.EnsureGroup(_campfireDeckSpread)
+		GamepadController.FocusFirst(_campfireDeckSpread)
 	end
 end
 

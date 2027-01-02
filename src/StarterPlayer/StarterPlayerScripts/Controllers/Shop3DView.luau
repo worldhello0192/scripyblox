@@ -40,6 +40,7 @@ local _goldValueLabel: TextLabel? = nil
 local _goldBadgeFrame: Frame? = nil
 local _inspectorLabel: TextLabel? = nil
 local _statusBannerLabel: TextLabel? = nil
+local _shopSigilsProvider: (() -> { string })? = nil
 
 local function getShopModel(): Model?
 	local room = Workspace:FindFirstChild("DarkOmensRoom")
@@ -141,6 +142,10 @@ local function raycastShopCard(screenPos: Vector2): number?
 end
 
 function Shop3DView.Cleanup()
+	if _shopSigilsProvider then
+		GamepadController.ClearExternalSigilsProvider(_shopSigilsProvider)
+		_shopSigilsProvider = nil
+	end
 	if _hoverConn then
 		_hoverConn:Disconnect()
 		_hoverConn = nil
@@ -458,6 +463,19 @@ function Shop3DView.Render(
 	end
 
 	local stickCooldown = 0
+	_shopSigilsProvider = function(): { string }
+		if not stageContainer.Visible or _buying then
+			return {}
+		end
+		local idx = _hoveredIdx or padIdx
+		local item = _cards[idx]
+		if item and item.offer and item.offer.card and item.offer.card.sigils and #item.offer.card.sigils > 0 then
+			return item.offer.card.sigils
+		end
+		return {}
+	end
+	GamepadController.SetExternalSigilsProvider(_shopSigilsProvider)
+
 	_hoverConn = RunService.RenderStepped:Connect(function()
 		if not stageContainer.Visible or _buying then
 			return

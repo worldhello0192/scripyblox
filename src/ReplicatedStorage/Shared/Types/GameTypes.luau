@@ -194,6 +194,7 @@ export type CombatSnapshot = {
 	totemSigil: string?,
 	mapSinId: string?,
 	sleepingUids: { [string]: boolean }?,
+	exhaustedSacrificeUids: { [string]: boolean }?,
 	bleedingUids: { [string]: boolean }?,
 	shieldedUids: { [string]: boolean }?,
 	burrowedUids: { [string]: boolean }?,

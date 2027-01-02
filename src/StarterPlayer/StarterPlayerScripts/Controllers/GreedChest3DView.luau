@@ -875,10 +875,15 @@ function GreedChest3DView.Render(
 			claimBtn.BackgroundTransparency = 1
 			claimBtn.Text = ""
 			claimBtn.AutoButtonColor = false
+			claimBtn.Active = true
 			claimBtn.Selectable = true
-			claimBtn.ZIndex = 24
+			claimBtn.ZIndex = 30
 			claimBtn.Parent = rewardWrap
+			if rewardCard.sigils and #rewardCard.sigils > 0 then
+				claimBtn:SetAttribute("CardSigils", table.concat(rewardCard.sigils, "|"))
+			end
 
+			local claimOpenedAt = os.clock()
 			local claimed = false
 			local claimConn: RBXScriptConnection? = nil
 			local function claimRare()
@@ -890,7 +895,7 @@ function GreedChest3DView.Render(
 				end
 			end
 			claimBtn.Activated:Connect(function()
-				if CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
+				if (os.clock() - claimOpenedAt) < 0.25 or CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
 					return
 				end
 				claimRare()
@@ -900,12 +905,16 @@ function GreedChest3DView.Render(
 					claimRare()
 					return
 				end
+				if (os.clock() - claimOpenedAt) < 0.25 or SeloJournalController.IsOpen() or SeloJournalController.IsBlockingClick() then
+					return
+				end
 				if inp.KeyCode == Enum.KeyCode.ButtonA or inp.KeyCode == Enum.KeyCode.Space or inp.KeyCode == Enum.KeyCode.Return then
 					claimRare()
 				end
 			end)
-			require(script.Parent.GamepadController).EnsureGroup(fxLayer)
-			require(script.Parent.GamepadController).FocusFirst(fxLayer, claimBtn)
+			local gp = require(script.Parent.GamepadController)
+			gp.EnsureGroup(fxLayer)
+			gp.FocusFirst(fxLayer, claimBtn)
 
 			local tPrompt = 0
 			while not claimed and token == _runToken do
