@@ -22,6 +22,7 @@ local CardView = require(script.Parent.CardView)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
 local DialogueController = require(script.Parent.DialogueController)
 local GamepadController = require(script.Parent.GamepadController)
+local GreedSceneryController = require(script.Parent.GreedSceneryController)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local SlothSceneryController = require(script.Parent.SlothSceneryController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
@@ -155,6 +156,12 @@ local _coinHudBadge: Frame? = nil
 local _coinHudLabel: TextLabel? = nil
 local _spoilsPlayed = false
 local _bossDefeatSpoke = false
+local _bossIntroPlaying = false
+local _greedUiBusy = false
+local _openGreedTollFn: ((offer: GameTypes.GreedTollOffer) -> ())? = nil
+local _openGreedSaleFn: ((sale: GameTypes.GreedSaleOffer) -> ())? = nil
+local _flyCoinsFn: ((amount: number, originScale: Vector2) -> ())? = nil
+local _goldStatueGrads: { UIGradient } = {}
 local _spoilsLayer: Frame? = nil
 local _resourceLabel: TextLabel? = nil
 local _candlesLabel: TextLabel? = nil
@@ -701,7 +708,7 @@ local function render3DCardAtSlot(
 		cost = card.cost,
 		resourceType = card.resourceType,
 		sigils = card.sigils,
-		unobtainable = (card.definitionId == "Starvation" or card.race == "Fome"),
+		unobtainable = (card.definitionId == "Starvation" or card.race == "Fome" or card.definitionId == "GoldStatue" or card.definitionId == "GoldBoulder"),
 		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 		isBurrowed = isBurrowed == true,
 		isShielded = isShielded == true,
@@ -797,6 +804,52 @@ local function render3DCardAtSlot(
 		starvTag.TextScaled = true
 		starvTag.ZIndex = 11
 		starvTag.Parent = v.root
+	elseif card.definitionId == "GoldBoulder" then
+		local gbTag = Instance.new("TextLabel")
+		gbTag.Name = "GoldBoulderTag"
+		gbTag.Size = UDim2.new(0.92, 0, 0, 20)
+		gbTag.Position = UDim2.new(0.5, 0, 0.16, 0)
+		gbTag.AnchorPoint = Vector2.new(0.5, 0)
+		gbTag.BackgroundColor3 = Color3.fromRGB(28, 20, 8)
+		gbTag.BackgroundTransparency = 0.12
+		gbTag.Font = ThemeConfig.Fonts.Mono
+		gbTag.Text = "+10 🪙 AO QUEBRAR"
+		gbTag.TextColor3 = Color3.fromRGB(255, 224, 92)
+		gbTag.TextScaled = true
+		gbTag.ZIndex = 11
+		gbTag.Parent = v.root
+	elseif card.definitionId == "GoldStatue" then
+		part.Color = Color3.fromRGB(255, 212, 54)
+		local statueGlow = Instance.new("Frame")
+		statueGlow.Name = "GoldStatueNeonHalo"
+		statueGlow.Size = UDim2.new(1, 10, 1, 10)
+		statueGlow.Position = UDim2.fromScale(0.5, 0.5)
+		statueGlow.AnchorPoint = Vector2.new(0.5, 0.5)
+		statueGlow.BackgroundTransparency = 0.72
+		statueGlow.BackgroundColor3 = Color3.fromRGB(255, 232, 64)
+		statueGlow.BorderSizePixel = 0
+		statueGlow.ZIndex = 1
+		statueGlow.Parent = v.root
+		Instance.new("UICorner", statueGlow).CornerRadius = UDim.new(0, 8)
+		local sgGrad = Instance.new("UIGradient")
+		sgGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 246, 84)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(232, 168, 22)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(118, 72, 4)),
+		})
+		sgGrad.Rotation = 115
+		sgGrad.Parent = statueGlow
+		table.insert(_goldStatueGrads, sgGrad)
+		local sgStroke = Instance.new("UIStroke")
+		sgStroke.Color = Color3.fromRGB(255, 234, 72)
+		sgStroke.Thickness = 4.6
+		sgStroke.Transparency = 0.14
+		sgStroke.Parent = statueGlow
+
+		local existingCardGrad = v.root:FindFirstChild("GoldStatueGradient")
+		if existingCardGrad and existingCardGrad:IsA("UIGradient") then
+			table.insert(_goldStatueGrads, existingCardGrad)
+		end
 	end
 	if isQueue then
 		v.root.BackgroundTransparency = 0.15
@@ -1068,13 +1121,20 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 	if _candlesLabel then
 		local icons = string.rep("🕯", curCandles) .. string.rep("✕", math.max(0, maxC - curCandles))
 		if snap.isBoss then
-			_candlesLabel.Text = `Velas: {icons}   •   {snap.bossName or "Chefe"} (Fase {snap.bossPhase or 1}/2)`
+			if snap.bossSinId == "Greed" and (snap.bossPhase or 1) >= 2 then
+				_candlesLabel.Text = `Velas: {icons}   •   Avareza (Fase 2) • Cofre {snap.greedVaultPoints or 0}/3`
+			else
+				_candlesLabel.Text = `Velas: {icons}   •   {snap.bossName or "Chefe"} (Fase {snap.bossPhase or 1}/2)`
+			end
 		elseif snap.isAmbush and snap.totemName and snap.totemSigil then
 			_candlesLabel.Text = `Velas: {icons}   •   ⚠ {snap.totemName} ({snap.totemSigil})`
 		else
 			_candlesLabel.Text = `Velas: {icons}`
 		end
 		_candlesLabel.TextColor3 = if curCandles <= 1 or snap.isAmbush then ThemeConfig.Colors.BloodCrimson else ThemeConfig.Colors.CandleAmber
+	end
+	if snap.isBoss and snap.bossSinId == "Greed" then
+		GreedSceneryController.SetState(snap.bossPhase or 1, snap.greedVaultPoints or 0)
 	end
 
 	if _statusLabel then
@@ -1113,7 +1173,15 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 	refreshPlayerLaneHighlights()
 	if snap.pendingTutorPick and snap.drawPilePreview and #snap.drawPilePreview > 0 and _openDeckPickerFn and _gui and not _gui:FindFirstChild("TricksterDrawModal") then
 		_openDeckPickerFn(snap.drawPilePreview, "VASCULHAR (PEGA-RABUDA) — ESCOLHA UMA CARTA DO MONTE", "Tutor")
-	elseif _gui and not _gui:FindFirstChild("TricksterDrawModal") and not _gui:FindFirstChild("CardZoomModal") and not (_resultModal and _resultModal.Visible) then
+	elseif not _bossIntroPlaying and not _greedUiBusy and not _animating and _gui and _gui.Enabled then
+		if snap.pendingGreedSale and _openGreedSaleFn and not _gui:FindFirstChild("GreedSaleModal") then
+			_openGreedSaleFn(snap.pendingGreedSale)
+		elseif snap.pendingGreedToll and _openGreedTollFn and not _gui:FindFirstChild("GreedTollModal") then
+			_openGreedTollFn(snap.pendingGreedToll)
+		elseif not _gui:FindFirstChild("TricksterDrawModal") and not _gui:FindFirstChild("CardZoomModal") and not _gui:FindFirstChild("GreedTollModal") and not _gui:FindFirstChild("GreedSaleModal") and not (_resultModal and _resultModal.Visible) then
+			GamepadController.ClearFocus()
+		end
+	elseif _gui and not _gui:FindFirstChild("TricksterDrawModal") and not _gui:FindFirstChild("CardZoomModal") and not _gui:FindFirstChild("GreedTollModal") and not _gui:FindFirstChild("GreedSaleModal") and not (_resultModal and _resultModal.Visible) then
 		GamepadController.ClearFocus()
 	end
 
@@ -1729,7 +1797,31 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 							c3d.shieldHalo = nil
 						end
 					end
+				elseif ev.sigil == "Ouro" and (ev.amount or 0) > 0 then
+					local slotP = _playerSlotParts[ev.lane]
+					if slotP then
+						spawn3DFloatingPopup(slotP.Position + Vector3.new(0, 0.35, 0), `+{ev.amount} 🪙 Ouro!`, Color3.fromRGB(255, 224, 72))
+					end
+					if _flyCoinsFn then
+						_flyCoinsFn(ev.amount or 10, Vector2.new(0.50, 0.62))
+					end
+				elseif ev.sigil == "Estátua de Ouro" then
+					local eSlot = _enemySlotParts[ev.lane]
+					if eSlot then
+						spawnRareYellowExplosion3D(eSlot.Position + Vector3.new(0, 0.14, 0))
+						spawn3DFloatingPopup(eSlot.Position + Vector3.new(0, 0.38, 0), "🗿 ESTÁTUA DE OURO!", Color3.fromRGB(255, 224, 62))
+					end
+					GreedSceneryController.PlayVaultDepositAnimation(ev.amount or 0, true)
+					CameraController.Shake(0.14, 0.25)
+					task.wait(0.28)
 				end
+			elseif ev.kind == "Sigil" and ev.sigil == "Cofre" then
+				GreedSceneryController.PlayVaultDepositAnimation(ev.amount or 0, false)
+				AudioController.PlaySFX("Hover", 1.1, 0.3)
+				if _statusLabel and ev.text then
+					_statusLabel.Text = ev.text
+				end
+				task.wait(0.32)
 			elseif ev.kind == "Turn" and ev.side == "Enemy" and ev.lane then
 				local queuedCard = getLaneCard(nextSnap.enemyQueue, ev.lane)
 				if queuedCard then
@@ -1746,7 +1838,11 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 	applySnapshotToUI(nextSnap)
 
 	if nextSnap.isBoss and nextSnap.bossSinId and (nextSnap.bossPhase or 1) > prevBossPhase and nextSnap.phase ~= "Victory" and nextSnap.phase ~= "Defeat" then
+		_bossIntroPlaying = true
 		BossVisualController.TriggerPhase2()
+		if nextSnap.bossSinId == "Greed" then
+			GreedSceneryController.SetState(2, nextSnap.greedVaultPoints or 0)
+		end
 		local bDef = BossConfig.Get(nextSnap.bossSinId)
 		if bDef then
 			if nextSnap.bossSinId == "Envy" then
@@ -1759,6 +1855,9 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 				DialogueController.PlaySequence(bDef.name, bDef.color, bDef.phase2Lines)
 			end
 		end
+		_bossIntroPlaying = false
+		_animating = false
+		applySnapshotToUI(nextSnap)
 	end
 
 	_animating = false
@@ -1999,21 +2098,25 @@ local function bind3DBoardInteractions(
 			_selectedCardUid = nil
 			local res = playFn:InvokeServer(uid, lane)
 			if res and res.ok and res.snapshot then
-				_animating = true
-				if chosenCard then
-					animate3DCardFlyIn(chosenCard, pPart)
-					if isRareCard(chosenCard) then
-						spawnRareYellowExplosion3D(pPart.Position + Vector3.new(0, 0.14, 0))
-					end
-				end
-				AudioController.PlaySFX("Confirm", 1.0, 0.4)
-				if #res.snapshot.events > 1 then
-					render3DCardAtSlot(_playerCards3D, lane, pPart, chosenCard, false)
-					playTurnResolutionSequence(res.snapshot)
-				else
+				if res.snapshot.pendingGreedToll ~= nil then
 					applySnapshotToUI(res.snapshot)
+				else
+					_animating = true
+					if chosenCard then
+						animate3DCardFlyIn(chosenCard, pPart)
+						if isRareCard(chosenCard) then
+							spawnRareYellowExplosion3D(pPart.Position + Vector3.new(0, 0.14, 0))
+						end
+					end
+					AudioController.PlaySFX("Confirm", 1.0, 0.4)
+					if #res.snapshot.events > 1 then
+						render3DCardAtSlot(_playerCards3D, lane, pPart, chosenCard, false)
+						playTurnResolutionSequence(res.snapshot)
+					else
+						applySnapshotToUI(res.snapshot)
+					end
+					_animating = false
 				end
-				_animating = false
 			else
 				AudioController.PlaySFX("Cancel", 0.85, 0.35)
 				if _statusLabel and res and res.reason then
@@ -2067,6 +2170,9 @@ local function bind3DBoardInteractions(
 				GamepadController.ClearFocus()
 				AudioController.PlaySFX("Cancel", 1.0, 0.3)
 			end
+			return
+		end
+		if _gui:FindFirstChild("GreedTollModal") or _gui:FindFirstChild("GreedSaleModal") then
 			return
 		end
 		if _resultModal and _resultModal.Visible then
@@ -2266,6 +2372,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	local sacrificeFn = RemoteRegistry.GetFunction("SacrificeLane")
 	local playFn = RemoteRegistry.GetFunction("PlayCard")
 	local endTurnFn = RemoteRegistry.GetFunction("EndTurn")
+	local combatBossFn = RemoteRegistry.GetFunction("CombatBossAction")
 
 	bind3DBoardInteractions(sacrificeFn, playFn, endTurnFn)
 
@@ -2448,7 +2555,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 			cost = card.cost,
 			resourceType = card.resourceType,
 			sigils = card.sigils,
-			unobtainable = (card.definitionId == "Starvation" or card.race == "Fome"),
+			unobtainable = (card.definitionId == "Starvation" or card.race == "Fome" or card.definitionId == "GoldStatue" or card.definitionId == "GoldBoulder"),
 			isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 			isBurrowed = isBur,
 			isShielded = isSh,
@@ -2954,6 +3061,585 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		end)
 	end
 
+	_flyCoinsFn = function(amount: number, originScale: Vector2)
+		if not _spoilsLayer or not gui.Enabled or amount <= 0 then
+			return
+		end
+		local layerAbs = _spoilsLayer.AbsolutePosition
+		local layerSize = _spoilsLayer.AbsoluteSize
+		local targetCenter = if _coinHudBadge
+			then (_coinHudBadge.AbsolutePosition + _coinHudBadge.AbsoluteSize * 0.5) - layerAbs
+			else Vector2.new(layerSize.X - 70, 28)
+		local targetGold = if _snapshot and _snapshot.gold then _snapshot.gold else (tonumber(_coinHudLabel and _coinHudLabel.Text) or 0) + amount
+		local startGold = math.max(0, targetGold - amount)
+		if _coinHudLabel then
+			_coinHudLabel.Text = tostring(startGold)
+		end
+
+		local coinCount = math.clamp(amount, 4, 10)
+		for i = 1, coinCount do
+			local coin = Instance.new("Frame")
+			coin.Size = UDim2.new(0, 28, 0, 28)
+			local angle = ((i - 1) / coinCount) * math.pi * 2
+			local startX = layerSize.X * originScale.X + math.cos(angle) * 44
+			local startY = layerSize.Y * originScale.Y + math.sin(angle) * 24
+			coin.Position = UDim2.fromOffset(startX, startY)
+			coin.AnchorPoint = Vector2.new(0.5, 0.5)
+			coin.BackgroundColor3 = Color3.fromRGB(246, 198, 72)
+			coin.BorderSizePixel = 0
+			coin.ZIndex = 48
+			coin.Parent = _spoilsLayer
+			Instance.new("UICorner", coin).CornerRadius = UDim.new(1, 0)
+			local cStroke = Instance.new("UIStroke")
+			cStroke.Color = Color3.fromRGB(255, 240, 170)
+			cStroke.Thickness = 2
+			cStroke.Parent = coin
+			local cLbl = Instance.new("TextLabel")
+			cLbl.Size = UDim2.fromScale(1, 1)
+			cLbl.BackgroundTransparency = 1
+			cLbl.Font = ThemeConfig.Fonts.Title
+			cLbl.Text = "🪙"
+			cLbl.TextScaled = true
+			cLbl.ZIndex = 49
+			cLbl.Parent = coin
+
+			local cScale = Instance.new("UIScale")
+			cScale.Scale = 0.25
+			cScale.Parent = coin
+			TweenService:Create(cScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+			task.delay(0.22 + (i - 1) * 0.055, function()
+				if not coin.Parent then
+					return
+				end
+				local flyTw = TweenService:Create(coin, TweenInfo.new(0.38, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+					Position = UDim2.fromOffset(targetCenter.X, targetCenter.Y),
+					Size = UDim2.new(0, 16, 0, 16),
+					Rotation = 180,
+				})
+				flyTw:Play()
+				flyTw.Completed:Connect(function()
+					if coin.Parent then coin:Destroy() end
+					if _coinHudLabel then
+						local frac = i / coinCount
+						_coinHudLabel.Text = tostring(math.round(startGold + amount * frac))
+					end
+					if _coinHudBadge then
+						local badgeScale = _coinHudBadge:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", _coinHudBadge)
+						badgeScale.Scale = 1.18
+						TweenService:Create(badgeScale, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+					end
+					AudioController.PlaySFX("Hover", 1.25 + i * 0.03, 0.2)
+				end)
+			end)
+		end
+	end
+
+	_openGreedTollFn = function(offer: GameTypes.GreedTollOffer)
+		if gui:FindFirstChild("GreedTollModal") or _greedUiBusy then
+			return
+		end
+		_greedUiBusy = true
+
+		local overlay = Instance.new("Frame")
+		overlay.Name = "GreedTollModal"
+		overlay.Size = UDim2.fromScale(1, 1)
+		overlay.BackgroundColor3 = Color3.fromRGB(6, 4, 2)
+		overlay.BackgroundTransparency = 0.42
+		overlay.BorderSizePixel = 0
+		overlay.Active = true
+		overlay.ZIndex = 44
+		overlay.Parent = gui
+
+		local modal = Instance.new("Frame")
+		modal.Size = UDim2.fromOffset(500, 274)
+		modal.Position = UDim2.fromScale(0.5, 0.48)
+		modal.AnchorPoint = Vector2.new(0.5, 0.5)
+		modal.Active = true
+		modal.ZIndex = 45
+		UIStyleUtil.StyleParchmentPanel(modal, ThemeConfig.SinColors.Greed)
+		modal.Parent = overlay
+
+		local mScale = Instance.new("UIScale")
+		mScale.Scale = 0.86
+		mScale.Parent = modal
+		TweenService:Create(mScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+		local hdr = Instance.new("TextLabel")
+		hdr.Size = UDim2.new(1, -28, 0, 32)
+		hdr.Position = UDim2.new(0.5, 0, 0, 14)
+		hdr.AnchorPoint = Vector2.new(0.5, 0)
+		hdr.BackgroundTransparency = 1
+		hdr.Font = ThemeConfig.Fonts.Title
+		hdr.Text = "A AVAREZA EXIGE TRIBUTO"
+		hdr.TextColor3 = ThemeConfig.SinColors.Greed
+		hdr.TextScaled = true
+		hdr.ZIndex = 46
+		hdr.Parent = modal
+
+		local desc = Instance.new("TextLabel")
+		desc.Size = UDim2.new(1, -36, 0, 60)
+		desc.Position = UDim2.new(0.5, 0, 0, 52)
+		desc.AnchorPoint = Vector2.new(0.5, 0)
+		desc.BackgroundTransparency = 1
+		desc.Font = ThemeConfig.Fonts.Body
+		desc.TextWrapped = true
+		desc.Text = if offer.reason == "BloodCard" and offer.cardName
+			then `Para invocar {offer.cardName} (2+ de Sangue), pague {offer.goldCost} moedas ou {offer.boneCost} Ossos.\nCaso recuse, uma Pedra de Ouro (0⚔/5♥) bloqueará um espaço seu!`
+			else `Tributo da Avareza: pague {offer.goldCost} moedas ou {offer.boneCost} Ossos neste turno.\nCaso recuse ou não tenha, uma Pedra de Ouro (0⚔/5♥) bloqueará seu campo!`
+		desc.TextColor3 = ThemeConfig.Colors.BoneWhite
+		desc.TextSize = 18
+		desc.ZIndex = 46
+		desc.Parent = modal
+
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -32, 0, 118)
+		row.Position = UDim2.new(0.5, 0, 1, -20)
+		row.AnchorPoint = Vector2.new(0.5, 1)
+		row.BackgroundTransparency = 1
+		row.ZIndex = 46
+		row.Parent = modal
+
+		local list = Instance.new("UIListLayout")
+		list.FillDirection = Enum.FillDirection.Horizontal
+		list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		list.VerticalAlignment = Enum.VerticalAlignment.Center
+		list.Padding = UDim.new(0, 10)
+		list.Parent = row
+
+		local resolving = false
+		local function submitChoice(choice: "Gold" | "Bones" | "Refuse")
+			if resolving then return end
+			resolving = true
+			local res = combatBossFn:InvokeServer({ action = "ResolveGreedToll", choice = choice })
+			if overlay.Parent then overlay:Destroy() end
+			_greedUiBusy = false
+			if res and res.ok and res.snapshot then
+				AudioController.PlaySFX(if choice == "Refuse" then "Cancel" else "Confirm", 1.0, 0.4)
+				if offer.reason == "BloodCard" and offer.lane then
+					local played = getLaneCard(res.snapshot.playerLanes, offer.lane)
+					local pPart = _playerSlotParts[offer.lane]
+					if played and pPart and played.definitionId ~= "GoldBoulder" then
+						_animating = true
+						animate3DCardFlyIn(played, pPart)
+						if isRareCard(played) then
+							spawnRareYellowExplosion3D(pPart.Position + Vector3.new(0, 0.14, 0))
+						end
+						_animating = false
+					end
+				end
+				applySnapshotToUI(res.snapshot)
+			else
+				AudioController.PlaySFX("Cancel", 0.85, 0.3)
+				if _snapshot then applySnapshotToUI(_snapshot) end
+			end
+		end
+
+		local function makeTollBtn(titleTxt: string, subTxt: string, enabled: boolean, accent: Color3, onAct: () -> ()): TextButton
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.fromOffset(146, 98)
+			btn.BackgroundColor3 = if enabled then Color3.fromRGB(32, 24, 16) else Color3.fromRGB(20, 16, 14)
+			btn.Text = ""
+			btn.AutoButtonColor = false
+			btn.Active = enabled
+			btn.ZIndex = 47
+			btn.Parent = row
+			Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+			local bs = Instance.new("UIStroke")
+			bs.Color = if enabled then accent else Color3.fromRGB(72, 62, 54)
+			bs.Thickness = if enabled then 2.2 else 1.2
+			bs.Parent = btn
+
+			local t1 = Instance.new("TextLabel")
+			t1.Size = UDim2.new(1, -10, 0, 42)
+			t1.Position = UDim2.new(0.5, 0, 0, 12)
+			t1.AnchorPoint = Vector2.new(0.5, 0)
+			t1.BackgroundTransparency = 1
+			t1.Font = ThemeConfig.Fonts.Title
+			t1.Text = titleTxt
+			t1.TextColor3 = if enabled then accent else ThemeConfig.Colors.MutedAsh
+			t1.TextScaled = true
+			t1.ZIndex = 48
+			t1.Parent = btn
+
+			local t2 = Instance.new("TextLabel")
+			t2.Size = UDim2.new(1, -10, 0, 32)
+			t2.Position = UDim2.new(0.5, 0, 1, -10)
+			t2.AnchorPoint = Vector2.new(0.5, 1)
+			t2.BackgroundTransparency = 1
+			t2.Font = ThemeConfig.Fonts.Mono
+			t2.Text = subTxt
+			t2.TextColor3 = if enabled then ThemeConfig.Colors.AgedPaper else Color3.fromRGB(110, 96, 86)
+			t2.TextScaled = true
+			t2.ZIndex = 48
+			t2.Parent = btn
+
+			if enabled then
+				btn.MouseEnter:Connect(function()
+					AudioController.PlaySFX("Hover", 1.12, 0.2)
+					bs.Thickness = 3.2
+				end)
+				btn.MouseLeave:Connect(function()
+					bs.Thickness = 2.2
+				end)
+				btn.Activated:Connect(onAct)
+			end
+			return btn
+		end
+
+		local firstBtn = makeTollBtn(
+			`🪙 {offer.goldCost} MOEDAS`,
+			if offer.canPayGold then "Pagar em Ouro" else "Ouro insuficiente",
+			offer.canPayGold,
+			ThemeConfig.SinColors.Greed,
+			function() submitChoice("Gold") end
+		)
+		local boneBtn = makeTollBtn(
+			`🦴 {offer.boneCost} OSSOS`,
+			if offer.canPayBones then "Pagar em Ossos" else "Ossos insuficientes",
+			offer.canPayBones,
+			ThemeConfig.Colors.BoneWhite,
+			function() submitChoice("Bones") end
+		)
+		local refBtn = makeTollBtn(
+			"🪨 RECUSAR",
+			"Pedra de Ouro 0/5",
+			true,
+			ThemeConfig.Colors.BloodCrimson,
+			function() submitChoice("Refuse") end
+		)
+		GamepadController.FocusFirst(modal, if offer.canPayGold then firstBtn elseif offer.canPayBones then boneBtn else refBtn)
+	end
+
+	_openGreedSaleFn = function(sale: GameTypes.GreedSaleOffer)
+		if gui:FindFirstChild("GreedSaleModal") or _greedUiBusy then
+			return
+		end
+		_greedUiBusy = true
+
+		local overlay = Instance.new("Frame")
+		overlay.Name = "GreedSaleModal"
+		overlay.Size = UDim2.fromScale(1, 1)
+		overlay.BackgroundColor3 = Color3.fromRGB(8, 6, 3)
+		overlay.BackgroundTransparency = 0.28
+		overlay.BorderSizePixel = 0
+		overlay.Active = true
+		overlay.ZIndex = 44
+		overlay.Parent = gui
+
+		-- Initial offer box ("Aceitar" / "Recusar")
+		local offerBox = Instance.new("Frame")
+		offerBox.Size = UDim2.fromOffset(540, 232)
+		offerBox.Position = UDim2.fromScale(0.5, 0.5)
+		offerBox.AnchorPoint = Vector2.new(0.5, 0.5)
+		offerBox.Active = true
+		offerBox.ZIndex = 45
+		UIStyleUtil.StyleParchmentPanel(offerBox, ThemeConfig.SinColors.Greed)
+		offerBox.Parent = overlay
+
+		local obScale = Instance.new("UIScale")
+		obScale.Scale = 0.86
+		obScale.Parent = offerBox
+		TweenService:Create(obScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+		local obTitle = Instance.new("TextLabel")
+		obTitle.Size = UDim2.new(1, -28, 0, 32)
+		obTitle.Position = UDim2.new(0.5, 0, 0, 14)
+		obTitle.AnchorPoint = Vector2.new(0.5, 0)
+		obTitle.BackgroundTransparency = 1
+		obTitle.Font = ThemeConfig.Fonts.Title
+		obTitle.Text = "A AVAREZA — PROPOSTA DE COMPRA"
+		obTitle.TextColor3 = ThemeConfig.SinColors.Greed
+		obTitle.TextScaled = true
+		obTitle.ZIndex = 46
+		obTitle.Parent = offerBox
+
+		local obPrompt = Instance.new("TextLabel")
+		obPrompt.Size = UDim2.new(1, -36, 0, 74)
+		obPrompt.Position = UDim2.new(0.5, 0, 0, 56)
+		obPrompt.AnchorPoint = Vector2.new(0.5, 0)
+		obPrompt.BackgroundTransparency = 1
+		obPrompt.Font = ThemeConfig.Fonts.Body
+		obPrompt.TextWrapped = true
+		obPrompt.Text = `"{sale.promptText}"`
+		obPrompt.TextColor3 = ThemeConfig.Colors.BoneWhite
+		obPrompt.TextSize = 22
+		obPrompt.ZIndex = 46
+		obPrompt.Parent = offerBox
+
+		local function handleRefuseSale()
+			offerBox.Visible = false
+			local res = combatBossFn:InvokeServer({ action = "RefuseGreedSale" })
+			DialogueController.PlaySequence("A Avareza", ThemeConfig.SinColors.Greed, {
+				"Ganância de tolo... segura suas migalhas como se fossem tesouros. Pois bem, meu cofre cobrará tudo com juros!",
+			})
+			if overlay.Parent then overlay:Destroy() end
+			_greedUiBusy = false
+			if res and res.ok and res.snapshot then
+				applySnapshotToUI(res.snapshot)
+			end
+		end
+
+		local acceptBtn = UIStyleUtil.CreateActionButton(offerBox, "ACEITAR", UDim2.fromOffset(180, 44), UDim2.new(0.30, 0, 1, -24), {
+			onClick = function()
+				AudioController.PlaySFX("Confirm", 1.1, 0.4)
+				offerBox.Visible = false
+
+				-- Full Deck Sale Browser (includes hand, un-drawn drawPile, and active cards)
+				local deckBox = Instance.new("Frame")
+				deckBox.Size = UDim2.new(0.84, 0, 0.78, 0)
+				deckBox.Position = UDim2.fromScale(0.5, 0.5)
+				deckBox.AnchorPoint = Vector2.new(0.5, 0.5)
+				deckBox.Active = true
+				deckBox.ZIndex = 45
+				UIStyleUtil.StyleParchmentPanel(deckBox, ThemeConfig.SinColors.Greed)
+				deckBox.Parent = overlay
+
+				local hdr = Instance.new("TextLabel")
+				hdr.Size = UDim2.new(1, -30, 0, 34)
+				hdr.Position = UDim2.new(0.5, 0, 0, 12)
+				hdr.AnchorPoint = Vector2.new(0.5, 0)
+				hdr.BackgroundTransparency = 1
+				hdr.Font = ThemeConfig.Fonts.Title
+				hdr.Text = "VENDA UMA CARTA DO SEU BARALHO COMPLETO (MÃO + MONTE)"
+				hdr.TextColor3 = ThemeConfig.SinColors.Greed
+				hdr.TextScaled = true
+				hdr.ZIndex = 46
+				hdr.Parent = deckBox
+
+				local sub = Instance.new("TextLabel")
+				sub.Size = UDim2.new(1, -30, 0, 20)
+				sub.Position = UDim2.new(0.5, 0, 0, 46)
+				sub.AnchorPoint = Vector2.new(0.5, 0)
+				sub.BackgroundTransparency = 1
+				sub.Font = ThemeConfig.Fonts.Mono
+				sub.Text = "Clique na carta para vendê-la por ouro  •  Clique em um selo para ler"
+				sub.TextColor3 = ThemeConfig.Colors.AgedPaper
+				sub.TextScaled = true
+				sub.ZIndex = 46
+				sub.Parent = deckBox
+
+				local scroll = Instance.new("ScrollingFrame")
+				scroll.Size = UDim2.new(1, -32, 1, -138)
+				scroll.Position = UDim2.new(0.5, 0, 0, 74)
+				scroll.AnchorPoint = Vector2.new(0.5, 0)
+				scroll.BackgroundTransparency = 1
+				scroll.BorderSizePixel = 0
+				scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+				scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+				scroll.ZIndex = 46
+				scroll.Parent = deckBox
+
+				local grid = Instance.new("UIGridLayout")
+				grid.CellSize = UDim2.fromOffset(148, 246)
+				grid.CellPadding = UDim2.fromOffset(14, 14)
+				grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+				grid.SortOrder = Enum.SortOrder.LayoutOrder
+				grid.Parent = scroll
+
+				local sellingNow = false
+				for idx, item in sale.items do
+					local slot = Instance.new("TextButton")
+					slot.Name = "SaleCardSlot_" .. idx
+					slot.Size = UDim2.fromOffset(148, 246)
+					slot.BackgroundTransparency = 1
+					slot.Text = ""
+					slot.AutoButtonColor = false
+					slot.ZIndex = 47
+					slot.LayoutOrder = idx
+					slot.Parent = scroll
+
+					local cv = CardView.Create(slot, UDim2.fromOffset(144, 198), UDim2.new(0.5, 0, 0, 102), false)
+					cv.root.ZIndex = 48
+					cv.setData({
+						name = item.card.name,
+						species = item.card.species,
+						race = item.card.race,
+						illustrationId = item.card.illustrationId,
+						attack = item.card.attack,
+						health = item.card.currentHealth,
+						cost = item.card.cost,
+						resourceType = item.card.resourceType,
+						sigils = item.card.sigils,
+						isMerged = item.card.permanentModifiers ~= nil and table.find(item.card.permanentModifiers, "Merged") ~= nil,
+					})
+
+					local priceTag = Instance.new("TextLabel")
+					priceTag.Size = UDim2.new(0.92, 0, 0, 34)
+					priceTag.Position = UDim2.new(0.5, 0, 1, -2)
+					priceTag.AnchorPoint = Vector2.new(0.5, 1)
+					priceTag.BackgroundColor3 = Color3.fromRGB(36, 26, 12)
+					priceTag.Font = ThemeConfig.Fonts.Numbers
+					priceTag.Text = `🪙 Vender: {item.price}`
+					priceTag.TextColor3 = Color3.fromRGB(255, 224, 72)
+					priceTag.TextScaled = true
+					priceTag.ZIndex = 49
+					priceTag.Parent = slot
+					Instance.new("UICorner", priceTag).CornerRadius = UDim.new(0, 6)
+					local pStroke = Instance.new("UIStroke")
+					pStroke.Color = ThemeConfig.SinColors.Greed
+					pStroke.Thickness = 1.6
+					pStroke.Parent = priceTag
+
+					slot.Activated:Connect(function()
+						if sellingNow or CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
+							return
+						end
+						sellingNow = true
+						local res = combatBossFn:InvokeServer({ action = "SellGreedCard", uid = item.uid })
+						if not res or not res.ok or not res.snapshot then
+							sellingNow = false
+							AudioController.PlaySFX("Cancel", 0.85, 0.3)
+							return
+						end
+
+						deckBox:Destroy()
+						-- Keep coin badge showing pre-sale gold until coins fly in
+						if _coinHudLabel then
+							_coinHudLabel.Text = tostring(math.max(0, (res.snapshot.gold or 0) - item.price))
+						end
+
+						-- Cinematic sell VFX: flash -> escalating neon-yellow glow -> paper explosion -> coin reveal & flight!
+						local fxWrap = Instance.new("Frame")
+						fxWrap.Size = UDim2.fromOffset(186, 266)
+						fxWrap.Position = UDim2.fromScale(0.5, 0.48)
+						fxWrap.AnchorPoint = Vector2.new(0.5, 0.5)
+						fxWrap.BackgroundTransparency = 1
+						fxWrap.ZIndex = 50
+						fxWrap.Parent = overlay
+
+						local flashRing = Instance.new("Frame")
+						flashRing.Size = UDim2.fromOffset(220, 300)
+						flashRing.Position = UDim2.fromScale(0.5, 0.48)
+						flashRing.AnchorPoint = Vector2.new(0.5, 0.5)
+						flashRing.BackgroundColor3 = Color3.fromRGB(255, 242, 112)
+						flashRing.BackgroundTransparency = 0.88
+						flashRing.BorderSizePixel = 0
+						flashRing.ZIndex = 49
+						flashRing.Parent = overlay
+						Instance.new("UICorner", flashRing).CornerRadius = UDim.new(0, 14)
+
+						local soldCv = CardView.Create(fxWrap, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+						soldCv.root.ZIndex = 51
+						soldCv.setData({
+							name = item.card.name,
+							species = item.card.species,
+							race = item.card.race,
+							illustrationId = item.card.illustrationId,
+							attack = item.card.attack,
+							health = item.card.currentHealth,
+							cost = item.card.cost,
+							resourceType = item.card.resourceType,
+							sigils = item.card.sigils,
+						})
+
+						local neonOv = Instance.new("Frame")
+						neonOv.Size = UDim2.fromScale(1, 1)
+						neonOv.BackgroundColor3 = Color3.fromRGB(255, 232, 64)
+						neonOv.BackgroundTransparency = 0.92
+						neonOv.BorderSizePixel = 0
+						neonOv.ZIndex = 55
+						neonOv.Parent = soldCv.root
+						Instance.new("UICorner", neonOv).CornerRadius = UDim.new(0, 6)
+
+						AudioController.PlaySFX("CardSelect", 1.15, 0.45)
+						TweenService:Create(flashRing, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+							Size = UDim2.fromOffset(310, 410),
+							BackgroundTransparency = 0.12,
+						}):Play()
+						TweenService:Create(neonOv, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+							BackgroundTransparency = 0.05,
+						}):Play()
+
+						for tick = 1, 8 do
+							CameraController.Shake(0.04 + tick * 0.02, 0.08)
+							fxWrap.Position = UDim2.new(0.5, math.random(-5, 5), 0.48, math.random(-4, 4))
+							task.wait(0.075)
+						end
+
+						-- Paper explosion + bright gold coin burst from inside the card
+						CameraController.Shake(0.28, 0.30)
+						AudioController.PlaySFX("Confirm", 1.32, 0.55)
+						fxWrap:Destroy()
+						TweenService:Create(flashRing, TweenInfo.new(0.28), { Size = UDim2.fromOffset(420, 420), BackgroundTransparency = 1 }):Play()
+
+						for s = 1, 26 do
+							local ang = (s / 26) * math.pi * 2 + (math.random() - 0.5) * 0.35
+							local dist = 90 + math.random() * 145
+							local shard = Instance.new("Frame")
+							shard.Size = UDim2.fromOffset(math.random(8, 16), math.random(6, 12))
+							shard.Position = UDim2.fromScale(0.5, 0.48)
+							shard.AnchorPoint = Vector2.new(0.5, 0.5)
+							shard.Rotation = math.random(0, 360)
+							shard.BackgroundColor3 = if s % 3 == 0 then Color3.fromRGB(255, 224, 68) else ThemeConfig.Colors.AgedPaper
+							shard.BorderSizePixel = 0
+							shard.ZIndex = 54
+							shard.Parent = overlay
+							TweenService:Create(shard, TweenInfo.new(0.52, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+								Position = UDim2.new(0.5, math.cos(ang) * dist, 0.48, math.sin(ang) * dist + 45),
+								Rotation = shard.Rotation + math.random(-140, 140),
+								BackgroundTransparency = 1,
+							}):Play()
+							task.delay(0.55, function()
+								if shard.Parent then shard:Destroy() end
+							end)
+						end
+
+						local coinBurst = Instance.new("TextLabel")
+						coinBurst.Size = UDim2.fromOffset(300, 74)
+						coinBurst.Position = UDim2.fromScale(0.5, 0.48)
+						coinBurst.AnchorPoint = Vector2.new(0.5, 0.5)
+						coinBurst.BackgroundColor3 = Color3.fromRGB(24, 18, 8)
+						coinBurst.Font = ThemeConfig.Fonts.Numbers
+						coinBurst.Text = `🪙 +{item.price} OURO`
+						coinBurst.TextColor3 = Color3.fromRGB(255, 232, 88)
+						coinBurst.TextScaled = true
+						coinBurst.ZIndex = 56
+						coinBurst.Parent = overlay
+						Instance.new("UICorner", coinBurst).CornerRadius = UDim.new(0, 10)
+						local cbStroke = Instance.new("UIStroke")
+						cbStroke.Color = Color3.fromRGB(255, 224, 64)
+						cbStroke.Thickness = 2.6
+						cbStroke.Parent = coinBurst
+
+						if _flyCoinsFn then
+							_snapshot = res.snapshot
+							_flyCoinsFn(item.price, Vector2.new(0.5, 0.48))
+						end
+						task.wait(0.95)
+						DialogueController.PlaySequence("A Avareza", ThemeConfig.SinColors.Greed, {
+							`Um negócio brilhante! {item.price} moedas em ouro valem muito mais do que carne perecível.`,
+						})
+						if overlay.Parent then overlay:Destroy() end
+						_greedUiBusy = false
+						applySnapshotToUI(res.snapshot)
+					end)
+				end
+
+				local backBtn = UIStyleUtil.CreateActionButton(deckBox, "RECUSAR E VOLTAR", UDim2.fromOffset(220, 40), UDim2.new(0.5, 0, 1, -18), {
+					onClick = function()
+						deckBox:Destroy()
+						handleRefuseSale()
+					end,
+				})
+				backBtn.AnchorPoint = Vector2.new(0.5, 1)
+				backBtn.ZIndex = 48
+			end,
+		})
+		acceptBtn.AnchorPoint = Vector2.new(0.5, 1)
+		acceptBtn.ZIndex = 47
+
+		local declineBtn = UIStyleUtil.CreateActionButton(offerBox, "RECUSAR", UDim2.fromOffset(180, 44), UDim2.new(0.70, 0, 1, -24), {
+			onClick = function()
+				AudioController.PlaySFX("Cancel", 0.9, 0.3)
+				handleRefuseSale()
+			end,
+		})
+		declineBtn.AnchorPoint = Vector2.new(0.5, 1)
+		declineBtn.ZIndex = 47
+		GamepadController.FocusFirst(offerBox, acceptBtn)
+	end
+
 	local drawPrompt = Instance.new("Frame")
 	drawPrompt.Name = "DrawPromptBanner"
 	drawPrompt.Size = UDim2.new(0, 560, 0, 74)
@@ -3153,25 +3839,37 @@ function CombatController.Show(snapshot: CombatSnapshot)
 	local activeSin = snapshot.mapSinId or snapshot.bossSinId
 	DesertSceneryController.SetActive(activeSin == "Gluttony")
 	SlothSceneryController.SetActive(activeSin == "Sloth")
+	GreedSceneryController.SetActive(snapshot.isBoss == true and snapshot.bossSinId == "Greed", snapshot.bossPhase or 1, snapshot.greedVaultPoints or 0)
 	AmbushSceneryController.SetActive(
 		snapshot.isAmbush == true and not snapshot.isBoss,
 		snapshot.totemKind :: any,
 		snapshot.totemSigil
 	)
-	applySnapshotToUI(snapshot)
+	_bossIntroPlaying = false
+	_greedUiBusy = false
+	table.clear(_goldStatueGrads)
 
 	if snapshot.isBoss and snapshot.bossSinId then
 		setOpponentEyesVisible(false, false)
 		BossVisualController.Show(snapshot.bossSinId)
 		local bDef = BossConfig.Get(snapshot.bossSinId)
 		if bDef then
+			_bossIntroPlaying = true
+			applySnapshotToUI(snapshot)
 			task.spawn(function()
 				DialogueController.PlaySequence(bDef.name, bDef.color, bDef.introLines)
+				_bossIntroPlaying = false
+				if _snapshot and _gui and _gui.Enabled then
+					applySnapshotToUI(_snapshot)
+				end
 			end)
+		else
+			applySnapshotToUI(snapshot)
 		end
 	else
 		BossVisualController.Hide()
 		setOpponentEyesVisible(true, snapshot.isAmbush == true)
+		applySnapshotToUI(snapshot)
 	end
 
 	if not _floatConn then
@@ -3220,10 +3918,21 @@ function CombatController.Show(snapshot: CombatSnapshot)
 				end
 			end
 
+			-- GoldStatue animated yellow/dark-yellow neon gradient sweep
+			for idx = #_goldStatueGrads, 1, -1 do
+				local gg = _goldStatueGrads[idx]
+				if not gg.Parent then
+					table.remove(_goldStatueGrads, idx)
+				else
+					gg.Rotation = 115 + math.sin(_elapsed * 2.6) * 45
+					gg.Offset = Vector2.new(math.sin(_elapsed * 2.2) * 0.18, math.cos(_elapsed * 2.2) * 0.12)
+				end
+			end
+
 			-- Real-time 3D Board & Bell hover detection + Gamepad Thumbstick1 board navigation
 			local mousePos = UserInputService:GetMouseLocation()
 			local padMode = isGamepadActive()
-			local modalOpen = (_gui ~= nil and (_gui:FindFirstChild("CardZoomModal") ~= nil or _gui:FindFirstChild("TricksterDrawModal") ~= nil or _gui:FindFirstChild("PadPlaceConfirmModal") ~= nil or (_resultModal ~= nil and _resultModal.Visible)))
+			local modalOpen = (_gui ~= nil and (_gui:FindFirstChild("CardZoomModal") ~= nil or _gui:FindFirstChild("TricksterDrawModal") ~= nil or _gui:FindFirstChild("PadPlaceConfirmModal") ~= nil or _gui:FindFirstChild("GreedTollModal") ~= nil or _gui:FindFirstChild("GreedSaleModal") ~= nil or (_resultModal ~= nil and _resultModal.Visible)))
 			if padMode and _gui and _gui.Enabled and not _animating and _snapshot and not modalOpen then
 				local now = os.clock()
 				if now >= _stickCooldown then
@@ -3377,7 +4086,11 @@ function CombatController.Hide()
 	GamepadController.SetManualContext(nil)
 	DesertSceneryController.SetActive(false)
 	SlothSceneryController.SetActive(false)
+	GreedSceneryController.SetActive(false)
 	AmbushSceneryController.SetActive(false)
+	_bossIntroPlaying = false
+	_greedUiBusy = false
+	table.clear(_goldStatueGrads)
 	if _spoilsLayer then
 		_spoilsLayer:ClearAllChildren()
 	end
@@ -3389,17 +4102,11 @@ function CombatController.Hide()
 	_hoveredBell = false
 	set3DBellHighlight(false)
 	if _gui then
-		local zModal = _gui:FindFirstChild("CardZoomModal")
-		if zModal then
-			zModal:Destroy()
-		end
-		local pModal = _gui:FindFirstChild("PadPlaceConfirmModal")
-		if pModal then
-			pModal:Destroy()
-		end
-		local tModal = _gui:FindFirstChild("TricksterDrawModal")
-		if tModal then
-			tModal:Destroy()
+		for _, mName in { "CardZoomModal", "PadPlaceConfirmModal", "TricksterDrawModal", "GreedTollModal", "GreedSaleModal" } do
+			local m = _gui:FindFirstChild(mName)
+			if m then
+				m:Destroy()
+			end
 		end
 		_gui.Enabled = false
 	end

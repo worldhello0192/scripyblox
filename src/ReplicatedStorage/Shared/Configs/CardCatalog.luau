@@ -593,12 +593,48 @@ CardCatalog.StarvationToken = {
 	description = "Ameaça faminta da Gula. Ganha +1 de ataque a cada turno que passa.",
 } :: CardDefinition
 
+-- Special Greed Phase 1 obstacle boulder (never enters player's permanent deck; grants +10 gold when broken)
+CardCatalog.GoldBoulderToken = {
+	id = "GoldBoulder",
+	name = "Pedra de Ouro",
+	species = "Pedra",
+	race = "Obstáculo",
+	category = "Defender",
+	illustrationId = "GoldBoulder",
+	attack = 0,
+	maxHealth = 5,
+	cost = 0,
+	resourceType = "Free",
+	sigils = {},
+	rarity = "BossToken",
+	description = "Bloqueio dourado imposto pela Avareza. Concede +10 moedas de ouro ao ser quebrada.",
+} :: CardDefinition
+
+-- Special Greed Phase 2 Vault summon (never obtainable by the player)
+CardCatalog.GoldStatueToken = {
+	id = "GoldStatue",
+	name = "Estátua de Ouro",
+	species = "Estátua",
+	race = "Ídolo",
+	category = "Predator",
+	illustrationId = "GoldStatue",
+	attack = 3,
+	maxHealth = 4,
+	cost = 0,
+	resourceType = "Free",
+	sigils = {},
+	rarity = "BossToken",
+	description = "Estátua dourada invocada pelo Cofre da Avareza. Não pode ser obtida pelo jogador.",
+} :: CardDefinition
+
 CardCatalog.Definitions = {
 	Squirrel = CardCatalog.SquirrelToken,
 	CopySquirrel = CardCatalog.CopySquirrelToken,
 	BlackGoat = CardCatalog.BlackGoatToken,
 	BlackCat = CardCatalog.BlackCatToken,
 	Starvation = CardCatalog.StarvationToken,
+	GoldBoulder = CardCatalog.GoldBoulderToken,
+	GoldStatue = CardCatalog.GoldStatueToken,
 } :: { [string]: CardDefinition }
 
 for _, def in CardCatalog.CommonPool do

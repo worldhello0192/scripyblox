@@ -199,6 +199,24 @@ IllustrationCatalog.Options = {
 		accentColor = Color3.fromRGB(162, 118, 74),
 		motif = "Starvation",
 	},
+	GoldBoulder = {
+		id = "GoldBoulder",
+		name = "Pedra de Ouro",
+		species = "Pedra",
+		race = "Obstáculo",
+		category = "Defender",
+		accentColor = Color3.fromRGB(236, 188, 58),
+		motif = "GoldBoulder",
+	},
+	GoldStatue = {
+		id = "GoldStatue",
+		name = "Estátua de Ouro",
+		species = "Estátua",
+		race = "Ídolo",
+		category = "Predator",
+		accentColor = Color3.fromRGB(255, 214, 62),
+		motif = "GoldStatue",
+	},
 	-- Envy Phase 2 Amalgam Anomaly Variants (randomized grotesque forms)
 	EnvyAmalgam1 = {
 		id = "EnvyAmalgam1",

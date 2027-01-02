@@ -848,6 +848,43 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		add(UDim2.fromScale(0.10, 0.20), UDim2.fromScale(0.30, 0.80), -12, INK, false, 3)
 		add(UDim2.fromScale(0.10, 0.20), UDim2.fromScale(0.56, 0.80), 12, INK, false, 3)
 
+	elseif motif == "GoldBoulder" then
+		-- Pedra de Ouro: rugged fractured golden boulder with gleaming metallic veins & coin gleam
+		add(UDim2.fromScale(0.66, 0.50), UDim2.fromScale(0.50, 0.56), 0, INK, true, 2)
+		add(UDim2.fromScale(0.56, 0.42), UDim2.fromScale(0.48, 0.56), -8, Color3.fromRGB(168, 122, 34), true, 3)
+		add(UDim2.fromScale(0.38, 0.28), UDim2.fromScale(0.55, 0.49), 12, Color3.fromRGB(248, 206, 62), true, 4)
+		add(UDim2.fromScale(0.16, 0.14), UDim2.fromScale(0.38, 0.44), -24, Color3.fromRGB(255, 236, 128), true, 5)
+		add(UDim2.fromScale(0.24, 0.04), UDim2.fromScale(0.52, 0.62), 28, INK, false, 6)
+		add(UDim2.fromScale(0.18, 0.035), UDim2.fromScale(0.44, 0.52), -36, INK, false, 6)
+		add(UDim2.fromScale(0.08, 0.08), UDim2.fromScale(0.64, 0.40), 0, Color3.fromRGB(255, 248, 186), true, 6)
+
+	elseif motif == "GoldStatue" then
+		-- Estátua de Ouro (inspired by DarkOmens_GoldStatue.glb): horned golden idol with glowing crimson-red eyes
+		local darkGold = Color3.fromRGB(142, 92, 14)
+		local brightGold = Color3.fromRGB(255, 214, 52)
+		local crimsonEye = Color3.fromRGB(255, 32, 38)
+		-- Stepped plinth + sculpted idol torso & arms
+		add(UDim2.fromScale(0.64, 0.12), UDim2.fromScale(0.50, 0.84), 0, INK, false, 2)
+		add(UDim2.fromScale(0.56, 0.09), UDim2.fromScale(0.50, 0.84), 0, darkGold, false, 3)
+		add(UDim2.fromScale(0.42, 0.10), UDim2.fromScale(0.50, 0.76), 0, brightGold, false, 3)
+		add(UDim2.fromScale(0.36, 0.34), UDim2.fromScale(0.50, 0.56), 0, INK, false, 3)
+		add(UDim2.fromScale(0.30, 0.30), UDim2.fromScale(0.50, 0.56), 0, brightGold, false, 4)
+		add(UDim2.fromScale(0.18, 0.18), UDim2.fromScale(0.50, 0.56), 0, darkGold, false, 5)
+		-- Arms & curved golden horns
+		add(UDim2.fromScale(0.10, 0.24), UDim2.fromScale(0.29, 0.57), 10, darkGold, false, 4)
+		add(UDim2.fromScale(0.10, 0.24), UDim2.fromScale(0.71, 0.57), -10, darkGold, false, 4)
+		add(UDim2.fromScale(0.09, 0.20), UDim2.fromScale(0.33, 0.21), -24, brightGold, false, 4)
+		add(UDim2.fromScale(0.09, 0.20), UDim2.fromScale(0.67, 0.21), 24, brightGold, false, 4)
+		-- Head & crown
+		add(UDim2.fromScale(0.28, 0.24), UDim2.fromScale(0.50, 0.34), 0, INK, false, 5)
+		add(UDim2.fromScale(0.24, 0.20), UDim2.fromScale(0.50, 0.34), 0, brightGold, false, 6)
+		add(UDim2.fromScale(0.28, 0.06), UDim2.fromScale(0.50, 0.23), 0, darkGold, false, 6)
+		-- Glowing neon-red eyes + soft crimson halo
+		add(UDim2.fromScale(0.09, 0.07), UDim2.fromScale(0.44, 0.34), 0, Color3.fromRGB(160, 12, 16), true, 7)
+		add(UDim2.fromScale(0.09, 0.07), UDim2.fromScale(0.56, 0.34), 0, Color3.fromRGB(160, 12, 16), true, 7)
+		add(UDim2.fromScale(0.055, 0.045), UDim2.fromScale(0.44, 0.34), 0, crimsonEye, true, 8)
+		add(UDim2.fromScale(0.055, 0.045), UDim2.fromScale(0.56, 0.34), 0, crimsonEye, true, 8)
+
 	else
 		-- Esquilo: classic Inscryption SQUIRREL side silhouette with S-curved upright bushy tail
 		add(UDim2.fromScale(0.24, 0.46), UDim2.fromScale(0.30, 0.46), -18, INK, true, 2)
@@ -1162,7 +1199,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			shSt.Transparency = 0.15
 			shSt.Parent = shOv
 		end
-		if data.unobtainable or data.race == "Fome" then
+		if data.unobtainable or data.race == "Fome" or data.illustrationId == "GoldStatue" or data.illustrationId == "GoldBoulder" then
 			local banLbl = Instance.new("TextLabel")
 			banLbl.Name = "UnobtainableSymbol"
 			banLbl.Size = UDim2.new(0.26, 0, 0, 34)
@@ -1175,6 +1212,29 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			banLbl.TextScaled = true
 			banLbl.ZIndex = 12
 			banLbl.Parent = root
+		end
+
+		local existingGoldGrad = root:FindFirstChild("GoldStatueGradient")
+		if existingGoldGrad then
+			existingGoldGrad:Destroy()
+		end
+		if data.illustrationId == "GoldStatue" then
+			root.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+			local gGrad = Instance.new("UIGradient")
+			gGrad.Name = "GoldStatueGradient"
+			gGrad.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 236, 74)),
+				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(218, 162, 24)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(132, 86, 6)),
+			})
+			gGrad.Rotation = 125
+			gGrad.Parent = root
+			stroke.Color = Color3.fromRGB(255, 224, 62)
+			stroke.Thickness = 3.2
+		elseif data.illustrationId == "GoldBoulder" then
+			root.BackgroundColor3 = Color3.fromRGB(218, 184, 102)
+			stroke.Color = Color3.fromRGB(168, 118, 28)
+			stroke.Thickness = 2.8
 		end
 
 		if data.illustrationId then

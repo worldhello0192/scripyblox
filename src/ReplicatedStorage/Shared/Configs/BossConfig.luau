@@ -89,19 +89,20 @@ BossConfig.Definitions = {
 		name = "A Avareza",
 		title = "O Cobrador de Tributos",
 		color = ThemeConfig.SinColors.Greed,
-		mechanicSummary = "Cobra 1 Osso de imposto por cartas fortes; sem pagar, bloqueia seu campo com pedras.",
+		mechanicSummary = "Fase 1: A cada turno ou ao jogar cartas de 2+ de Sangue, exige 5 moedas ou 2 Ossos; recusar bloqueia um espaço seu com uma Pedra de Ouro (0/5, +10 ouro ao quebrar). Fase 2: Propõe comprar uma carta do seu baralho e passa a confiscar 1 Osso ou Moeda por turno para o Cofre; ao juntar 3 pontos, invoca uma Estátua de Ouro (3/4).",
 		introLines = {
-			"Nada nesta mesa é gratuito, viajante.",
-			"Pague o tributo pelas suas ambições... ou carregue pedras.",
+			"Nada nesta mesa é gratuito, viajante... nem mesmo o ar que você respira.",
+			"Pague o preço das suas ambições, ou carregue o peso do ouro estéril.",
 		},
 		phase2Lines = {
-			"Os juros dobraram! Cada passo seu custará espaço na mesa.",
+			"Você quebrou minha primeira balança... mas ninguém deixa minha mesa sem pagar juros dobrados!",
+			"Todo brilho tem um preço — e eu sempre cobro com meu cofre trancado.",
 		},
 		defeatLines = {
-			"Meu ouro... minhas moedas...",
+			"Meu ouro... minhas moedas... escorrendo pelos dedos...",
 		},
 		victoryLines = {
-			"Sua dívida foi quitada com a sua derrota.",
+			"Sua dívida foi quitada com a sua derrota. Agora tudo pertence ao meu cofre.",
 		},
 	},
 	Lust = {

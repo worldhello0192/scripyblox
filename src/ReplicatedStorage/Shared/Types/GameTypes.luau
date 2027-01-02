@@ -147,6 +147,29 @@ export type CombatEvent = {
 	text: string?,
 }
 
+export type GreedTollOffer = {
+	reason: "TurnTax" | "BloodCard",
+	cardName: string?,
+	cardUid: string?,
+	lane: number?,
+	goldCost: number,
+	boneCost: number,
+	canPayGold: boolean,
+	canPayBones: boolean,
+}
+
+export type GreedSaleItem = {
+	uid: string,
+	card: CardInstance,
+	price: number,
+	source: "Hand" | "DrawPile" | "Board" | "Deck",
+}
+
+export type GreedSaleOffer = {
+	promptText: string,
+	items: { GreedSaleItem },
+}
+
 export type CombatSnapshot = {
 	turn: number,
 	phase: CombatPhase,
@@ -177,6 +200,9 @@ export type CombatSnapshot = {
 	pendingTutorPick: boolean?,
 	gold: number?,
 	goldAwarded: number?,
+	greedVaultPoints: number?,
+	pendingGreedToll: GreedTollOffer?,
+	pendingGreedSale: GreedSaleOffer?,
 	blessings: { BlessingId }?,
 	drawPilePreview: { CardInstance }?,
 	events: { CombatEvent },

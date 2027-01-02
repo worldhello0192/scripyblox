@@ -32,6 +32,7 @@ local drawCardFn = RemoteRegistry.GetFunction("DrawCard")
 local sacrificeLaneFn = RemoteRegistry.GetFunction("SacrificeLane")
 local playCardFn = RemoteRegistry.GetFunction("PlayCard")
 local endTurnFn = RemoteRegistry.GetFunction("EndTurn")
+local combatBossActionFn = RemoteRegistry.GetFunction("CombatBossAction")
 local initRunMapsFn = RemoteRegistry.GetFunction("InitRunMaps")
 local getMapStateFn = RemoteRegistry.GetFunction("GetMapState")
 local selectMapNodeFn = RemoteRegistry.GetFunction("SelectMapNode")
@@ -204,6 +205,17 @@ endTurnFn.OnServerInvoke = function(player: Player)
 	local ok, res = CombatService.EndTurn(player)
 	if ok then
 		return { ok = true, snapshot = res }
+	end
+	return { ok = false, reason = res }
+end
+
+combatBossActionFn.OnServerInvoke = function(player: Player, payload: any)
+	if not allowRate(player, "CombatBossAction", 0.15) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local ok, res, extra = CombatService.HandleBossAction(player, payload)
+	if ok then
+		return { ok = true, snapshot = res, extra = extra }
 	end
 	return { ok = false, reason = res }
 end

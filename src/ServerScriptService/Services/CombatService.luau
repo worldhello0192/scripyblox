@@ -1,6 +1,7 @@
 --!strict
 
 local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CardCatalog = require(ReplicatedStorage.Shared.Configs.CardCatalog)
@@ -63,6 +64,12 @@ export type CombatState = {
 	envyQuoteCounter: number,
 	blessings: { GameTypes.BlessingId },
 	skipFirstAttackUids: { [string]: boolean },
+	ownerUserId: number?,
+	greedVaultPoints: number,
+	greedTollPending: GameTypes.GreedTollOffer?,
+	greedSalePending: boolean,
+	greedSaleItems: { GameTypes.GreedSaleItem },
+	greedSalePromptText: string?,
 	rewardGranted: boolean,
 	goldAwarded: number,
 	currentGold: number,
@@ -152,6 +159,150 @@ local function createStarvationCard(state: CombatState): CardInstance
 		permanentModifiers = {},
 		temporaryModifiers = {},
 	}
+end
+
+local function createGoldBoulderCard(): CardInstance
+	local gb = CardCatalog.GoldBoulderToken
+	return {
+		uid = HttpService:GenerateGUID(false),
+		definitionId = gb.id,
+		name = gb.name,
+		species = gb.species,
+		race = gb.race,
+		category = gb.category,
+		illustrationId = gb.illustrationId,
+		attack = gb.attack,
+		maxHealth = gb.maxHealth,
+		currentHealth = gb.maxHealth,
+		cost = gb.cost,
+		resourceType = gb.resourceType,
+		sigils = {},
+		rarity = gb.rarity,
+		description = gb.description,
+		permanentModifiers = {},
+		temporaryModifiers = {},
+	}
+end
+
+local function createGoldStatueCard(): CardInstance
+	local gs = CardCatalog.GoldStatueToken
+	return {
+		uid = HttpService:GenerateGUID(false),
+		definitionId = gs.id,
+		name = gs.name,
+		species = gs.species,
+		race = gs.race,
+		category = gs.category,
+		illustrationId = gs.illustrationId,
+		attack = gs.attack,
+		maxHealth = gs.maxHealth,
+		currentHealth = gs.maxHealth,
+		cost = gs.cost,
+		resourceType = gs.resourceType,
+		sigils = {},
+		rarity = gs.rarity,
+		description = gs.description,
+		permanentModifiers = { "GoldStatue" },
+		temporaryModifiers = {},
+	}
+end
+
+local function getOwnerPlayer(state: CombatState): Player?
+	if not state.ownerUserId then
+		return nil
+	end
+	return Players:GetPlayerByUserId(state.ownerUserId)
+end
+
+local function buildGreedTollOffer(
+	state: CombatState,
+	reason: "TurnTax" | "BloodCard",
+	cardName: string?,
+	cardUid: string?,
+	lane: number?
+): GameTypes.GreedTollOffer
+	local owner = getOwnerPlayer(state)
+	local deck = if owner then DeckService.GetDeckState(owner) else nil
+	local goldNow = if deck then deck.gold else state.currentGold
+	state.currentGold = goldNow
+	return {
+		reason = reason,
+		cardName = cardName,
+		cardUid = cardUid,
+		lane = lane,
+		goldCost = 5,
+		boneCost = 2,
+		canPayGold = goldNow >= 5,
+		canPayBones = state.bones >= 2,
+	}
+end
+
+local function isGreedSaleToken(card: CardInstance): boolean
+	return card.definitionId == "Squirrel"
+		or card.definitionId == "CopySquirrel"
+		or card.definitionId == "GoldBoulder"
+		or card.definitionId == "GoldStatue"
+		or card.definitionId == "Starvation"
+		or card.definitionId == "Stone"
+		or card.definitionId == "MineStone"
+		or card.species == "Esquilo"
+		or card.species == "Pedra"
+end
+
+local function computeGreedSalePrice(card: CardInstance): number
+	if card.rarity == "Rare" or card.race == "Rara" or (card.race :: any) == "Raro" then
+		return math.random(20, 30)
+	end
+	if card.resourceType == "Blood" then
+		if card.cost == 3 then
+			return 12
+		elseif card.cost == 1 or card.cost == 2 then
+			return math.random(5, 8)
+		end
+	end
+	return math.random(4, 6)
+end
+
+local function buildGreedSaleItems(state: CombatState): { GameTypes.GreedSaleItem }
+	local items: { GameTypes.GreedSaleItem } = {}
+	local owner = getOwnerPlayer(state)
+	local deck = if owner then DeckService.GetDeckState(owner) else nil
+	local inHandBySource: { [string]: boolean } = {}
+	local inDrawBySource: { [string]: boolean } = {}
+	local inBoardBySource: { [string]: boolean } = {}
+	for _, hc in state.hand do
+		inHandBySource[hc.sourceUid or hc.uid] = true
+	end
+	for _, dc in state.drawPile do
+		inDrawBySource[dc.sourceUid or dc.uid] = true
+	end
+	for l = 1, LANE_COUNT do
+		local pc = state.playerLanes[l]
+		if pc then
+			inBoardBySource[pc.sourceUid or pc.uid] = true
+		end
+	end
+
+	if deck then
+		for _, dc in deck.cards do
+			if not isGreedSaleToken(dc) then
+				local src: "Hand" | "DrawPile" | "Board" | "Deck" = if inHandBySource[dc.uid]
+					then "Hand"
+					elseif inDrawBySource[dc.uid]
+					then "DrawPile"
+					elseif inBoardBySource[dc.uid]
+					then "Board"
+					else "Deck"
+				table.insert(items, {
+					uid = dc.uid,
+					card = dc,
+					price = computeGreedSalePrice(dc),
+					source = src,
+				})
+			end
+		end
+	end
+	return items
 end
 
 local AMBUSH_TOTEM_SIGILS = {
@@ -380,6 +531,19 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 	end
 	local bossDef = if state.isBoss and state.bossSinId then BossConfig.Get(state.bossSinId) else nil
 	local showDrawPile = state.pendingTutorPick or (table.find(state.blessings, "TricksterBlessing") ~= nil)
+	local tollView: GameTypes.GreedTollOffer? = nil
+	if state.greedTollPending then
+		local t = state.greedTollPending
+		tollView = buildGreedTollOffer(state, t.reason, t.cardName, t.cardUid, t.lane)
+		state.greedTollPending = tollView
+	end
+	local saleView: GameTypes.GreedSaleOffer? = nil
+	if state.greedSalePending and #state.greedSaleItems > 0 then
+		saleView = {
+			promptText = state.greedSalePromptText or "Está disposto a vender alguma de suas cartas para mim em troca de ouro?",
+			items = state.greedSaleItems,
+		}
+	end
 	return {
 		turn = state.turn,
 		phase = state.phase,
@@ -410,6 +574,9 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		pendingTutorPick = state.pendingTutorPick,
 		gold = state.currentGold,
 		goldAwarded = state.goldAwarded,
+		greedVaultPoints = state.greedVaultPoints,
+		pendingGreedToll = tollView,
+		pendingGreedSale = saleView,
 		blessings = table.clone(state.blessings),
 		drawPilePreview = if showDrawPile then state.drawPile else nil,
 		events = state.events,
@@ -562,11 +729,16 @@ end
 local function triggerBossPhase2(state: CombatState)
 	state.bossPhase = 2
 	state.balance = 0
+	state.turn = 1
+	state.blood = 0
+	state.hasDrawnThisTurn = false
+	state.phase = "Draw"
+	state.greedTollPending = nil
 	pushEvent(state, {
 		kind = "Scale",
 		side = "Player",
 		amount = 0,
-		text = "O chefe perdeu sua 1ª vida e resistiu! Balança reequilibrada (Fase 2).",
+		text = "O chefe perdeu sua 1ª vida e resistiu! Balança e turno reiniciados (Fase 2).",
 	})
 	pushEvent(state, {
 		kind = "Turn",
@@ -581,7 +753,7 @@ local function triggerBossPhase2(state: CombatState)
 		for l = 1, LANE_COUNT do
 			local pc = state.playerLanes[l]
 			if pc then
-				state.sleepingPlayerTurns[pc.uid] = 3
+				state.sleepingPlayerTurns[pc.uid] = 2
 				state.sleepingPlayerUids[pc.uid] = true
 				pushEvent(state, {
 					kind = "Sigil",
@@ -641,6 +813,11 @@ local function triggerBossPhase2(state: CombatState)
 				})
 			end
 		end
+	elseif state.bossSinId == "Greed" then
+		state.greedVaultPoints = 0
+		state.greedSaleItems = buildGreedSaleItems(state)
+		state.greedSalePending = (#state.greedSaleItems > 0)
+		state.greedSalePromptText = "Está disposto a vender alguma de suas cartas para mim em troca de ouro?"
 	end
 end
 
@@ -739,7 +916,24 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 	})
 
 	if side == "Player" then
-		state.bones += 1
+		if card.definitionId == "GoldBoulder" then
+			local owner = getOwnerPlayer(state)
+			if owner then
+				state.currentGold = DeckService.AddGold(owner, 10)
+			else
+				state.currentGold += 10
+			end
+			pushEvent(state, {
+				kind = "Sigil",
+				side = "Player",
+				lane = lane,
+				sigil = "Ouro",
+				amount = 10,
+				text = "Pedra de Ouro quebrada! +10 moedas de ouro!",
+			})
+		else
+			state.bones += 1
+		end
 	end
 
 	-- Carniça (Corvo): opposing cards with Carniça gain +1 temporary max/current HP whenever an enemy card dies
@@ -1281,6 +1475,64 @@ local function applyBossTurnMechanics(state: CombatState)
 		end
 
 		state.gluttonyLastBalance = state.balance
+	elseif sin == "Greed" and state.bossPhase >= 2 then
+		local owner = getOwnerPlayer(state)
+		local deck = if owner then DeckService.GetDeckState(owner) else nil
+		local curGold = if deck then deck.gold else state.currentGold
+		local takenText: string? = nil
+
+		if state.bones >= 1 then
+			state.bones -= 1
+			takenText = "1 Osso"
+		elseif curGold >= 1 then
+			if owner then
+				state.currentGold = DeckService.AddGold(owner, -1)
+			else
+				state.currentGold -= 1
+			end
+			takenText = "1 Moeda"
+		end
+
+		if takenText then
+			state.greedVaultPoints += 1
+			pushEvent(state, {
+				kind = "Sigil",
+				side = "Enemy",
+				sigil = "Cofre",
+				amount = state.greedVaultPoints,
+				text = `A Avareza confiscou {takenText} para o Cofre ({state.greedVaultPoints}/3)!`,
+			})
+		end
+
+		if state.greedVaultPoints >= 3 then
+			local emptyLanes: { number } = {}
+			for l = 1, LANE_COUNT do
+				if state.enemyLanes[l] == nil then
+					table.insert(emptyLanes, l)
+				end
+			end
+			if #emptyLanes > 0 then
+				state.greedVaultPoints -= 3
+				local spawnLane = emptyLanes[math.random(1, #emptyLanes)]
+				local statue = createGoldStatueCard()
+				state.enemyLanes[spawnLane] = statue
+				state.boardTurns[statue.uid] = 0
+				pushEvent(state, {
+					kind = "Play",
+					side = "Enemy",
+					lane = spawnLane,
+					text = `O Cofre abriu e invocou Estátua de Ouro (3⚔/4♥) na coluna {spawnLane}!`,
+				})
+				pushEvent(state, {
+					kind = "Sigil",
+					side = "Enemy",
+					lane = spawnLane,
+					sigil = "Estátua de Ouro",
+					amount = state.greedVaultPoints,
+					text = `Estátua de Ouro invocada pelo Cofre!`,
+				})
+			end
+		end
 	elseif sin == "Lust" then
 		-- Swap two adjacent player cards
 		for l = 1, LANE_COUNT - 1 do
@@ -1653,11 +1905,21 @@ function CombatService.StartCombat(
 		envyQuoteCounter = 0,
 		blessings = activeBlessings,
 		skipFirstAttackUids = {},
+		ownerUserId = player.UserId,
+		greedVaultPoints = 0,
+		greedTollPending = nil,
+		greedSalePending = false,
+		greedSaleItems = {},
+		greedSalePromptText = nil,
 		rewardGranted = false,
 		goldAwarded = 0,
 		currentGold = deck.gold,
 		events = {},
 	}
+
+	if state.isBoss and state.bossSinId == "Greed" then
+		state.greedTollPending = buildGreedTollOffer(state, "TurnTax", nil, nil, nil)
+	end
 
 	-- Opening telegraphing: Easy/Medium normal fights start with 1 queued enemy so Turn 1 isn't overwhelming
 	local startLane = math.random(1, LANE_COUNT)
@@ -1726,6 +1988,9 @@ function CombatService.DrawCard(player: Player, source: any, chosenCardUid: any)
 		return true, buildSnapshot(state)
 	end
 
+	if state.greedTollPending or state.greedSalePending then
+		return false, "Responda à Avareza antes de continuar."
+	end
 	if state.phase ~= "Draw" or state.hasDrawnThisTurn then
 		return false, "Compra indisponível neste momento."
 	end
@@ -1779,6 +2044,9 @@ function CombatService.DrawCard(player: Player, source: any, chosenCardUid: any)
 		side = "Player",
 		text = "Carta adicionada à mão.",
 	})
+	if state.isBoss and state.bossSinId == "Greed" and state.bossPhase == 1 then
+		state.greedTollPending = buildGreedTollOffer(state, "TurnTax", nil, nil, nil)
+	end
 	return true, buildSnapshot(state)
 end
 
@@ -1786,6 +2054,9 @@ function CombatService.SacrificeLane(player: Player, laneRaw: any): (boolean, Co
 	local state = _combats[player.UserId]
 	if not state then
 		return false, "Nenhum combate ativo."
+	end
+	if state.greedTollPending or state.greedSalePending then
+		return false, "Responda à Avareza antes de continuar."
 	end
 	if state.phase ~= "Action" then
 		return false, "Só é possível sacrificar na fase de ação."
@@ -1798,6 +2069,9 @@ function CombatService.SacrificeLane(player: Player, laneRaw: any): (boolean, Co
 	local card = state.playerLanes[lane]
 	if not card then
 		return false, "Nenhuma criatura nessa coluna para sacrificar."
+	end
+	if card.definitionId == "GoldBoulder" then
+		return false, "Pedra de Ouro não pode ser sacrificada."
 	end
 
 	state.events = {}
@@ -1830,94 +2104,18 @@ function CombatService.SacrificeLane(player: Player, laneRaw: any): (boolean, Co
 	return true, buildSnapshot(state)
 end
 
-function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (boolean, CombatSnapshot | string)
-	local state = _combats[player.UserId]
-	if not state then
-		return false, "Nenhum combate ativo."
-	end
-	if state.phase ~= "Action" then
-		return false, "Finalize a compra antes de jogar."
-	end
-	if type(cardUid) ~= "string" then
-		return false, "Carta inválida."
-	end
-	if type(laneRaw) ~= "number" or laneRaw ~= math.floor(laneRaw) or laneRaw < 1 or laneRaw > LANE_COUNT then
-		return false, "Coluna inválida."
-	end
-
-	local lane = laneRaw :: number
-	if state.playerLanes[lane] ~= nil then
-		return false, "Coluna ocupada."
-	end
-
-	local handIndex: number? = nil
-	local card: CardInstance? = nil
-	for i, c in state.hand do
-		if c.uid == cardUid then
-			handIndex = i
-			card = c
-			break
-		end
-	end
-	if not handIndex or not card then
-		return false, "Carta não encontrada na mão."
-	end
-
-	-- Strict server-side resource validation (with Sapo-cofre Custo-Benefício bone discount)
+local function executeCardPlay(state: CombatState, player: Player, handIndex: number, card: CardInstance, lane: number)
 	local effectiveCost = getEffectiveCardCost(state, card)
 	if card.resourceType == "Blood" then
-		if state.blood < card.cost then
-			return false, `Sangue insuficiente (precisa {card.cost}, tem {state.blood}).`
-		end
 		state.blood -= card.cost
 	elseif card.resourceType == "Bones" then
-		if state.bones < effectiveCost then
-			return false, `Ossos insuficientes (precisa {effectiveCost}, tem {state.bones}).`
-		end
 		state.bones -= effectiveCost
-	end
-
-	-- Greed boss tax: cost >= 2 cards demand 1 Bone tax, else spawn a 0/4 Stone blocking another player lane
-	local greedPenaltyLane: number? = nil
-	if state.isBoss and state.bossSinId == "Greed" and effectiveCost >= 2 then
-		if state.bones >= 1 then
-			state.bones -= 1
-		else
-			for l = 1, LANE_COUNT do
-				if l ~= lane and state.playerLanes[l] == nil then
-					greedPenaltyLane = l
-					break
-				end
-			end
-		end
 	end
 
 	table.remove(state.hand, handIndex)
 	DeckService.RecordCardUsed(player, card.sourceUid or card.uid)
 	state.playerLanes[lane] = card
 	state.boardTurns[card.uid] = 0
-	if greedPenaltyLane then
-		state.playerLanes[greedPenaltyLane] = {
-			uid = HttpService:GenerateGUID(false),
-			definitionId = "GreedStone",
-			name = "Pedra de Tributo",
-			species = "Pedra",
-			race = "Selvagem",
-			category = "Defender",
-			illustrationId = "Turtle",
-			attack = 0,
-			maxHealth = 4,
-			currentHealth = 4,
-			cost = 0,
-			resourceType = "Free",
-			sigils = {},
-			rarity = "Common",
-			description = "Bloqueio imposto pela Avareza.",
-			permanentModifiers = {},
-			temporaryModifiers = {},
-		}
-	end
-	state.events = {}
 
 	pushEvent(state, {
 		kind = "Play",
@@ -1978,14 +2176,248 @@ function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (bo
 	if checkVictoryOrDefeat(state) then
 		grantVictoryRewardsIfNeeded(state, player)
 	end
+end
 
+function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (boolean, CombatSnapshot | string)
+	local state = _combats[player.UserId]
+	if not state then
+		return false, "Nenhum combate ativo."
+	end
+	if state.greedTollPending or state.greedSalePending then
+		return false, "Responda à Avareza antes de jogar."
+	end
+	if state.phase ~= "Action" then
+		return false, "Finalize a compra antes de jogar."
+	end
+	if type(cardUid) ~= "string" then
+		return false, "Carta inválida."
+	end
+	if type(laneRaw) ~= "number" or laneRaw ~= math.floor(laneRaw) or laneRaw < 1 or laneRaw > LANE_COUNT then
+		return false, "Coluna inválida."
+	end
+
+	local lane = laneRaw :: number
+	if state.playerLanes[lane] ~= nil then
+		return false, "Coluna ocupada."
+	end
+
+	local handIndex: number? = nil
+	local card: CardInstance? = nil
+	for i, c in state.hand do
+		if c.uid == cardUid then
+			handIndex = i
+			card = c
+			break
+		end
+	end
+	if not handIndex or not card then
+		return false, "Carta não encontrada na mão."
+	end
+
+	-- Strict server-side resource validation (with Sapo-cofre Custo-Benefício bone discount)
+	local effectiveCost = getEffectiveCardCost(state, card)
+	if card.resourceType == "Blood" then
+		if state.blood < card.cost then
+			return false, `Sangue insuficiente (precisa {card.cost}, tem {state.blood}).`
+		end
+	elseif card.resourceType == "Bones" then
+		if state.bones < effectiveCost then
+			return false, `Ossos insuficientes (precisa {effectiveCost}, tem {state.bones}).`
+		end
+	end
+
+	state.events = {}
+	if state.isBoss and state.bossSinId == "Greed" and state.bossPhase == 1 and card.resourceType == "Blood" and card.cost >= 2 then
+		state.greedTollPending = buildGreedTollOffer(state, "BloodCard", card.name, card.uid, lane)
+		pushEvent(state, {
+			kind = "Turn",
+			side = "Enemy",
+			text = `A Avareza exige 5 moedas ou 2 Ossos para invocar {card.name}!`,
+		})
+		return true, buildSnapshot(state)
+	end
+
+	executeCardPlay(state, player, handIndex, card, lane)
 	return true, buildSnapshot(state)
+end
+
+function CombatService.HandleBossAction(player: Player, payload: any): (boolean, CombatSnapshot | string, { [string]: any }?)
+	local state = _combats[player.UserId]
+	if not state then
+		return false, "Nenhum combate ativo."
+	end
+	if type(payload) ~= "table" or type(payload.action) ~= "string" then
+		return false, "Ação inválida."
+	end
+	state.events = {}
+
+	local action = payload.action
+	if action == "ResolveGreedToll" then
+		local toll = state.greedTollPending
+		if not toll then
+			return false, "Nenhuma cobrança ativa."
+		end
+		local choice = tostring(payload.choice or "Refuse")
+		local paid = false
+		if choice == "Gold" then
+			local deck = DeckService.GetDeckState(player)
+			if not deck or deck.gold < toll.goldCost then
+				return false, "Ouro insuficiente para o tributo."
+			end
+			state.currentGold = DeckService.AddGold(player, -toll.goldCost)
+			paid = true
+			pushEvent(state, {
+				kind = "Turn",
+				side = "Player",
+				text = `Pagou {toll.goldCost} moedas de ouro à Avareza.`,
+			})
+		elseif choice == "Bones" then
+			if state.bones < toll.boneCost then
+				return false, "Ossos insuficientes para o tributo."
+			end
+			state.bones -= toll.boneCost
+			paid = true
+			pushEvent(state, {
+				kind = "Turn",
+				side = "Player",
+				text = `Pagou {toll.boneCost} Ossos à Avareza.`,
+			})
+		elseif choice == "Refuse" then
+			paid = false
+		else
+			return false, "Escolha inválida."
+		end
+
+		state.greedTollPending = nil
+
+		if not paid then
+			-- Place Pedra de Ouro (0/5, +10 gold when broken) blocking an empty player lane
+			local blockLane: number? = nil
+			for l = 1, LANE_COUNT do
+				if l ~= toll.lane and state.playerLanes[l] == nil then
+					blockLane = l
+					break
+				end
+			end
+			if not blockLane and toll.lane and state.playerLanes[toll.lane] == nil then
+				blockLane = toll.lane
+			end
+			if blockLane then
+				local boulder = createGoldBoulderCard()
+				state.playerLanes[blockLane] = boulder
+				state.boardTurns[boulder.uid] = 0
+				pushEvent(state, {
+					kind = "Play",
+					side = "Player",
+					lane = blockLane,
+					text = `A Avareza bloqueou a coluna {blockLane} com Pedra de Ouro (0⚔/5♥)!`,
+				})
+			end
+		end
+
+		if toll.reason == "BloodCard" and toll.cardUid and toll.lane then
+			local lane = toll.lane
+			if state.playerLanes[lane] == nil then
+				for i, c in state.hand do
+					if c.uid == toll.cardUid then
+						local effCost = getEffectiveCardCost(state, c)
+						local canAfford = if c.resourceType == "Blood" then (state.blood >= c.cost) elseif c.resourceType == "Bones" then (state.bones >= effCost) else true
+						if canAfford then
+							executeCardPlay(state, player, i, c, lane)
+						end
+						break
+					end
+				end
+			else
+				pushEvent(state, {
+					kind = "Turn",
+					side = "Player",
+					text = "A Pedra de Ouro bloqueou o espaço da invocação!",
+				})
+			end
+		end
+
+		return true, buildSnapshot(state)
+	elseif action == "RefuseGreedSale" then
+		state.greedSalePending = false
+		state.greedSaleItems = {}
+		pushEvent(state, {
+			kind = "Turn",
+			side = "Player",
+			text = "Proposta recusada. Compre uma carta para iniciar a Fase 2!",
+		})
+		return true, buildSnapshot(state)
+	elseif action == "SellGreedCard" then
+		if not state.greedSalePending then
+			return false, "Nenhuma proposta de venda ativa."
+		end
+		local targetUid = tostring(payload.uid or "")
+		local soldItem: GameTypes.GreedSaleItem? = nil
+		for _, item in state.greedSaleItems do
+			if item.uid == targetUid then
+				soldItem = item
+				break
+			end
+		end
+		if not soldItem then
+			return false, "Carta não disponível para venda."
+		end
+
+		-- Check at least 1 card remains in deck
+		local deck = DeckService.GetDeckState(player)
+		if deck and #deck.cards <= 1 then
+			return false, "Você precisa manter ao menos 1 carta no baralho."
+		end
+
+		DeckService.RemoveCard(player, soldItem.uid)
+		-- Also remove from active combat hand / drawPile / board if present
+		for idx = #state.hand, 1, -1 do
+			local hc = state.hand[idx]
+			if (hc.sourceUid or hc.uid) == soldItem.uid then
+				table.remove(state.hand, idx)
+				break
+			end
+		end
+		for idx = #state.drawPile, 1, -1 do
+			local dc = state.drawPile[idx]
+			if (dc.sourceUid or dc.uid) == soldItem.uid then
+				table.remove(state.drawPile, idx)
+				break
+			end
+		end
+		for l = 1, LANE_COUNT do
+			local pc = state.playerLanes[l]
+			if pc and (pc.sourceUid or pc.uid) == soldItem.uid then
+				state.playerLanes[l] = nil
+				break
+			end
+		end
+
+		state.currentGold = DeckService.AddGold(player, soldItem.price)
+		state.greedSalePending = false
+		state.greedSaleItems = {}
+		pushEvent(state, {
+			kind = "Turn",
+			side = "Player",
+			amount = soldItem.price,
+			text = `Você vendeu {soldItem.card.name} por +{soldItem.price} moedas de ouro!`,
+		})
+		return true, buildSnapshot(state), {
+			soldCard = soldItem.card,
+			soldPrice = soldItem.price,
+		}
+	end
+
+	return false, "Ação desconhecida."
 end
 
 function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | string)
 	local state = _combats[player.UserId]
 	if not state then
 		return false, "Nenhum combate ativo."
+	end
+	if state.greedTollPending or state.greedSalePending then
+		return false, "Responda à Avareza antes de passar o turno."
 	end
 	if state.phase ~= "Action" then
 		return false, "Não é possível encerrar o turno agora."
@@ -2028,7 +2460,13 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 				return true, buildSnapshot(state)
 			end
 			if state.bossPhase ~= phaseBeforePlayerAttack then
-				break
+				table.clear(state.killedThisTurnUids)
+				pushEvent(state, {
+					kind = "Turn",
+					side = "Player",
+					text = "Fase 2 do Chefe! Os turnos foram reiniciados — comece comprando.",
+				})
+				return true, buildSnapshot(state)
 			end
 		end
 	end

@@ -20,6 +20,7 @@ local REMOTE_SPECS = {
 	SacrificeLane = "RemoteFunction",
 	PlayCard = "RemoteFunction",
 	EndTurn = "RemoteFunction",
+	CombatBossAction = "RemoteFunction",
 	InitRunMaps = "RemoteFunction",
 	GetMapState = "RemoteFunction",
 	SelectMapNode = "RemoteFunction",
