@@ -1107,32 +1107,55 @@ function Shred3DView.Render(
 		_canClickAltar = true
 		header.Visible = true
 		toggleBtn.Visible = true
+		local GamepadController = require(script.Parent.GamepadController)
+		GamepadController.EnsureGroup(stageContainer)
+		GamepadController.FocusFirst(stageContainer, toggleBtn)
 	end)
 
 	_keyConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or token ~= _runToken or _busy or not _canClickAltar then
+		if token ~= _runToken or _busy or not _canClickAltar then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.S then
+		local kc = input.KeyCode
+		if kc == Enum.KeyCode.DPadDown then kc = Enum.KeyCode.S elseif kc == Enum.KeyCode.DPadUp then kc = Enum.KeyCode.W end
+		if kc == Enum.KeyCode.ButtonB and _pickingMode then
+			kc = Enum.KeyCode.W
+		end
+		if gameProcessed and kc ~= Enum.KeyCode.W and kc ~= Enum.KeyCode.S then
+			return
+		end
+		if kc == Enum.KeyCode.S then
 			_pickingMode = true
 			deckSpread.Visible = true
 			CameraController.SetMode("ShredDeckPick")
 			toggleBtn.Text = "[W] VER ALTAR"
 			hText.Text = "ESCOLHA UMA CRIATURA DE SANGUE (1+ 🩸) PARA A OFERENDA — Esquilos e Pedras não são aceitos"
-		elseif input.KeyCode == Enum.KeyCode.W then
+			require(script.Parent.GamepadController).FocusFirst(deckSpread)
+		elseif kc == Enum.KeyCode.W then
 			_pickingMode = false
 			deckSpread.Visible = false
 			CameraController.SetMode("ShredFocus")
 			toggleBtn.Text = "[S] ABRIR BARALHO"
 			hText.Text = "MANDÍBULA TRITURADORA — Clique na marca do altar (ou [S]) para ofertar uma carta (1+ 🩸)"
+			require(script.Parent.GamepadController).FocusFirst(stageContainer, toggleBtn)
 		end
 	end)
 
 	_clickConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or token ~= _runToken or _pickingMode or _busy or not _canClickAltar then
+		if token ~= _runToken or _pickingMode or _busy or not _canClickAltar then
 			return
 		end
-		if SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
+		if input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+			AudioController.PlaySFX("Confirm", 1.0, 0.35)
+			_pickingMode = true
+			deckSpread.Visible = true
+			CameraController.SetMode("ShredDeckPick")
+			toggleBtn.Text = "[W] VER ALTAR"
+			hText.Text = "ESCOLHA UMA CRIATURA DE SANGUE (1+ 🩸) PARA A OFERENDA — Esquilos e Pedras não são aceitos"
+			require(script.Parent.GamepadController).FocusFirst(deckSpread)
+			return
+		end
+		if gameProcessed or SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then

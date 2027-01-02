@@ -13,6 +13,7 @@ local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
 local DialogueController = require(script.Parent.DialogueController)
+local GamepadController = require(script.Parent.GamepadController)
 
 type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
 type CardInstance = GameTypes.CardInstance
@@ -238,15 +239,19 @@ function PickThreeCardsView.Render(
 		local entry = { btn = btn, scale = sc, baseX = xPositions[i], phase = i * 1.4, ready = false }
 		table.insert(slots, entry)
 
-		btn.MouseEnter:Connect(function()
+		local function focusSlot()
 			if not canSelect or _busy then return end
 			TweenService:Create(sc, TweenInfo.new(0.14), { Scale = 1.08 }):Play()
 			AudioController.PlaySFX("Hover", 1.02 + i * 0.04, 0.16)
-		end)
-		btn.MouseLeave:Connect(function()
+		end
+		local function unfocusSlot()
 			if not canSelect or _busy then return end
 			TweenService:Create(sc, TweenInfo.new(0.14), { Scale = 1.0 }):Play()
-		end)
+		end
+		btn.MouseEnter:Connect(focusSlot)
+		btn.SelectionGained:Connect(focusSlot)
+		btn.MouseLeave:Connect(unfocusSlot)
+		btn.SelectionLost:Connect(unfocusSlot)
 
 		btn.Activated:Connect(function()
 			if not canSelect or _busy or token ~= _runToken then
@@ -385,6 +390,8 @@ function PickThreeCardsView.Render(
 		})
 		if token ~= _runToken then return end
 		canSelect = true
+		GamepadController.EnsureGroup(root)
+		GamepadController.FocusFirst(root, slots[1] and slots[1].btn or nil)
 	end)
 end
 

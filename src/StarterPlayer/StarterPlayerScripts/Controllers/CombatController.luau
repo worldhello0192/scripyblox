@@ -19,6 +19,7 @@ local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
 local DialogueController = require(script.Parent.DialogueController)
+local GamepadController = require(script.Parent.GamepadController)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local SlothSceneryController = require(script.Parent.SlothSceneryController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
@@ -170,6 +171,51 @@ local _tutorialHooks: TutorialHooks? = nil
 local _onExitCombat: (boolean) -> ()
 local _triggerBellAction: (() -> ())? = nil
 local _triggerLaneClickAction: ((lane: number) -> ())? = nil
+
+-- QoL state: number-key hotkeys, gamepad cursor and hand-card activation shared by mouse/keyboard/gamepad
+local _qol: {
+	activateHand: ((card: CardInstance) -> ())?,
+	drawDeck: (() -> ())?,
+	drawSquirrel: (() -> ())?,
+	toggleSacrifice: (() -> ())?,
+	padLane: number,
+	padHandIdx: number,
+} = {
+	activateHand = nil,
+	drawDeck = nil,
+	drawSquirrel = nil,
+	toggleSacrifice = nil,
+	padLane = 1,
+	padHandIdx = 1,
+}
+
+local NUMBER_KEY_SLOTS: { [Enum.KeyCode]: number } = {
+	[Enum.KeyCode.One] = 1,
+	[Enum.KeyCode.Two] = 2,
+	[Enum.KeyCode.Three] = 3,
+	[Enum.KeyCode.Four] = 4,
+	[Enum.KeyCode.Five] = 5,
+	[Enum.KeyCode.Six] = 6,
+	[Enum.KeyCode.Seven] = 7,
+	[Enum.KeyCode.Eight] = 8,
+	[Enum.KeyCode.Nine] = 9,
+	[Enum.KeyCode.KeypadOne] = 1,
+	[Enum.KeyCode.KeypadTwo] = 2,
+	[Enum.KeyCode.KeypadThree] = 3,
+	[Enum.KeyCode.KeypadFour] = 4,
+	[Enum.KeyCode.KeypadFive] = 5,
+	[Enum.KeyCode.KeypadSix] = 6,
+	[Enum.KeyCode.KeypadSeven] = 7,
+	[Enum.KeyCode.KeypadEight] = 8,
+	[Enum.KeyCode.KeypadNine] = 9,
+}
+
+local HAND_HOVER_SCALE = 1.18
+local HAND_SELECTED_SCALE = 1.12
+
+local function isGamepadActive(): boolean
+	return string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad"
+end
 
 local function getLaneCard(map: { [any]: CardInstance? }?, lane: number): CardInstance?
 	if not map then
@@ -736,6 +782,7 @@ local function animate3DCardFlyIn(card: CardInstance, slotPart: BasePart)
 		sigils = card.sigils,
 		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 	})
+
 	local tw1 = TweenService:Create(ghost, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		CFrame = apexCF,
 	})
@@ -961,6 +1008,14 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 
 			local v = CardView.Create(wrapper, UDim2.fromScale(1, 1), UDim2.new(0.5, 0, 0.5, archY), false)
 			v.root.Rotation = baseRot
+			v.root.ClipsDescendants = false
+
+			-- Hover/selection highlight: the card grows a little and rises above its neighbours
+			local hoverScale = Instance.new("UIScale")
+			hoverScale.Name = "HandHoverScale"
+			hoverScale.Scale = if _selectedCardUid == card.uid then HAND_SELECTED_SCALE else 1
+			hoverScale.Parent = v.root
+			wrapper.ZIndex = if _selectedCardUid == card.uid then 90 else idx
 			v.setData({
 				name = card.name,
 				species = card.species,
@@ -973,6 +1028,29 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 				sigils = card.sigils,
 				isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 			})
+
+			if idx <= 9 then
+				local keyBadge = Instance.new("TextLabel")
+				keyBadge.Name = "HotkeyBadge"
+				keyBadge.Size = UDim2.fromOffset(20, 20)
+				keyBadge.AnchorPoint = Vector2.new(0.5, 1)
+				keyBadge.Position = UDim2.new(0.5, 0, 0, -3)
+				keyBadge.BackgroundColor3 = ThemeConfig.Colors.DarkWood
+				keyBadge.BackgroundTransparency = 0.1
+				keyBadge.BorderSizePixel = 0
+				keyBadge.Font = ThemeConfig.Fonts.Mono
+				keyBadge.Text = tostring(idx)
+				keyBadge.TextColor3 = ThemeConfig.Colors.CandleAmber
+				keyBadge.TextSize = 14
+				keyBadge.ZIndex = 60
+				Instance.new("UICorner", keyBadge).CornerRadius = UDim.new(1, 0)
+				local badgeStroke = Instance.new("UIStroke")
+				badgeStroke.Color = ThemeConfig.Colors.CandleAmber
+				badgeStroke.Thickness = 1
+				badgeStroke.Transparency = 0.35
+				badgeStroke.Parent = keyBadge
+				keyBadge.Parent = v.root
+			end
 
 			local isRare = isRareCard(card)
 			local isSelected = (_selectedCardUid == card.uid)
@@ -1018,18 +1096,31 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 			table.insert(_handVisuals, visual)
 
 			wrapper.MouseEnter:Connect(function()
+				wrapper.ZIndex = 80
 				if _selectedCardUid ~= card.uid then
 					TweenService:Create(
 						v.root,
 						TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-						{ Position = UDim2.new(0.5, 0, 0.5, archY - 22), Rotation = baseRot * 0.35 }
+						{ Position = UDim2.new(0.5, 0, 0.5, archY - 34), Rotation = baseRot * 0.2 }
 					):Play()
 				end
+				TweenService:Create(
+					hoverScale,
+					TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+					{ Scale = HAND_HOVER_SCALE }
+				):Play()
 				AudioController.PlaySFX("Hover", 1.05 + idx * 0.03, 0.22)
 			end)
 
 			wrapper.MouseLeave:Connect(function()
-				if _selectedCardUid ~= card.uid then
+				local selectedNow = (_selectedCardUid == card.uid)
+				wrapper.ZIndex = if selectedNow then 90 else idx
+				TweenService:Create(
+					hoverScale,
+					TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+					{ Scale = if selectedNow then HAND_SELECTED_SCALE else 1 }
+				):Play()
+				if not selectedNow then
 					TweenService:Create(
 						v.root,
 						TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -1042,38 +1133,50 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 				if CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
 					return
 				end
-				if _animating or not _snapshot or _snapshot.phase ~= "Action" then
-					if _tutorialHooks and _snapshot and _snapshot.phase == "Draw" then
-						_tutorialHooks.onSelectCard(card)
-					end
-					return
+				if _qol.activateHand then
+					_qol.activateHand(card)
 				end
-				if _tutorialHooks and not _tutorialHooks.onSelectCard(card) then
-					AudioController.PlaySFX("Cancel", 0.85, 0.3)
-					return
-				end
-				_sacrificeMode = false
-				if _selectedCardUid == card.uid then
-					_selectedCardUid = nil
-				else
-					_selectedCardUid = card.uid
-					if card.resourceType == "Blood" and _snapshot.blood < card.cost then
-						local hasAlly = false
-						for l = 1, 4 do
-							if getLaneCard(_snapshot.playerLanes, l) ~= nil then
-								hasAlly = true
-								break
-							end
-						end
-						if hasAlly then
-							_sacrificeMode = true
-						end
-					end
-				end
-				AudioController.PlaySFX("Confirm", 1.1, 0.35)
-				applySnapshotToUI(_snapshot)
 			end)
 		end
+	end
+
+	_qol.activateHand = function(card: CardInstance)
+		if _animating or not _snapshot or _snapshot.phase ~= "Action" then
+			if _tutorialHooks and _snapshot and _snapshot.phase == "Draw" then
+				_tutorialHooks.onSelectCard(card)
+			end
+			return
+		end
+		if _tutorialHooks and not _tutorialHooks.onSelectCard(card) then
+			AudioController.PlaySFX("Cancel", 0.85, 0.3)
+			return
+		end
+		_sacrificeMode = false
+		if _selectedCardUid == card.uid then
+			_selectedCardUid = nil
+		else
+			_selectedCardUid = card.uid
+			if card.resourceType == "Blood" and _snapshot.blood < card.cost then
+				local hasAlly = false
+				for l = 1, 4 do
+					if getLaneCard(_snapshot.playerLanes, l) ~= nil then
+						hasAlly = true
+						break
+					end
+				end
+				if hasAlly then
+					_sacrificeMode = true
+				end
+			end
+		end
+		AudioController.PlaySFX("Confirm", 1.1, 0.35)
+		applySnapshotToUI(_snapshot)
+	end
+
+	if #snap.hand > 0 then
+		_qol.padHandIdx = math.clamp(_qol.padHandIdx, 1, #snap.hand)
+	else
+		_qol.padHandIdx = 1
 	end
 
 	local isDraw = snap.phase == "Draw"
@@ -1242,6 +1345,8 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 						_resultLabel.Text = `VITÓRIA!\nEspólios recolhidos: +{awarded} Ouro\nA balança pendeu ao seu favor.`
 						_resultLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
 						_resultModal.Visible = true
+						local exBtn = _resultModal:FindFirstChild("CONTINUARButton") :: GuiObject?
+						GamepadController.FocusFirst(_resultModal, exBtn)
 					end
 				end)
 			else
@@ -1250,6 +1355,8 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 					else "VITÓRIA!\nA balança pendeu ao seu favor."
 				_resultLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
 				_resultModal.Visible = true
+				local exBtn = _resultModal:FindFirstChild("CONTINUARButton") :: GuiObject?
+				GamepadController.FocusFirst(_resultModal, exBtn)
 			end
 		elseif snap.phase == "Defeat" then
 			if curCandles > 1 then
@@ -1260,6 +1367,8 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 				_resultLabel.TextColor3 = ThemeConfig.Colors.BloodCrimson
 			end
 			_resultModal.Visible = true
+			local exBtn = _resultModal:FindFirstChild("CONTINUARButton") :: GuiObject?
+			GamepadController.FocusFirst(_resultModal, exBtn)
 		else
 			_resultModal.Visible = false
 		end
@@ -1680,9 +1789,33 @@ local function bind3DBoardInteractions(
 		if not _gui or not _gui.Enabled then
 			return
 		end
+		local trickModal = _gui:FindFirstChild("TricksterDrawModal")
+		if trickModal and input.KeyCode == Enum.KeyCode.ButtonB then
+			trickModal:Destroy()
+			GamepadController.ClearFocus()
+			AudioController.PlaySFX("Cancel", 1.0, 0.3)
+			return
+		end
+		if _resultModal and _resultModal.Visible and input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+			local exBtn = _resultModal:FindFirstChild("CONTINUARButton") :: GuiButton?
+			if exBtn then
+				AudioController.PlaySFX("Confirm", 1.0, 0.4)
+				local won = _snapshot ~= nil and _snapshot.phase == "Victory"
+				GamepadController.ClearFocus()
+				CombatController.Hide()
+				_onExitCombat(won)
+			end
+			return
+		end
 		-- W once = Top-down full board view; W twice = Closer zoom on enemy cards; S = Normal hand/front table view
+		local kc = input.KeyCode
+		if kc == Enum.KeyCode.DPadUp then
+			kc = Enum.KeyCode.W
+		elseif kc == Enum.KeyCode.DPadDown then
+			kc = Enum.KeyCode.S
+		end
 		if not gameProcessed then
-			if input.KeyCode == Enum.KeyCode.W then
+			if kc == Enum.KeyCode.W then
 				local curMode = CameraController.GetMode()
 				if curMode == "CombatBoardTopDown" then
 					CameraController.SetMode("CombatBoardEnemyZoom")
@@ -1696,10 +1829,88 @@ local function bind3DBoardInteractions(
 					end
 				end
 				return
-			elseif input.KeyCode == Enum.KeyCode.S then
+			elseif kc == Enum.KeyCode.S then
 				CameraController.SetMode("TableCombat")
 				if _camToggleLabel then
 					_camToggleLabel.Text = "[W] Visão Tabuleiro (Wx2 Zoom Inimigo)  •  [S] Visão Mão (Ativa)"
+				end
+				return
+			end
+		end
+
+		-- Number keys (1-9) select the matching hand slot; gamepad buttons drive the whole turn
+		if not gameProcessed and _snapshot and not _animating and not (_resultModal and _resultModal.Visible) then
+			local snap = _snapshot
+			local slot = NUMBER_KEY_SLOTS[input.KeyCode]
+			if slot and snap.phase == "Action" then
+				local slotCard = snap.hand[slot]
+				if slotCard and _qol.activateHand then
+					_qol.activateHand(slotCard)
+				end
+				return
+			end
+
+			local code = input.KeyCode
+			local isAction = snap.phase == "Action"
+			local isDrawPhase = snap.phase == "Draw"
+			if code == Enum.KeyCode.ButtonA then
+				if isDrawPhase then
+					if snap.drawPileCount > 0 and _qol.drawDeck then
+						_qol.drawDeck()
+					elseif _qol.drawSquirrel then
+						_qol.drawSquirrel()
+					end
+				elseif isAction then
+					if (_selectedCardUid or _sacrificeMode) and _triggerLaneClickAction then
+						_triggerLaneClickAction(_qol.padLane)
+					elseif #snap.hand > 0 and _qol.activateHand then
+						_qol.padHandIdx = math.clamp(_qol.padHandIdx, 1, #snap.hand)
+						_qol.activateHand(snap.hand[_qol.padHandIdx])
+					end
+				end
+				return
+			elseif code == Enum.KeyCode.ButtonX then
+				if isDrawPhase and _qol.drawSquirrel then
+					_qol.drawSquirrel()
+				elseif isAction and _qol.toggleSacrifice then
+					_qol.toggleSacrifice()
+				end
+				return
+			elseif code == Enum.KeyCode.ButtonY then
+				if isAction and _triggerBellAction then
+					_triggerBellAction()
+				end
+				return
+			elseif code == Enum.KeyCode.ButtonB then
+				if isAction and (_selectedCardUid or _sacrificeMode) then
+					_selectedCardUid = nil
+					_sacrificeMode = false
+					AudioController.PlaySFX("Cancel", 1.0, 0.3)
+					applySnapshotToUI(snap)
+				end
+				return
+			elseif code == Enum.KeyCode.DPadLeft or code == Enum.KeyCode.DPadRight then
+				local step = if code == Enum.KeyCode.DPadLeft then -1 else 1
+				_qol.padLane = math.clamp(_qol.padLane + step, 1, 4)
+				AudioController.PlaySFX("Hover", 1.05, 0.18)
+				refreshPlayerLaneHighlights()
+				return
+			elseif code == Enum.KeyCode.ButtonL1 or code == Enum.KeyCode.ButtonR1 then
+				if isAction and #snap.hand > 0 and _qol.activateHand then
+					local step = if code == Enum.KeyCode.ButtonL1 then -1 else 1
+					local curIdx = _qol.padHandIdx
+					for i, c in snap.hand do
+						if c.uid == _selectedCardUid then
+							curIdx = i
+							break
+						end
+					end
+					local nextIdx = ((curIdx - 1 + step) % #snap.hand) + 1
+					_qol.padHandIdx = nextIdx
+					local target = snap.hand[nextIdx]
+					if target.uid ~= _selectedCardUid then
+						_qol.activateHand(target)
+					end
 				end
 				return
 			end
@@ -1928,6 +2139,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		grid.Parent = scroll
 
+		local firstPickBtn: TextButton? = nil
 		for _, card in drawPileCards do
 			local btn = Instance.new("TextButton")
 			btn.Size = UDim2.fromOffset(146, 204)
@@ -1935,6 +2147,9 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 			btn.Text = ""
 			btn.ZIndex = 48
 			btn.Parent = scroll
+			if not firstPickBtn then
+				firstPickBtn = btn
+			end
 
 			local cv = CardView.Create(btn, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
 			cv.setData({
@@ -1952,6 +2167,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 
 			btn.Activated:Connect(function()
 				modalBg:Destroy()
+				GamepadController.ClearFocus()
 				local res = drawFn:InvokeServer("Deck", card.uid)
 				if res and res.ok and res.snapshot then
 					AudioController.PlaySFX("Confirm", 1.12, 0.35)
@@ -1963,12 +2179,15 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		local cancelBtn = UIStyleUtil.CreateActionButton(box, "CANCELAR", UDim2.fromOffset(160, 38), UDim2.new(0.5, 0, 0.91, 0), {
 			onClick = function()
 				modalBg:Destroy()
+				GamepadController.ClearFocus()
 			end,
 		})
 		cancelBtn.ZIndex = 48
+		GamepadController.EnsureGroup(box)
+		GamepadController.FocusFirst(box, firstPickBtn or cancelBtn)
 	end
 
-	_drawDeckBtn = UIStyleUtil.CreateActionButton(controls, "MONTE", UDim2.new(1, 0, 0, 38), UDim2.new(0.5, 0, 0.24, 0), {
+	local drawDeckCallbacks = {
 		onHover = function() AudioController.PlaySFX("Hover", 1.0, 0.25) end,
 		onClick = function()
 			if _animating then return end
@@ -1986,9 +2205,11 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 				applySnapshotToUI(res.snapshot)
 			end
 		end,
-	})
+	}
+	_drawDeckBtn = UIStyleUtil.CreateActionButton(controls, "MONTE", UDim2.new(1, 0, 0, 38), UDim2.new(0.5, 0, 0.24, 0), drawDeckCallbacks)
+	_qol.drawDeck = drawDeckCallbacks.onClick
 
-	_drawSquirrelBtn = UIStyleUtil.CreateActionButton(controls, "ESQUILO", UDim2.new(1, 0, 0, 38), UDim2.new(0.5, 0, 0.58, 0), {
+	local drawSquirrelCallbacks = {
 		onHover = function() AudioController.PlaySFX("Hover", 1.0, 0.25) end,
 		onClick = function()
 			if _animating then return end
@@ -2002,9 +2223,11 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 				applySnapshotToUI(res.snapshot)
 			end
 		end,
-	})
+	}
+	_drawSquirrelBtn = UIStyleUtil.CreateActionButton(controls, "ESQUILO", UDim2.new(1, 0, 0, 38), UDim2.new(0.5, 0, 0.58, 0), drawSquirrelCallbacks)
+	_qol.drawSquirrel = drawSquirrelCallbacks.onClick
 
-	_sacrificeBtn = UIStyleUtil.CreateActionButton(controls, "SACRIFICAR", UDim2.new(1, 0, 0, 36), UDim2.new(0.5, 0, 0.35, 0), {
+	local sacrificeCallbacks = {
 		onHover = function() AudioController.PlaySFX("Hover", 0.95, 0.25) end,
 		onClick = function()
 			if _animating then return end
@@ -2012,7 +2235,9 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 			_sacrificeMode = not _sacrificeMode
 			if _snapshot then applySnapshotToUI(_snapshot) end
 		end,
-	})
+	}
+	_sacrificeBtn = UIStyleUtil.CreateActionButton(controls, "SACRIFICAR", UDim2.new(1, 0, 0, 36), UDim2.new(0.5, 0, 0.35, 0), sacrificeCallbacks)
+	_qol.toggleSacrifice = sacrificeCallbacks.onClick
 
 	_endTurnBtn = UIStyleUtil.CreateActionButton(controls, "🔔 SINO", UDim2.new(1, 0, 0, 40), UDim2.new(0.5, 0, 0.72, 0), {
 		onHover = function() AudioController.PlaySFX("Hover", 1.05, 0.25) end,
@@ -2140,7 +2365,7 @@ function CombatController.Show(snapshot: CombatSnapshot)
 					end
 				end
 				if _selectedCardUid == hv.uid and hv.cardRoot.Parent then
-					local bobY = -28 + math.sin(_elapsed * 4.2 + hv.phase) * 5
+					local bobY = -38 + math.sin(_elapsed * 4.2 + hv.phase) * 5
 					local rot = math.sin(_elapsed * 2.8 + hv.phase) * 2.0
 					hv.cardRoot.Position = UDim2.new(0.5, 0, 0.5, bobY)
 					hv.cardRoot.Rotation = rot
@@ -2149,8 +2374,16 @@ function CombatController.Show(snapshot: CombatSnapshot)
 
 			-- Real-time 3D Board & Bell hover detection via camera raycast
 			local mousePos = UserInputService:GetMouseLocation()
-			if _gui and _gui.Enabled and not _animating and _snapshot and _snapshot.phase == "Action" and not isPointerOverCombatButton(mousePos) then
-				local targetKind, hitLane = raycastBoardTarget(mousePos)
+			local padMode = isGamepadActive()
+			if _gui and _gui.Enabled and not _animating and _snapshot and _snapshot.phase == "Action" and (padMode or not isPointerOverCombatButton(mousePos)) then
+				local targetKind: string
+				local hitLane: number?
+				if padMode then
+					targetKind = "Lane"
+					hitLane = _qol.padLane
+				else
+					targetKind, hitLane = raycastBoardTarget(mousePos)
+				end
 				local newBell = (targetKind == "Bell")
 				local newLane = if targetKind == "Lane" then hitLane else nil
 				if newBell ~= _hoveredBell then

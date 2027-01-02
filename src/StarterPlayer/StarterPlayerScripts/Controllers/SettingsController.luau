@@ -2,10 +2,12 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local AudioController = require(script.Parent.AudioController)
+local GamepadController = require(script.Parent.GamepadController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type PlayerSettings = GameTypes.PlayerSettings
@@ -13,6 +15,7 @@ type PlayerSettings = GameTypes.PlayerSettings
 local SettingsController = {}
 
 local _gui: ScreenGui? = nil
+local _panel: Frame? = nil
 local _currentSettings: PlayerSettings
 local _onChange: (PlayerSettings) -> ()
 local _onBack: () -> ()
@@ -193,7 +196,9 @@ function SettingsController.Init(
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Active = true
 	UIStyleUtil.StyleParchmentPanel(panel, ThemeConfig.Colors.AgedPaperDark)
+	GamepadController.EnsureGroup(panel)
 	panel.Parent = gui
+	_panel = panel
 
 	local title = Instance.new("TextLabel")
 	title.Size = UDim2.new(1, -40, 0, 44)
@@ -282,6 +287,13 @@ function SettingsController.Init(
 		}
 	)
 
+	UserInputService.InputBegan:Connect(function(input: InputObject)
+		if gui.Enabled and (input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.Escape) then
+			AudioController.PlaySFX("Cancel", 1.0, 0.4)
+			_onBack()
+		end
+	end)
+
 	gui.Parent = playerGui
 	_gui = gui
 end
@@ -296,6 +308,9 @@ end
 function SettingsController.Show()
 	if _gui then
 		_gui.Enabled = true
+		if _panel then
+			GamepadController.FocusFirst(_panel)
+		end
 	end
 end
 

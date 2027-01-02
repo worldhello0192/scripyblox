@@ -848,24 +848,43 @@ function Banquet3DView.Render(
 		end
 	end)
 
+	local GamepadController = require(script.Parent.GamepadController)
+	GamepadController.EnsureGroup(stageContainer)
+
 	_keyConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or not stageContainer.Visible or snap.completed or _busy then
+		if not stageContainer.Visible or snap.completed or _busy then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.S and hasEnoughCards then
+		local kc = input.KeyCode
+		if kc == Enum.KeyCode.DPadDown then kc = Enum.KeyCode.S elseif kc == Enum.KeyCode.DPadUp then kc = Enum.KeyCode.W end
+		if kc == Enum.KeyCode.ButtonB and _pickingMode then
+			_pickingMode = false
+			Banquet3DView.Render(stageContainer, snap, sendAction, onExitDone)
+			return
+		end
+		if gameProcessed and kc ~= Enum.KeyCode.W and kc ~= Enum.KeyCode.S then
+			return
+		end
+		if kc == Enum.KeyCode.S and hasEnoughCards then
 			_pickingMode = true
 			Banquet3DView.Render(stageContainer, snap, sendAction, onExitDone)
-		elseif input.KeyCode == Enum.KeyCode.W then
+		elseif kc == Enum.KeyCode.W then
 			_pickingMode = false
 			Banquet3DView.Render(stageContainer, snap, sendAction, onExitDone)
 		end
 	end)
 
 	_clickConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or not stageContainer.Visible or _pickingMode or _busy or not hasEnoughCards then
+		if not stageContainer.Visible or _pickingMode or _busy or not hasEnoughCards then
 			return
 		end
-		if SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
+		if input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+			AudioController.PlaySFX("Confirm", 1.05, 0.35)
+			_pickingMode = true
+			Banquet3DView.Render(stageContainer, snap, sendAction, onExitDone)
+			return
+		end
+		if gameProcessed or SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
@@ -903,7 +922,10 @@ function Banquet3DView.Render(
 			if header.Parent then header.Visible = true end
 			if ctrl.Parent then ctrl.Visible = true end
 			_busy = false
+			GamepadController.FocusFirst(stageContainer)
 		end)
+	else
+		GamepadController.FocusFirst(stageContainer)
 	end
 end
 

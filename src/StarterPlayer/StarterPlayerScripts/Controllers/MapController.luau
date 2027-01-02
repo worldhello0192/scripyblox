@@ -15,6 +15,7 @@ local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
+local GamepadController = require(script.Parent.GamepadController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type CardInstance = GameTypes.CardInstance
@@ -49,6 +50,8 @@ local _onSelectNode: (node: MapNode) -> ()
 local _deckOverlay: Frame? = nil
 local _deckVisible = false
 local _keyConn: RBXScriptConnection? = nil
+local _nodePreviewLabel: TextLabel? = nil
+local _firstReachableBtn: TextButton? = nil
 
 local INK_COLOR = Color3.fromRGB(16, 12, 9)
 local PARCHMENT_BG = Color3.fromRGB(198, 160, 108)
@@ -936,6 +939,207 @@ local function buildInkNodeArtwork(btn: TextButton, kind: string, nodeLabel: str
 			blueEye.Parent = caveMouth
 			Instance.new("UICorner", blueEye).CornerRadius = UDim.new(1, 0)
 		end
+	elseif kind == "Event" and nodeLabel == "Fusão" then
+		-- Twin stitched masks fused down the middle with glowing golden stitch seam (Mycologists icon!)
+		local leftMask = Instance.new("Frame")
+		leftMask.Size = UDim2.fromScale(0.36, 0.54)
+		leftMask.Position = UDim2.fromScale(0.35, 0.50)
+		leftMask.AnchorPoint = Vector2.new(0.5, 0.5)
+		leftMask.Rotation = -8
+		leftMask.BackgroundColor3 = fill
+		leftMask.BorderSizePixel = 0
+		leftMask.ZIndex = 5
+		leftMask.Parent = btn
+		Instance.new("UICorner", leftMask).CornerRadius = UDim.new(0.45, 0)
+
+		local rightMask = Instance.new("Frame")
+		rightMask.Size = UDim2.fromScale(0.36, 0.54)
+		rightMask.Position = UDim2.fromScale(0.65, 0.52)
+		rightMask.AnchorPoint = Vector2.new(0.5, 0.5)
+		rightMask.Rotation = 8
+		rightMask.BackgroundColor3 = fill
+		rightMask.BorderSizePixel = 0
+		rightMask.ZIndex = 5
+		rightMask.Parent = btn
+		Instance.new("UICorner", rightMask).CornerRadius = UDim.new(0.45, 0)
+
+		for _, eyePos in { { 0.34, 0.44 }, { 0.66, 0.46 } } do
+			local eye = Instance.new("Frame")
+			eye.Size = UDim2.fromScale(0.13, 0.14)
+			eye.Position = UDim2.fromScale(eyePos[1], eyePos[2])
+			eye.AnchorPoint = Vector2.new(0.5, 0.5)
+			eye.BackgroundColor3 = PARCHMENT_BG
+			eye.BorderSizePixel = 0
+			eye.ZIndex = 6
+			eye.Parent = btn
+			Instance.new("UICorner", eye).CornerRadius = UDim.new(1, 0)
+		end
+
+		local seam = Instance.new("Frame")
+		seam.Size = UDim2.fromScale(0.08, 0.66)
+		seam.Position = UDim2.fromScale(0.50, 0.51)
+		seam.AnchorPoint = Vector2.new(0.5, 0.5)
+		seam.BackgroundColor3 = Color3.fromRGB(246, 174, 52)
+		seam.BorderSizePixel = 0
+		seam.ZIndex = 7
+		seam.Parent = btn
+
+		for _, sy in { 0.34, 0.50, 0.66 } do
+			local stitch = Instance.new("Frame")
+			stitch.Size = UDim2.fromScale(0.24, 0.06)
+			stitch.Position = UDim2.fromScale(0.50, sy)
+			stitch.AnchorPoint = Vector2.new(0.5, 0.5)
+			stitch.BackgroundColor3 = Color3.fromRGB(246, 174, 52)
+			stitch.BorderSizePixel = 0
+			stitch.ZIndex = 8
+			stitch.Parent = btn
+		end
+	elseif kind == "Event" and nodeLabel == "Mandíbula Trituradora" then
+		-- Crushing jagged Bone Jaws / Fangs
+		local upperJaw = Instance.new("Frame")
+		upperJaw.Size = UDim2.fromScale(0.76, 0.20)
+		upperJaw.Position = UDim2.fromScale(0.50, 0.28)
+		upperJaw.AnchorPoint = Vector2.new(0.5, 0.5)
+		upperJaw.BackgroundColor3 = fill
+		upperJaw.BorderSizePixel = 0
+		upperJaw.ZIndex = 5
+		upperJaw.Parent = btn
+		Instance.new("UICorner", upperJaw).CornerRadius = UDim.new(0.3, 0)
+
+		local lowerJaw = Instance.new("Frame")
+		lowerJaw.Size = UDim2.fromScale(0.76, 0.20)
+		lowerJaw.Position = UDim2.fromScale(0.50, 0.74)
+		lowerJaw.AnchorPoint = Vector2.new(0.5, 0.5)
+		lowerJaw.BackgroundColor3 = fill
+		lowerJaw.BorderSizePixel = 0
+		lowerJaw.ZIndex = 5
+		lowerJaw.Parent = btn
+		Instance.new("UICorner", lowerJaw).CornerRadius = UDim.new(0.3, 0)
+
+		for _, fx in { 0.26, 0.42, 0.58, 0.74 } do
+			local topFang = Instance.new("Frame")
+			topFang.Size = UDim2.fromScale(0.11, 0.16)
+			topFang.Position = UDim2.fromScale(fx, 0.41)
+			topFang.AnchorPoint = Vector2.new(0.5, 0.5)
+			topFang.Rotation = 45
+			topFang.BackgroundColor3 = Color3.fromRGB(238, 224, 194)
+			topFang.BorderSizePixel = 0
+			topFang.ZIndex = 7
+			topFang.Parent = btn
+
+			local botFang = Instance.new("Frame")
+			botFang.Size = UDim2.fromScale(0.11, 0.16)
+			botFang.Position = UDim2.fromScale(fx + 0.04, 0.61)
+			botFang.AnchorPoint = Vector2.new(0.5, 0.5)
+			botFang.Rotation = 45
+			botFang.BackgroundColor3 = Color3.fromRGB(238, 224, 194)
+			botFang.BorderSizePixel = 0
+			botFang.ZIndex = 7
+			botFang.Parent = btn
+		end
+	elseif kind == "Event" and (nodeLabel == "Altar de Sacrifício" or nodeLabel == "Altar do Sacrifício") then
+		-- Ritual Dagger poised above stone sacrifice slab
+		local slab = Instance.new("Frame")
+		slab.Size = UDim2.fromScale(0.74, 0.26)
+		slab.Position = UDim2.fromScale(0.50, 0.74)
+		slab.AnchorPoint = Vector2.new(0.5, 0.5)
+		slab.BackgroundColor3 = fill
+		slab.BorderSizePixel = 0
+		slab.ZIndex = 5
+		slab.Parent = btn
+		Instance.new("UICorner", slab).CornerRadius = UDim.new(0.2, 0)
+
+		local hilt = Instance.new("Frame")
+		hilt.Size = UDim2.fromScale(0.12, 0.22)
+		hilt.Position = UDim2.fromScale(0.50, 0.20)
+		hilt.AnchorPoint = Vector2.new(0.5, 0.5)
+		hilt.BackgroundColor3 = fill
+		hilt.BorderSizePixel = 0
+		hilt.ZIndex = 6
+		hilt.Parent = btn
+
+		local guard = Instance.new("Frame")
+		guard.Size = UDim2.fromScale(0.36, 0.08)
+		guard.Position = UDim2.fromScale(0.50, 0.32)
+		guard.AnchorPoint = Vector2.new(0.5, 0.5)
+		guard.BackgroundColor3 = fill
+		guard.BorderSizePixel = 0
+		guard.ZIndex = 6
+		guard.Parent = btn
+
+		local blade = Instance.new("Frame")
+		blade.Size = UDim2.fromScale(0.14, 0.32)
+		blade.Position = UDim2.fromScale(0.50, 0.49)
+		blade.AnchorPoint = Vector2.new(0.5, 0.5)
+		blade.BackgroundColor3 = Color3.fromRGB(168, 28, 32)
+		blade.BorderSizePixel = 0
+		blade.ZIndex = 7
+		blade.Parent = btn
+		Instance.new("UICorner", blade).CornerRadius = UDim.new(0.3, 0)
+	elseif kind == "Event" and nodeLabel == "Marca Sombria" then
+		-- Cursed dark diamond sigil glowing purple-crimson
+		local stone = Instance.new("Frame")
+		stone.Size = UDim2.fromScale(0.58, 0.58)
+		stone.Position = UDim2.fromScale(0.50, 0.50)
+		stone.AnchorPoint = Vector2.new(0.5, 0.5)
+		stone.Rotation = 45
+		stone.BackgroundColor3 = Color3.fromRGB(32, 14, 42)
+		stone.BorderSizePixel = 0
+		stone.ZIndex = 5
+		stone.Parent = btn
+		local sStroke = Instance.new("UIStroke")
+		sStroke.Color = Color3.fromRGB(178, 52, 224)
+		sStroke.Thickness = 2.4
+		sStroke.Parent = stone
+
+		local eyeRing = Instance.new("Frame")
+		eyeRing.Size = UDim2.fromScale(0.52, 0.34)
+		eyeRing.Position = UDim2.fromScale(0.50, 0.50)
+		eyeRing.AnchorPoint = Vector2.new(0.5, 0.5)
+		eyeRing.Rotation = -45
+		eyeRing.BackgroundColor3 = Color3.fromRGB(224, 62, 92)
+		eyeRing.BorderSizePixel = 0
+		eyeRing.ZIndex = 6
+		eyeRing.Parent = stone
+		Instance.new("UICorner", eyeRing).CornerRadius = UDim.new(1, 0)
+
+		local slit = Instance.new("Frame")
+		slit.Size = UDim2.fromScale(0.24, 0.72)
+		slit.Position = UDim2.fromScale(0.50, 0.50)
+		slit.AnchorPoint = Vector2.new(0.5, 0.5)
+		slit.BackgroundColor3 = fill
+		slit.BorderSizePixel = 0
+		slit.ZIndex = 7
+		slit.Parent = eyeRing
+	elseif kind == "Event" and nodeLabel == "Prova da Tumba" then
+		-- Graveyard gravestone & cross silhouette with purple cursed gleam
+		local stone = Instance.new("Frame")
+		stone.Size = UDim2.fromScale(0.54, 0.62)
+		stone.Position = UDim2.fromScale(0.50, 0.56)
+		stone.AnchorPoint = Vector2.new(0.5, 0.5)
+		stone.BackgroundColor3 = fill
+		stone.BorderSizePixel = 0
+		stone.ZIndex = 5
+		stone.Parent = btn
+		Instance.new("UICorner", stone).CornerRadius = UDim.new(0.45, 0)
+
+		local crossV = Instance.new("Frame")
+		crossV.Size = UDim2.fromScale(0.20, 0.62)
+		crossV.Position = UDim2.fromScale(0.50, 0.50)
+		crossV.AnchorPoint = Vector2.new(0.5, 0.5)
+		crossV.BackgroundColor3 = Color3.fromRGB(168, 92, 232)
+		crossV.BorderSizePixel = 0
+		crossV.ZIndex = 6
+		crossV.Parent = stone
+
+		local crossH = Instance.new("Frame")
+		crossH.Size = UDim2.fromScale(0.56, 0.16)
+		crossH.Position = UDim2.fromScale(0.50, 0.38)
+		crossH.AnchorPoint = Vector2.new(0.5, 0.5)
+		crossH.BackgroundColor3 = Color3.fromRGB(168, 92, 232)
+		crossH.BorderSizePixel = 0
+		crossH.ZIndex = 6
+		crossH.Parent = stone
 	elseif kind == "Event" then
 		-- Mystery [?] Card Stack silhouette (exact Image 2 card icon!)
 		local backCard = Instance.new("Frame")
@@ -1246,6 +1450,7 @@ local function renderMap(state: RunMapState)
 	end
 
 	-- Encounter Nodes
+	_firstReachableBtn = nil
 	for _, id in map.nodeOrder do
 		local node = map.nodes[id]
 		local isCurrent = (id == map.currentNodeId)
@@ -1260,6 +1465,7 @@ local function renderMap(state: RunMapState)
 		btn.BorderSizePixel = 0
 		btn.Text = ""
 		btn.AutoButtonColor = false
+		btn.Selectable = isReachable
 		btn.ZIndex = 5
 		btn.Parent = _canvas
 
@@ -1267,13 +1473,23 @@ local function renderMap(state: RunMapState)
 		registerRevealItem(btn, node.row)
 
 		if isReachable then
-			btn.MouseEnter:Connect(function()
+			if not _firstReachableBtn then
+				_firstReachableBtn = btn
+			end
+			local function focusNode()
 				AudioController.PlaySFX("Hover", 1.05, 0.25)
-				TweenService:Create(btn, TweenInfo.new(0.14), { Size = UDim2.new(0, 66, 0, 66) }):Play()
-			end)
-			btn.MouseLeave:Connect(function()
+				TweenService:Create(btn, TweenInfo.new(0.14), { Size = UDim2.new(0, 68, 0, 68) }):Play()
+				if _nodePreviewLabel then
+					_nodePreviewLabel.Text = `Destino: {node.label}`
+				end
+			end
+			local function unfocusNode()
 				TweenService:Create(btn, TweenInfo.new(0.14), { Size = UDim2.new(0, 56, 0, 56) }):Play()
-			end)
+			end
+			btn.MouseEnter:Connect(focusNode)
+			btn.SelectionGained:Connect(focusNode)
+			btn.MouseLeave:Connect(unfocusNode)
+			btn.SelectionLost:Connect(unfocusNode)
 			btn.Activated:Connect(function()
 				AudioController.PlaySFX("Confirm", 1.0, 0.4)
 				local token = ensurePlayerToken(_canvas :: Frame)
@@ -1298,6 +1514,10 @@ local function renderMap(state: RunMapState)
 	end
 
 	applyRevealMask(currentRow, false)
+
+	if _nodePreviewLabel then
+		_nodePreviewLabel.Text = if _firstReachableBtn then "Escolha o próximo caminho" else ""
+	end
 
 	if currentNode then
 		local token = ensurePlayerToken(_canvas)
@@ -1339,6 +1559,7 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 	parchment.BackgroundColor3 = PARCHMENT_BG
 	parchment.BorderSizePixel = 0
 	parchment.Parent = outer
+	GamepadController.EnsureGroup(parchment)
 	_parchment = parchment
 
 	-- Inner fine black ink rule (double border like Image 2)
@@ -1408,6 +1629,21 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 	candles.ZIndex = 8
 	candles.Parent = innerRule
 	_candlesBadge = candles
+
+	local previewLbl = Instance.new("TextLabel")
+	previewLbl.Name = "NodePreviewLabel"
+	previewLbl.Size = UDim2.new(0.62, 0, 0, 22)
+	previewLbl.Position = UDim2.new(0.5, 0, 0.985, 0)
+	previewLbl.AnchorPoint = Vector2.new(0.5, 1)
+	previewLbl.BackgroundColor3 = PARCHMENT_BG
+	previewLbl.BackgroundTransparency = 0.2
+	previewLbl.Font = ThemeConfig.Fonts.Title
+	previewLbl.TextColor3 = Color3.fromRGB(92, 18, 14)
+	previewLbl.TextScaled = true
+	previewLbl.Text = "Escolha o próximo caminho"
+	previewLbl.ZIndex = 9
+	previewLbl.Parent = innerRule
+	_nodePreviewLabel = previewLbl
 
 	local canvas = Instance.new("Frame")
 	canvas.Name = "MapCanvas"
@@ -1484,6 +1720,9 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 	local function closeDeckView()
 		_deckVisible = false
 		deckOverlay.Visible = false
+		if _canvas then
+			GamepadController.FocusFirst(_canvas, _firstReachableBtn)
+		end
 	end
 
 	local function populateDeckOverlay()
@@ -1596,21 +1835,25 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 					isMerged = c.permanentModifiers ~= nil and table.find(c.permanentModifiers, "Merged") ~= nil,
 				})
 
-				slot.MouseEnter:Connect(function()
+				local function focusCard()
 					slot.ZIndex = 90
 					glowBg.ZIndex = 90
 					cv.root.ZIndex = 91
 					TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.12 }):Play()
 					TweenService:Create(glowBg, TweenInfo.new(0.14), { BackgroundTransparency = 0.32 }):Play()
 					AudioController.PlaySFX("Hover", 1.08, 0.14)
-				end)
-				slot.MouseLeave:Connect(function()
+				end
+				local function unfocusCard()
 					slot.ZIndex = cardZ
 					glowBg.ZIndex = cardZ
 					cv.root.ZIndex = cardZ + 1
 					TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 					TweenService:Create(glowBg, TweenInfo.new(0.14), { BackgroundTransparency = 1 }):Play()
-				end)
+				end
+				slot.MouseEnter:Connect(focusCard)
+				slot.SelectionGained:Connect(focusCard)
+				slot.MouseLeave:Connect(unfocusCard)
+				slot.SelectionLost:Connect(unfocusCard)
 			end
 		end
 
@@ -1620,13 +1863,17 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 			buildFannedRow(row1Cards, 0.34, 32)
 			buildFannedRow(row2Cards, 0.70, 52)
 		end
+		GamepadController.EnsureGroup(deckOverlay)
+		GamepadController.FocusFirst(deckOverlay, closeBtn)
 	end
 
 	_keyConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or not _gui or not _gui.Enabled then
+		if not _gui or not _gui.Enabled then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.W then
+		local kc = input.KeyCode
+		if kc == Enum.KeyCode.W or kc == Enum.KeyCode.ButtonY then
+			if gameProcessed and kc == Enum.KeyCode.W then return end
 			_deckVisible = not _deckVisible
 			if _deckVisible then
 				AudioController.PlaySFX("CardSelect", 0.96, 0.4)
@@ -1636,7 +1883,7 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 				AudioController.PlaySFX("CardSelect", 1.08, 0.35)
 				closeDeckView()
 			end
-		elseif _deckVisible and (input.KeyCode == Enum.KeyCode.S or input.KeyCode == Enum.KeyCode.Escape) then
+		elseif _deckVisible and (kc == Enum.KeyCode.S or kc == Enum.KeyCode.Escape or kc == Enum.KeyCode.ButtonB) then
 			AudioController.PlaySFX("CardSelect", 1.08, 0.35)
 			closeDeckView()
 		end
@@ -1683,6 +1930,9 @@ function MapController.PlayMapTransition(nextState: RunMapState)
 		if cc then
 			TweenService:Create(cc, TweenInfo.new(0.6), { TintColor = Color3.fromRGB(255, 232, 208) }):Play()
 		end
+		if _canvas then
+			GamepadController.FocusFirst(_canvas, _firstReachableBtn)
+		end
 	end)
 end
 
@@ -1705,6 +1955,9 @@ function MapController.Show(state: RunMapState)
 		TweenInfo.new(0.38, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out),
 		{ Size = UDim2.fromScale(0.92, 0.94) }
 	):Play()
+	if _canvas then
+		GamepadController.FocusFirst(_canvas, _firstReachableBtn)
+	end
 end
 
 -- Rolls up and removes the physical parchment map completely before Combat (Image 1) begins!

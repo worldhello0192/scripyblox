@@ -1,5 +1,6 @@
 --!strict
 
+local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,6 +15,7 @@ local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
 local DialogueController = require(script.Parent.DialogueController)
+local GamepadController = require(script.Parent.GamepadController)
 
 type ActiveEventSnapshot = GameTypes.ActiveEventSnapshot
 type BlessingId = GameTypes.BlessingId
@@ -504,8 +506,15 @@ function MagicCave3DView.Render(
 		if not res.cavePassed then
 			-- Highlight failing card(s) and expel to map
 			AudioController.PlaySFX("Cancel", 0.65, 0.45)
+			local failReason = if chosenId == "Blood"
+				then "Nem todas as cartas exigiam Sangue"
+				elseif chosenId == "Sigil"
+				then "Nem todas as cartas possuíam um Selo"
+				else "Nem todas as cartas exigiam Ossos"
 			DialogueController.PlaySequence("Voz Misteriosa", CAVE_BLUE_LIGHT, {
 				"Você falhou...",
+				failReason .. ". Eu avisei que seria simples, e ainda assim... patético.",
+				"Volte quando tiver um baralho digno da minha atenção.",
 			}, {
 				voicePitch = 0.52,
 			})
@@ -602,12 +611,14 @@ function MagicCave3DView.Render(
 		rDesc.Parent = rewardGroup
 
 		local absorbHint = Instance.new("TextLabel")
-		absorbHint.Size = UDim2.new(0.6, 0, 0, 24)
+		absorbHint.Size = UDim2.new(0.65, 0, 0, 24)
 		absorbHint.Position = UDim2.fromScale(0.5, 0.74)
 		absorbHint.AnchorPoint = Vector2.new(0.5, 0.5)
 		absorbHint.BackgroundTransparency = 1
 		absorbHint.Font = ThemeConfig.Fonts.Mono
-		absorbHint.Text = "[Clique na tela para absorver a bênção]"
+		absorbHint.Text = if GamepadController.IsConnected()
+			then "[Pressione A/✕ ou clique para absorver a bênção]"
+			else "[Clique na tela para absorver a bênção]"
 		absorbHint.TextColor3 = CAVE_BLUE_LIGHT
 		absorbHint.TextScaled = true
 		absorbHint.ZIndex = 26
@@ -628,23 +639,42 @@ function MagicCave3DView.Render(
 			symBox.Rotation = math.sin(rainbowT * 2.2) * 4.0
 		end)
 
-		_clickConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-			if not waitingClick or gameProcessed or token ~= _runToken then
+		local function absorbBlessing()
+			if not waitingClick or token ~= _runToken then
 				return
 			end
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				waitingClick = false
-				if rbConn then rbConn:Disconnect() end
-				AudioController.PlaySFX("Confirm", 1.24, 0.5)
-				spawnRainbowDissolveBurst(fxLayer, 0.5, 0.52)
-				TweenService:Create(rTitle, TweenInfo.new(0.32), { TextTransparency = 1 }):Play()
-				TweenService:Create(rDesc, TweenInfo.new(0.32), { TextTransparency = 1 }):Play()
-				TweenService:Create(absorbHint, TweenInfo.new(0.25), { TextTransparency = 1 }):Play()
-				TweenService:Create(symSc, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.02 }):Play()
-				task.wait(0.72)
-				if token ~= _runToken then return end
-				MagicCave3DView.Cleanup()
-				onExitDone()
+			waitingClick = false
+			if rbConn then rbConn:Disconnect() end
+			AudioController.PlaySFX("Confirm", 1.24, 0.5)
+			spawnRainbowDissolveBurst(fxLayer, 0.5, 0.52)
+			TweenService:Create(rTitle, TweenInfo.new(0.32), { TextTransparency = 1 }):Play()
+			TweenService:Create(rDesc, TweenInfo.new(0.32), { TextTransparency = 1 }):Play()
+			TweenService:Create(absorbHint, TweenInfo.new(0.25), { TextTransparency = 1 }):Play()
+			TweenService:Create(symSc, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.02 }):Play()
+			task.wait(0.72)
+			if token ~= _runToken then return end
+			DialogueController.PlaySequence("Voz Misteriosa", CAVE_BLUE_LIGHT, {
+				"Hmpf... a sorte sorriu para você desta vez. Não se acostume.",
+			}, {
+				voicePitch = 0.52,
+			})
+			if token ~= _runToken then return end
+			MagicCave3DView.Cleanup()
+			onExitDone()
+		end
+
+		_clickConn = UserInputService.InputBegan:Connect(function(input: InputObject, _gameProcessed: boolean)
+			if not waitingClick or token ~= _runToken then
+				return
+			end
+			if
+				input.UserInputType == Enum.UserInputType.MouseButton1
+				or input.UserInputType == Enum.UserInputType.Touch
+				or input.KeyCode == Enum.KeyCode.ButtonA
+				or input.KeyCode == Enum.KeyCode.Space
+				or input.KeyCode == Enum.KeyCode.Return
+			then
+				absorbBlessing()
 			end
 		end)
 	end
@@ -659,7 +689,16 @@ function MagicCave3DView.Render(
 			TweenService:Create(sc, TweenInfo.new(0.14), { Scale = 1.08 }):Play()
 			AudioController.PlaySFX("Hover", 1.04 + i * 0.05, 0.16)
 		end)
+		btn.SelectionGained:Connect(function()
+			if not canSelect or _busy then return end
+			TweenService:Create(sc, TweenInfo.new(0.14), { Scale = 1.08 }):Play()
+			AudioController.PlaySFX("Hover", 1.04 + i * 0.05, 0.16)
+		end)
 		btn.MouseLeave:Connect(function()
+			if not canSelect or _busy then return end
+			TweenService:Create(sc, TweenInfo.new(0.14), { Scale = 1.0 }):Play()
+		end)
+		btn.SelectionLost:Connect(function()
 			if not canSelect or _busy then return end
 			TweenService:Create(sc, TweenInfo.new(0.14), { Scale = 1.0 }):Play()
 		end)
@@ -706,11 +745,34 @@ function MagicCave3DView.Render(
 		task.wait(0.50)
 		if token ~= _runToken then return end
 
-		DialogueController.ShowPromptBanner("Voz Misteriosa", CAVE_BLUE_LIGHT, "Escolha uma marca: 3 cartas do seu baralho descerão e todas devem ter Sangue, Selo ou Ossos.", {
+		if snap.magicCaveVisitedBefore then
+			DialogueController.PlaySequence("Voz Misteriosa", CAVE_BLUE_LIGHT, {
+				"Você de novo... Não vou desperdiçar meu fôlego explicando as regras outra vez.",
+				"Sangue, Selo ou Ossos: 3 cartas aleatórias do seu baralho. Todas precisam corresponder. Escolha.",
+			}, {
+				voicePitch = 0.52,
+			})
+		else
+			DialogueController.PlaySequence("Voz Misteriosa", CAVE_BLUE_LIGHT, {
+				"Ora, ora... mais um mortal tropeçando na minha caverna. Que ousadia.",
+				"Ouça com atenção, pois não vou me repetir: aqui você escolhe UMA marca. Sangue, Selo ou Ossos.",
+				"Depois que escolher, eu puxarei 3 cartas do SEU baralho. Você não escolhe quais. O destino faz isso por você.",
+				"Se as três carregarem a marca que você apontou, a caverna lhe concederá uma bênção. Uma só carta fora do padrão e você sai de mãos vazias.",
+				"Sangue: custo em Sangue. Selo: qualquer carta com Selo. Ossos: custo em Ossos. Simples, não? Até para você.",
+				"Escolha bem. Ou não... será divertido de qualquer jeito.",
+			}, {
+				voicePitch = 0.52,
+			})
+		end
+		if token ~= _runToken then return end
+
+		DialogueController.ShowPromptBanner("Voz Misteriosa", CAVE_BLUE_LIGHT, "Escolha sua marca, mortal: Sangue, Selo ou Ossos.", {
 			voicePitch = 0.54,
 		})
 		if token ~= _runToken then return end
 		canSelect = true
+		GamepadController.EnsureGroup(root)
+		GamepadController.FocusFirst(root, challengeEntries[1] and challengeEntries[1].btn or nil)
 	end)
 end
 

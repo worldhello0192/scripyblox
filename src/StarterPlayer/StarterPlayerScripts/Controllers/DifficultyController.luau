@@ -4,12 +4,14 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local DifficultyConfig = require(ReplicatedStorage.Shared.Configs.DifficultyConfig)
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
+local GamepadController = require(script.Parent.GamepadController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type DifficultyDefinition = GameTypes.DifficultyDefinition
@@ -35,6 +37,7 @@ type CardVisual = {
 }
 
 local _gui: ScreenGui? = nil
+local _root: Frame? = nil
 local _cards: { CardVisual } = {}
 local _renderConn: RBXScriptConnection? = nil
 local _selecting = false
@@ -276,7 +279,7 @@ local function createTarotCard(parent: Frame, def: DifficultyDefinition, index: 
 		eyeTargetPos = UDim2.fromScale(0.5, 0.5),
 	}
 
-	card.MouseEnter:Connect(function()
+	local function onHoverCard()
 		if _selecting then
 			return
 		end
@@ -288,9 +291,9 @@ local function createTarotCard(parent: Frame, def: DifficultyDefinition, index: 
 			Transparency = 0,
 		}):Play()
 		AudioController.PlaySFX("Hover", 0.9 + index * 0.05, 0.3)
-	end)
+	end
 
-	card.MouseLeave:Connect(function()
+	local function onLeaveCard()
 		if _selecting then
 			return
 		end
@@ -301,7 +304,12 @@ local function createTarotCard(parent: Frame, def: DifficultyDefinition, index: 
 			Thickness = 2,
 			Transparency = 0.25,
 		}):Play()
-	end)
+	end
+
+	card.MouseEnter:Connect(onHoverCard)
+	card.SelectionGained:Connect(onHoverCard)
+	card.MouseLeave:Connect(onLeaveCard)
+	card.SelectionLost:Connect(onLeaveCard)
 
 	card.Activated:Connect(function()
 		if _selecting then
@@ -343,6 +351,8 @@ function DifficultyController.Init(callbacks: { onSelect: (DifficultyId) -> (), 
 	root.BackgroundTransparency = 0.85
 	root.BorderSizePixel = 0
 	root.Parent = gui
+	GamepadController.EnsureGroup(root)
+	_root = root
 
 	local heading = Instance.new("TextLabel")
 	heading.Size = UDim2.new(0.8, 0, 0, 44)
@@ -382,6 +392,13 @@ function DifficultyController.Init(callbacks: { onSelect: (DifficultyId) -> (), 
 		}
 	)
 
+	UserInputService.InputBegan:Connect(function(input: InputObject)
+		if gui.Enabled and not _selecting and (input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.Escape) then
+			AudioController.PlaySFX("Cancel", 1.0, 0.4)
+			_onBack()
+		end
+	end)
+
 	gui.Parent = playerGui
 	_gui = gui
 end
@@ -401,6 +418,9 @@ function DifficultyController.Show()
 	end
 
 	_gui.Enabled = true
+	if _root then
+		GamepadController.FocusFirst(_root, _cards[1] and _cards[1].card or nil)
+	end
 
 	if not _renderConn then
 		_renderConn = RunService.RenderStepped:Connect(function(dt: number)

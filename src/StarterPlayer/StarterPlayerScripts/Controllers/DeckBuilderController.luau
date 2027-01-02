@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local IllustrationCatalog = require(ReplicatedStorage.Shared.Configs.IllustrationCatalog)
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
@@ -10,6 +11,7 @@ local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
+local GamepadController = require(script.Parent.GamepadController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type CardViewHandle = CardView.CardViewHandle
@@ -30,6 +32,7 @@ local MIN_BLOOD_COST = 0
 local MAX_BLOOD_COST = 4
 
 local _gui: ScreenGui? = nil
+local _root: Frame? = nil
 local _drafts: { DraftCard } = {}
 local _cardViews: { CardViewHandle } = {}
 local _offeredPool: { string } = {}
@@ -113,6 +116,7 @@ local function openIllustrationPicker(slotIndex: number)
 	gridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	gridLayout.Parent = _pickerGrid
 
+	local firstPickItem: TextButton? = nil
 	for _, illId in _offeredPool do
 		local ill = IllustrationCatalog.Get(illId)
 		if ill then
@@ -124,6 +128,9 @@ local function openIllustrationPicker(slotIndex: number)
 			item.AutoButtonColor = false
 			item.Parent = _pickerGrid
 			Instance.new("UICorner", item).CornerRadius = UDim.new(0, 4)
+			if not firstPickItem then
+				firstPickItem = item
+			end
 
 			local stroke = Instance.new("UIStroke")
 			stroke.Color = if _pendingIllSelection == illId then ThemeConfig.Colors.CandleAmber else ill.accentColor
@@ -153,20 +160,36 @@ local function openIllustrationPicker(slotIndex: number)
 			species.TextScaled = true
 			species.Parent = item
 
+			local defaultThick = if _pendingIllSelection == illId then 3 else 1.5
+			local defaultCol = if _pendingIllSelection == illId then ThemeConfig.Colors.CandleAmber else ill.accentColor
+			item.SelectionGained:Connect(function()
+				stroke.Color = ThemeConfig.Colors.CandleAmber
+				stroke.Thickness = 3.2
+				AudioController.PlaySFX("Hover", 1.04, 0.16)
+			end)
+			item.SelectionLost:Connect(function()
+				stroke.Color = defaultCol
+				stroke.Thickness = defaultThick
+			end)
 			item.Activated:Connect(function()
 				if _activeSlotForPicker then
-					_drafts[_activeSlotForPicker].illustrationId = illId
+					local slotIdx = _activeSlotForPicker
+					_drafts[slotIdx].illustrationId = illId
 					AudioController.PlaySFX("Confirm", 1.05, 0.4)
 					if _pickerModal then
 						_pickerModal.Visible = false
 					end
 					refreshUI()
+					if _root and _cardViews[slotIdx] then
+						GamepadController.FocusFirst(_root, _cardViews[slotIdx].artButton)
+					end
 				end
 			end)
 		end
 	end
 
 	_pickerModal.Visible = true
+	GamepadController.FocusFirst(_pickerModal, firstPickItem)
 end
 
 local function createStatControlRow(
@@ -217,6 +240,8 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 	root.BackgroundTransparency = 0.85
 	root.BorderSizePixel = 0
 	root.Parent = gui
+	GamepadController.EnsureGroup(root)
+	_root = root
 
 	local title = Instance.new("TextLabel")
 	title.Size = UDim2.new(0.8, 0, 0, 36)
@@ -358,6 +383,7 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 	modal.Active = true
 	modal.ZIndex = 30
 	UIStyleUtil.StyleParchmentPanel(modal, ThemeConfig.Colors.CandleAmber)
+	GamepadController.EnsureGroup(modal)
 	modal.Parent = root
 	_pickerModal = modal
 
@@ -392,10 +418,30 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 			onClick = function()
 				AudioController.PlaySFX("Cancel", 1.0, 0.35)
 				modal.Visible = false
+				if _root and _activeSlotForPicker and _cardViews[_activeSlotForPicker] then
+					GamepadController.FocusFirst(_root, _cardViews[_activeSlotForPicker].artButton)
+				end
 			end,
 		}
 	)
 	cancelPick.ZIndex = 32
+
+	UserInputService.InputBegan:Connect(function(input: InputObject)
+		if not gui.Enabled then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.Escape then
+			AudioController.PlaySFX("Cancel", 1.0, 0.38)
+			if modal.Visible then
+				modal.Visible = false
+				if _root and _activeSlotForPicker and _cardViews[_activeSlotForPicker] then
+					GamepadController.FocusFirst(_root, _cardViews[_activeSlotForPicker].artButton)
+				end
+			else
+				_onBack()
+			end
+		end
+	end)
 
 	gui.Parent = playerGui
 	_gui = gui
@@ -419,6 +465,9 @@ function DeckBuilderController.Show(offeredPool: { string })
 	end
 	refreshUI()
 	_gui.Enabled = true
+	if _root then
+		GamepadController.FocusFirst(_root, _cardViews[1] and _cardViews[1].artButton or nil)
+	end
 end
 
 function DeckBuilderController.Hide()

@@ -148,7 +148,8 @@ function AdminController.Init()
 		gui,
 		"⚙ ADMIN [F8]",
 		UDim2.new(0, 136, 0, 30),
-		UDim2.new(0.015, 68, 0.015, 15),
+		-- Bottom-right corner: keeps the top-left HUD (blood/resources) fully visible
+		UDim2.new(1, -76, 1, -22),
 		{
 			onClick = function()
 				if _panel then

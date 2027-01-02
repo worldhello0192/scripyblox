@@ -491,6 +491,13 @@ function TutorialDialogue.Init(callbacks: {
 
 	introCatcher.Activated:Connect(tryAdvance)
 	UserInputService.InputBegan:Connect(function(input, processed)
+		if not gui.Enabled then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.ButtonA and introCatcher.Visible then
+			tryAdvance()
+			return
+		end
 		if processed then
 			return
 		end
@@ -666,6 +673,10 @@ end
 function TutorialDialogue.ShowConclusion()
 	if _conclusionModal then
 		_conclusionModal.Visible = true
+		local campBtn = _conclusionModal:FindFirstChild("INICIAR CAMPANHAButton") :: GuiObject?
+		if campBtn and campBtn:IsA("GuiButton") then
+			game:GetService("GuiService").SelectedObject = campBtn
+		end
 	end
 end
 

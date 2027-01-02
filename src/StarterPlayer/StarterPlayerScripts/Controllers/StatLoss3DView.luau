@@ -672,6 +672,8 @@ function StatLoss3DView.Render(
 		)
 
 		local choiceT = 0
+		require(script.Parent.GamepadController).EnsureGroup(viewportLayer)
+		require(script.Parent.GamepadController).FocusFirst(viewportLayer, atkBtn)
 		_floatBtnConn = RunService.RenderStepped:Connect(function(dt: number)
 			if token ~= _runToken then
 				return
@@ -919,10 +921,15 @@ function StatLoss3DView.Render(
 	end)
 
 	_clickConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or token ~= _runToken or _busy or not _canClickTomb then
+		if token ~= _runToken or _busy or not _canClickTomb then
 			return
 		end
-		if SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
+		if input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+			AudioController.PlaySFX("Confirm", 0.95, 0.4)
+			task.spawn(runTombSequence)
+			return
+		end
+		if gameProcessed or SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then

@@ -948,6 +948,7 @@ function GreedChest3DView.Render(
 			table.insert(ordered, { card = c, canPick = false })
 		end
 
+		local firstSlot: TextButton? = nil
 		for _, entry in ordered do
 			local card = entry.card
 			local slot = Instance.new("TextButton")
@@ -956,8 +957,12 @@ function GreedChest3DView.Render(
 			slot.Text = ""
 			slot.AutoButtonColor = false
 			slot.Active = entry.canPick
+			slot.Selectable = entry.canPick
 			slot.ZIndex = 13
 			slot.Parent = tray
+			if entry.canPick and not firstSlot then
+				firstSlot = slot
+			end
 
 			local sc = Instance.new("UIScale")
 			sc.Scale = 1
@@ -978,13 +983,17 @@ function GreedChest3DView.Render(
 			})
 
 			if entry.canPick then
-				slot.MouseEnter:Connect(function()
+				local function focusSlot()
 					TweenService:Create(sc, TweenInfo.new(0.14), { Scale = 1.07 }):Play()
 					AudioController.PlaySFX("Hover", 1.05, 0.16)
-				end)
-				slot.MouseLeave:Connect(function()
+				end
+				local function unfocusSlot()
 					TweenService:Create(sc, TweenInfo.new(0.14), { Scale = 1.0 }):Play()
-				end)
+				end
+				slot.MouseEnter:Connect(focusSlot)
+				slot.SelectionGained:Connect(focusSlot)
+				slot.MouseLeave:Connect(unfocusSlot)
+				slot.SelectionLost:Connect(unfocusSlot)
 				slot.Activated:Connect(function()
 					if _busy or CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
 						return
@@ -996,6 +1005,7 @@ function GreedChest3DView.Render(
 					end)
 				end)
 			else
+				slot.Selectable = false
 				local veil = Instance.new("Frame")
 				veil.Size = UDim2.fromScale(1, 1)
 				veil.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
@@ -1015,6 +1025,8 @@ function GreedChest3DView.Render(
 				tag.Parent = veil
 			end
 		end
+		require(script.Parent.GamepadController).EnsureGroup(tray)
+		require(script.Parent.GamepadController).FocusFirst(tray, firstSlot)
 	end
 
 	-- Intro drop + hop animation + dust burst, followed by A Avareza dialogue
@@ -1084,14 +1096,35 @@ function GreedChest3DView.Render(
 		arrowPrompt.Visible = true
 		if refuseBtn then
 			refuseBtn.Visible = true
+			require(script.Parent.GamepadController).EnsureGroup(root)
 		end
 	end)
 
 	_clickConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or token ~= _runToken or _busy or not _canClickChest then
+		if token ~= _runToken or _busy or not _canClickChest then
 			return
 		end
-		if SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
+		if input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+			AudioController.PlaySFX("Confirm", 1.05, 0.38)
+			openCardSacrificePicker()
+			return
+		elseif input.KeyCode == Enum.KeyCode.ButtonB and refuseBtn and refuseBtn.Visible then
+			AudioController.PlaySFX("Cancel", 1.0, 0.38)
+			_canClickChest = false
+			_busy = true
+			arrowPrompt.Visible = false
+			refuseBtn.Visible = false
+			task.spawn(function()
+				sendAction({ action = "DeclineChest" })
+				DialogueController.PlaySequence("A Avareza", GREED_COLOR, {
+					"Medo de perder é o caminho mais curto para ficar sem nada.",
+				}, { voicePitch = 0.72 })
+				GreedChest3DView.Cleanup()
+				onExitDone()
+			end)
+			return
+		end
+		if gameProcessed or SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then

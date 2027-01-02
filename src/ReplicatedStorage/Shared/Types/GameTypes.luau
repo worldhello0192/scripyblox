@@ -130,6 +130,7 @@ export type ActiveEventSnapshot = {
 	caveDrawnCards: { CardInstance }?,
 	cavePassed: boolean?,
 	grantedBlessing: BlessingInfo?,
+	magicCaveVisitedBefore: boolean?,
 }
 
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"

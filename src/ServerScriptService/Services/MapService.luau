@@ -6,6 +6,7 @@ local DifficultyConfig = require(ReplicatedStorage.Shared.Configs.DifficultyConf
 local MapConfig = require(ReplicatedStorage.Shared.Configs.MapConfig)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
+local DeckService = require(script.Parent.DeckService)
 local DifficultyService = require(script.Parent.DifficultyService)
 
 type MapGraph = GameTypes.MapGraph
@@ -45,52 +46,82 @@ end
 
 local function pickBalancedKind(row: number, _sinThemeExclusive: string): MapNodeKind
 	if row == 2 then
-		return if math.random() < 0.55 then "Combat" else "Event"
+		return if math.random() < 0.45 then "Combat" else "Event"
 	elseif row == 3 then
 		local r = math.random()
-		if r < 0.35 then
+		if r < 0.24 then
 			return "Campfire"
-		elseif r < 0.65 then
+		elseif r < 0.48 then
 			return "Shop"
 		else
 			return "Event"
 		end
 	elseif row == 4 then
-		return if math.random() < 0.50 then "Combat" else "ModifiedCombat"
+		local r = math.random()
+		if r < 0.38 then
+			return "Combat"
+		elseif r < 0.72 then
+			return "ModifiedCombat"
+		else
+			return "Event"
+		end
 	elseif row == 5 then
 		local r = math.random()
-		if r < 0.30 then
+		if r < 0.24 then
 			return "Campfire"
-		elseif r < 0.65 then
+		elseif r < 0.48 then
 			return "Shop"
 		else
 			return "Event"
 		end
 	elseif row == 6 then
-		return if math.random() < 0.55 then "ModifiedCombat" else "Event"
+		return if math.random() < 0.45 then "ModifiedCombat" else "Event"
 	elseif row == 7 then
 		local r = math.random()
-		if r < 0.35 then
+		if r < 0.28 then
 			return "Campfire"
-		elseif r < 0.65 then
+		elseif r < 0.56 then
 			return "Shop"
 		else
-			return "Combat"
+			return "Event"
 		end
 	elseif row == 8 then
-		return if math.random() < 0.60 then "ModifiedCombat" else "Event"
+		return if math.random() < 0.55 then "ModifiedCombat" else "Event"
+	elseif row == 9 then
+		return if math.random() < 0.42 then "Combat" else "Event"
+	elseif row == 10 then
+		local r = math.random()
+		if r < 0.32 then
+			return "Campfire"
+		elseif r < 0.62 then
+			return "Shop"
+		else
+			return "Event"
+		end
 	end
 	return "Combat"
 end
 
-local function generateMapGraph(mapIndex: number, sinId: string): MapGraph
+local COMMON_EVENT_LABELS = {
+	"Altar de Sacrifício",
+	"Fusão",
+	"Mandíbula Trituradora",
+	"Marca Sombria",
+	"Prova da Tumba",
+	"Escolha 3 Cartas",
+	"Evento de Sangue",
+}
+
+local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCave: boolean?): MapGraph
 	local theme = MapConfig.Get(sinId) or MapConfig.Get("Sloth") :: any
 	local nodes: { [string]: MapNode } = {}
 	local nodeOrder: { string } = {}
 
-	-- Extended 9-row branching path (18 nodes, 7 encounters before Boss) so players can grow their deck
+	-- Extended 11-row branching path (9 encounters before Boss) so players encounter rich events & build their deck
 	local rowLayouts = {
 		{ cols = { 2 } },
+		{ cols = { 1, 3 } },
+		{ cols = { 1, 2, 3 } },
 		{ cols = { 1, 3 } },
 		{ cols = { 1, 2, 3 } },
 		{ cols = { 1, 3 } },
@@ -105,6 +136,7 @@ local function generateMapGraph(mapIndex: number, sinId: string): MapGraph
 
 	for rowIdx, layout in rowLayouts do
 		local ids: { string } = {}
+		local usedRowEventLabels: { [string]: boolean } = {}
 		for _, colIdx in layout.cols do
 			local id = `r{rowIdx}_c{colIdx}`
 			local kind: MapNodeKind = "Combat"
@@ -119,15 +151,26 @@ local function generateMapGraph(mapIndex: number, sinId: string): MapGraph
 			else
 				kind = pickBalancedKind(rowIdx, theme.exclusiveEvent)
 				if kind == "Event" then
-					if math.random() < 0.42 then
+					if math.random() < 0.28 then
 						if sinId == "Greed" then
 							label = if math.random() < 0.5 then "Baú Trancado" else "Pedágio do Mineiro"
 						else
 							label = theme.exclusiveEvent
 						end
 					else
-						local generalLabels = { "Escolha 3 Cartas", "Evento de Sangue", "Caverna Mágica", KIND_LABELS[kind] }
-						label = generalLabels[math.random(1, #generalLabels)]
+						local generalLabels = table.clone(COMMON_EVENT_LABELS)
+						if not excludeMagicCave then
+							table.insert(generalLabels, "Caverna Mágica")
+						end
+						local fresh: { string } = {}
+						for _, candidate in generalLabels do
+							if not usedRowEventLabels[candidate] then
+								table.insert(fresh, candidate)
+							end
+						end
+						local pickPool = if #fresh > 0 then fresh else generalLabels
+						label = pickPool[math.random(1, #pickPool)]
+						usedRowEventLabels[label] = true
 					end
 				else
 					label = KIND_LABELS[kind]
@@ -194,10 +237,11 @@ function MapService.InitRun(player: Player): RunMapState
 	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
 	local startCandles = if diffDef then diffDef.modifiers.startingCandles else 2
 
+	local excludeCave = #DeckService.GetBlessings(player) >= 4
 	local state: RunMapState = {
 		mapOrder = order,
 		currentMapIndex = 1,
-		currentMap = generateMapGraph(1, order[1]),
+		currentMap = generateMapGraph(1, order[1], excludeCave),
 		runCompleted = false,
 		candles = startCandles,
 		maxCandles = startCandles,
@@ -263,7 +307,8 @@ function MapService.CompleteCurrentNode(player: Player): (boolean, { advancedMap
 		if state.currentMapIndex < #state.mapOrder then
 			state.currentMapIndex += 1
 			local nextSin = state.mapOrder[state.currentMapIndex]
-			state.currentMap = generateMapGraph(state.currentMapIndex, nextSin)
+			local excludeCave = #DeckService.GetBlessings(player) >= 4
+			state.currentMap = generateMapGraph(state.currentMapIndex, nextSin, excludeCave)
 			_prevNodeIds[player.UserId] = state.currentMap.currentNodeId
 			advancedMap = true
 		else
@@ -313,6 +358,18 @@ function MapService.ClearPlayer(player: Player)
 	_prevNodeIds[player.UserId] = nil
 end
 
+function MapService.ScrubMagicCaveNodes(player: Player)
+	local state = _runs[player.UserId]
+	if not state then
+		return
+	end
+	for _, node in state.currentMap.nodes do
+		if node.kind == "Event" and not node.visited and node.label == "Caverna Mágica" then
+			node.label = COMMON_EVENT_LABELS[math.random(1, #COMMON_EVENT_LABELS)]
+		end
+	end
+end
+
 function MapService.AdminJumpToSin(player: Player, sinId: string): RunMapState?
 	local state = _runs[player.UserId]
 	if not state then
@@ -323,8 +380,9 @@ function MapService.AdminJumpToSin(player: Player, sinId: string): RunMapState?
 	if not targetIdx then
 		return nil
 	end
+	local excludeCave = #DeckService.GetBlessings(player) >= 4
 	state.currentMapIndex = targetIdx
-	state.currentMap = generateMapGraph(targetIdx, sinId)
+	state.currentMap = generateMapGraph(targetIdx, sinId, excludeCave)
 	state.runCompleted = false
 	_prevNodeIds[player.UserId] = state.currentMap.currentNodeId
 	return state

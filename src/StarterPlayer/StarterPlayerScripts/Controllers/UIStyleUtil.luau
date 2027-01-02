@@ -85,7 +85,7 @@ function UIStyleUtil.CreateActionButton(
 
 	local hoverTweenInfo = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
-	button.MouseEnter:Connect(function()
+	local function applyHoverVisual()
 		TweenService:Create(scale, hoverTweenInfo, { Scale = 1.05 }):Play()
 		TweenService:Create(button, hoverTweenInfo, {
 			BackgroundColor3 = ThemeConfig.Colors.WarmWood,
@@ -98,9 +98,9 @@ function UIStyleUtil.CreateActionButton(
 		if callbacks and callbacks.onHover then
 			callbacks.onHover()
 		end
-	end)
+	end
 
-	button.MouseLeave:Connect(function()
+	local function applyIdleVisual()
 		TweenService:Create(scale, hoverTweenInfo, { Scale = 1 }):Play()
 		TweenService:Create(button, hoverTweenInfo, {
 			BackgroundColor3 = ThemeConfig.Colors.DarkWood,
@@ -110,7 +110,12 @@ function UIStyleUtil.CreateActionButton(
 			Color = ThemeConfig.Colors.AgedPaperDark,
 			Transparency = 0.35,
 		}):Play()
-	end)
+	end
+
+	button.MouseEnter:Connect(applyHoverVisual)
+	button.SelectionGained:Connect(applyHoverVisual)
+	button.MouseLeave:Connect(applyIdleVisual)
+	button.SelectionLost:Connect(applyIdleVisual)
 
 	button.Activated:Connect(function()
 		TweenService:Create(scale, TweenInfo.new(0.08, Enum.EasingStyle.Quad), { Scale = 0.97 }):Play()

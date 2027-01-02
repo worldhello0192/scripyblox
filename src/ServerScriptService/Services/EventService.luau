@@ -46,12 +46,14 @@ export type ActiveEventState = {
 	caveDrawnCards: { CardInstance }?,
 	cavePassed: boolean?,
 	grantedBlessing: BlessingInfo?,
+	magicCaveVisitedBefore: boolean?,
 }
 
 local EventService = {}
 
 local _activeEvents: { [number]: ActiveEventState } = {}
 local _lastNegativeCount: { [number]: number } = {}
+local _visitedMagicCave: { [number]: boolean } = {}
 
 local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 	Campfire = {
@@ -160,6 +162,7 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 		caveDrawnCards = state.caveDrawnCards,
 		cavePassed = state.cavePassed,
 		grantedBlessing = state.grantedBlessing,
+		magicCaveVisitedBefore = state.magicCaveVisitedBefore,
 	}
 end
 
@@ -217,7 +220,12 @@ local function pickGeneralEventKind(player: Player): EventKind
 
 	local candidates: { { kind: EventKind, weight: number } } = {
 		{ kind = "SacrificeSigil", weight = 25 },
+		{ kind = "PickThreeCards", weight = 20 },
+		{ kind = "CostCardChoice", weight = 20 },
 	}
+	if #DeckService.GetBlessings(player) < 4 then
+		table.insert(candidates, { kind = "MagicCave", weight = 18 })
+	end
 	if canOfferMerge then
 		table.insert(candidates, { kind = "Merge", weight = 25 })
 	end
@@ -256,6 +264,12 @@ local SIN_EXCLUSIVE_EVENT: { [string]: EventKind } = {
 }
 
 local SIN_EXCLUSIVE_BY_LABEL: { [string]: EventKind } = {
+	["Altar de Sacrifício"] = "SacrificeSigil",
+	["Altar do Sacrifício"] = "SacrificeSigil",
+	["Fusão"] = "Merge",
+	["Mandíbula Trituradora"] = "Shred",
+	["Prova da Tumba"] = "StatLoss",
+	["Marca Sombria"] = "NegativeSigil",
 	["Banco de Musgo"] = "MossBank",
 	["Mesa do Banquete"] = "BanquetTable",
 	["Espelho d'Água"] = "WaterMirror",
@@ -360,6 +374,11 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
 	local resMult = if diffDef then diffDef.modifiers.resourceMultiplier else 1.0
 
+	local caveVisitedBefore = (_visitedMagicCave[player.UserId] == true)
+	if kind == "MagicCave" then
+		_visitedMagicCave[player.UserId] = true
+	end
+
 	local deck = DeckService.GetDeckState(player)
 	local playerGold = if deck then deck.gold else 10
 	local meta = EVENT_META[kind]
@@ -375,6 +394,7 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 		minerTollAmount = if kind == "MinerToll" then computeProportionalToll(playerGold) else nil,
 		pickThreeChoices = if kind == "PickThreeCards" then buildPickThreePool() else nil,
 		costCardSlots = if kind == "CostCardChoice" then buildCostCardSlots() else nil,
+		magicCaveVisitedBefore = if kind == "MagicCave" then caveVisitedBefore else nil,
 	}
 
 	_activeEvents[player.UserId] = state
@@ -393,6 +413,11 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 	local diffDef = if diffSession then DifficultyConfig.Get(diffSession.difficultyId) else nil
 	local resMult = if diffDef then diffDef.modifiers.resourceMultiplier else 1.0
 
+	local caveVisitedBefore = (_visitedMagicCave[player.UserId] == true)
+	if exactKind == "MagicCave" then
+		_visitedMagicCave[player.UserId] = true
+	end
+
 	local deck = DeckService.GetDeckState(player)
 	local playerGold = if deck then deck.gold else 10
 	local state: ActiveEventState = {
@@ -407,6 +432,7 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 		minerTollAmount = if exactKind == "MinerToll" then computeProportionalToll(playerGold) else nil,
 		pickThreeChoices = if exactKind == "PickThreeCards" then buildPickThreePool() else nil,
 		costCardSlots = if exactKind == "CostCardChoice" then buildCostCardSlots() else nil,
+		magicCaveVisitedBefore = if exactKind == "MagicCave" then caveVisitedBefore else nil,
 	}
 
 	_activeEvents[player.UserId] = state
@@ -1017,10 +1043,25 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			state.cavePassed = passed
 			state.completed = true
 			if passed then
-				local blessing = CAVE_BLESSINGS[math.random(1, #CAVE_BLESSINGS)]
-				DeckService.AddBlessing(player, blessing.id)
-				state.grantedBlessing = blessing
-				state.resultMessage = `{blessing.name} absorvida no seu baralho!`
+				local owned = DeckService.GetBlessings(player)
+				local remaining: { BlessingInfo } = {}
+				for _, b in CAVE_BLESSINGS do
+					if table.find(owned, b.id) == nil then
+						table.insert(remaining, b)
+					end
+				end
+				if #remaining > 0 then
+					local blessing = remaining[math.random(1, #remaining)]
+					DeckService.AddBlessing(player, blessing.id)
+					state.grantedBlessing = blessing
+					state.resultMessage = `{blessing.name} absorvida no seu baralho!`
+					if #DeckService.GetBlessings(player) >= #CAVE_BLESSINGS then
+						MapService.ScrubMagicCaveNodes(player)
+					end
+				else
+					state.grantedBlessing = nil
+					state.resultMessage = "Você já possui todas as bênçãos da caverna."
+				end
 			else
 				state.grantedBlessing = nil
 				state.resultMessage = "Você falhou..."
@@ -1106,9 +1147,14 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 	return false, "Ação não suportada neste evento."
 end
 
+function EventService.ResetRunFlags(player: Player)
+	_visitedMagicCave[player.UserId] = nil
+end
+
 function EventService.ClearPlayer(player: Player)
 	_activeEvents[player.UserId] = nil
 	_lastNegativeCount[player.UserId] = nil
+	_visitedMagicCave[player.UserId] = nil
 end
 
 return EventService

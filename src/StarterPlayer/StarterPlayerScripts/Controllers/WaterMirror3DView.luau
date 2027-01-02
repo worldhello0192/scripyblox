@@ -638,15 +638,19 @@ function WaterMirror3DView.Render(
 				end
 			end)
 
-			btn.MouseEnter:Connect(function()
+			local function focusSlot()
 				if picked or token ~= _runToken then return end
 				TweenService:Create(sc, TweenInfo.new(0.14), { Scale = 1.07 }):Play()
 				AudioController.PlaySFX("Hover", 1.06, 0.18)
-			end)
-			btn.MouseLeave:Connect(function()
+			end
+			local function unfocusSlot()
 				if picked or token ~= _runToken then return end
 				TweenService:Create(sc, TweenInfo.new(0.14), { Scale = 1.0 }):Play()
-			end)
+			end
+			btn.MouseEnter:Connect(focusSlot)
+			btn.SelectionGained:Connect(focusSlot)
+			btn.MouseLeave:Connect(unfocusSlot)
+			btn.SelectionLost:Connect(unfocusSlot)
 
 			btn.Activated:Connect(function()
 				if picked or token ~= _runToken then
@@ -828,6 +832,8 @@ function WaterMirror3DView.Render(
 				end)
 			end)
 		end
+		require(script.Parent.GamepadController).EnsureGroup(fxLayer)
+		require(script.Parent.GamepadController).FocusFirst(fxLayer, items[1] and items[1].btn or nil)
 	end
 
 	-- Opening Envy dialogue when entering the Water Mirror event
@@ -849,10 +855,15 @@ function WaterMirror3DView.Render(
 	end)
 
 	_clickConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or token ~= _runToken or _busy or not _canClickMirror then
+		if token ~= _runToken or _busy or not _canClickMirror then
 			return
 		end
-		if SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
+		if input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+			AudioController.PlaySFX("Confirm", 1.05, 0.4)
+			task.spawn(openMirrorSelection)
+			return
+		end
+		if gameProcessed or SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then

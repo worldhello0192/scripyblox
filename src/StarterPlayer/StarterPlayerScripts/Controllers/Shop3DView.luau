@@ -254,7 +254,7 @@ function Shop3DView.Render(
 	_inspectorLabel = inspLbl
 	updateInspectorFor(nil, snap.gold)
 
-	UIStyleUtil.CreateActionButton(stageContainer, "SAIR DA LOJA", UDim2.new(0, 172, 0, 44), UDim2.new(0.90, 0, 0.93, 0), {
+	local exitBtn = UIStyleUtil.CreateActionButton(stageContainer, "SAIR DA LOJA", UDim2.new(0, 172, 0, 44), UDim2.new(0.90, 0, 0.93, 0), {
 		onHover = function() AudioController.PlaySFX("Hover", 0.95, 0.25) end,
 		onClick = function()
 			AudioController.PlaySFX("Confirm", 1.0, 0.4)
@@ -267,6 +267,7 @@ function Shop3DView.Render(
 			end
 		end,
 	})
+	exitBtn.Selectable = false
 
 	-- Build 3D physical cards on ShopSlot_1..8
 	if shop and cardsFolder and snap.shopOffers then
@@ -384,13 +385,16 @@ function Shop3DView.Render(
 	end
 
 	local currentGold = snap.gold
-	_hoverConn = RunService.RenderStepped:Connect(function()
-		if not stageContainer.Visible or _buying then
-			return
+	local padIdx = 1
+	for idx, it in _cards do
+		if not it.offer.purchased then
+			padIdx = idx
+			break
 		end
-		local pos = UserInputService:GetMouseLocation()
-		local hitIdx = raycastShopCard(pos)
-		if hitIdx ~= _hoveredIdx then
+	end
+
+	local function applyHoverToIndex(targetIdx: number?)
+		if targetIdx ~= _hoveredIdx then
 			if _hoveredIdx and _cards[_hoveredIdx] then
 				local prev = _cards[_hoveredIdx]
 				prev.hovered = false
@@ -398,9 +402,9 @@ function Shop3DView.Render(
 					TweenService:Create(prev.part, TweenInfo.new(0.14), { CFrame = prev.baseCFrame }):Play()
 				end
 			end
-			_hoveredIdx = hitIdx
-			if hitIdx and _cards[hitIdx] then
-				local cur = _cards[hitIdx]
+			_hoveredIdx = targetIdx
+			if targetIdx and _cards[targetIdx] then
+				local cur = _cards[targetIdx]
 				cur.hovered = true
 				if cur.part.Parent then
 					TweenService:Create(cur.part, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
@@ -413,31 +417,10 @@ function Shop3DView.Render(
 				updateInspectorFor(nil, currentGold)
 			end
 		end
-	end)
+	end
 
-	_clickConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or not stageContainer.Visible or _buying then
-			return
-		end
-		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
-			return
-		end
-		if SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
-			return
-		end
-		local pos = UserInputService:GetMouseLocation()
-		local pg = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
-		if pg then
-			local inset = GuiService:GetGuiInset()
-			for _, obj in pg:GetGuiObjectsAtPosition(pos.X - inset.X, pos.Y - inset.Y) do
-				if obj:IsDescendantOf(stageContainer) and obj:IsA("GuiButton") and obj.Visible then
-					return
-				end
-			end
-		end
-
-		local hitIdx = raycastShopCard(pos)
-		if not hitIdx or not _cards[hitIdx] then
+	local function tryBuyCardAt(hitIdx: number?)
+		if not hitIdx or not _cards[hitIdx] or _buying then
 			return
 		end
 		local item = _cards[hitIdx]
@@ -470,6 +453,69 @@ function Shop3DView.Render(
 		if nextSnap then
 			Shop3DView.Render(stageContainer, nextSnap, sendAction, onExitDone)
 		end
+	end
+
+	_hoverConn = RunService.RenderStepped:Connect(function()
+		if not stageContainer.Visible or _buying then
+			return
+		end
+		if string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad" then
+			applyHoverToIndex(padIdx)
+			return
+		end
+		local pos = UserInputService:GetMouseLocation()
+		local hitIdx = raycastShopCard(pos)
+		applyHoverToIndex(hitIdx)
+	end)
+
+	_clickConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if not stageContainer.Visible or _buying then
+			return
+		end
+		local kc = input.KeyCode
+		if kc == Enum.KeyCode.ButtonB then
+			AudioController.PlaySFX("Confirm", 1.0, 0.4)
+			sendAction({ action = "Leave" })
+			Shop3DView.Cleanup()
+			onExitDone()
+			return
+		elseif kc == Enum.KeyCode.ButtonA and not gameProcessed then
+			tryBuyCardAt(padIdx)
+			return
+		elseif #_cards > 0 and (kc == Enum.KeyCode.DPadLeft or kc == Enum.KeyCode.DPadRight or kc == Enum.KeyCode.DPadUp or kc == Enum.KeyCode.DPadDown or kc == Enum.KeyCode.ButtonL1 or kc == Enum.KeyCode.ButtonR1) then
+			local delta = if kc == Enum.KeyCode.DPadLeft or kc == Enum.KeyCode.ButtonL1
+				then -1
+				elseif kc == Enum.KeyCode.DPadRight or kc == Enum.KeyCode.ButtonR1
+				then 1
+				elseif kc == Enum.KeyCode.DPadUp
+				then -4
+				else 4
+			padIdx = ((padIdx - 1 + delta) % #_cards) + 1
+			applyHoverToIndex(padIdx)
+			return
+		end
+		if gameProcessed then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		if SeloJournalController.IsBlockingClick() or CardView.HasHoveredSelo() then
+			return
+		end
+		local pos = UserInputService:GetMouseLocation()
+		local pg = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		if pg then
+			local inset = GuiService:GetGuiInset()
+			for _, obj in pg:GetGuiObjectsAtPosition(pos.X - inset.X, pos.Y - inset.Y) do
+				if obj:IsDescendantOf(stageContainer) and obj:IsA("GuiButton") and obj.Visible then
+					return
+				end
+			end
+		end
+
+		local hitIdx = raycastShopCard(pos)
+		tryBuyCardAt(hitIdx)
 	end)
 end
 

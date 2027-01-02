@@ -110,23 +110,65 @@ local function resolveAnchorCFrame(): CFrame
 	return CFrame.lookAt(Vector3.new(0, 6.2, 5.6), Vector3.new(0, 3.8, -1.2))
 end
 
-local function hideLocalCharacter(character: Model)
-	for _, desc in character:GetDescendants() do
-		if desc:IsA("BasePart") or desc:IsA("Decal") then
-			desc.LocalTransparencyModifier = 1
+local function concealInstance(desc: Instance)
+	if desc:IsA("BasePart") then
+		desc.LocalTransparencyModifier = 1
+		desc.Transparency = 1
+	elseif desc:IsA("Decal") then
+		desc.Transparency = 1
+	end
+end
+
+local _concealConn: RBXScriptConnection? = nil
+local _childAddedConn: RBXScriptConnection? = nil
+local _concealTimer = 0
+
+local function parkCharacterRoot(character: Model)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		if not root.Anchored then
+			root.Anchored = true
+		end
+		if root.Position.Y > -15 then
+			root.CFrame = CFrame.new(0, -45, 0)
 		end
 	end
+end
+
+-- Hides the avatar for good: also catches accessories/clothes that load AFTER the character spawns
+-- (the cause of the "avatar visible at the table" bug) and re-applies periodically.
+local function hideLocalCharacter(character: Model)
+	if _concealConn then
+		_concealConn:Disconnect()
+		_concealConn = nil
+	end
+	if _childAddedConn then
+		_childAddedConn:Disconnect()
+		_childAddedConn = nil
+	end
+	for _, desc in character:GetDescendants() do
+		concealInstance(desc)
+	end
+	_concealConn = character.DescendantAdded:Connect(concealInstance)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.WalkSpeed = 0
 		humanoid.JumpPower = 0
 		humanoid.JumpHeight = 0
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	end
-	local root = character:FindFirstChild("HumanoidRootPart")
-	if root and root:IsA("BasePart") then
-		root.Anchored = true
-		root.CFrame = CFrame.new(0, -25, 0)
-	end
+	parkCharacterRoot(character)
+	_childAddedConn = character.ChildAdded:Connect(function(child: Instance)
+		if child:IsA("Accessory") or child:IsA("Model") then
+			task.defer(function()
+				for _, d in child:GetDescendants() do
+					concealInstance(d)
+				end
+			end)
+		elseif child.Name == "HumanoidRootPart" then
+			parkCharacterRoot(character)
+		end
+	end)
 end
 
 function CameraController.ApplySettings(settings: PlayerSettings)
@@ -249,6 +291,17 @@ function CameraController.Start()
 	end)
 
 	RunService:BindToRenderStep(RENDER_KEY, CAMERA_PRIORITY, function(dt: number)
+		_concealTimer -= dt
+		if _concealTimer <= 0 then
+			_concealTimer = 0.35
+			local ch = Players.LocalPlayer.Character
+			if ch then
+				for _, d in ch:GetDescendants() do
+					concealInstance(d)
+				end
+				parkCharacterRoot(ch)
+			end
+		end
 		local camera = Workspace.CurrentCamera
 		if not camera then
 			return

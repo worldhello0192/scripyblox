@@ -16,6 +16,7 @@ local AudioController = require(script.Parent.AudioController)
 local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
 local DialogueController = require(script.Parent.DialogueController)
+local GamepadController = require(script.Parent.GamepadController)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
@@ -599,10 +600,14 @@ function Moss3DView.Render(
 	end)
 
 	_clickConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or not stageContainer.Visible or _busy or snap.completed then
+		if not stageContainer.Visible or _busy or snap.completed then
 			return
 		end
-		if SeloJournalController.IsBlockingClick() then
+		if input.KeyCode == Enum.KeyCode.ButtonA and not gameProcessed then
+			task.spawn(triggerRest)
+			return
+		end
+		if gameProcessed or SeloJournalController.IsBlockingClick() then
 			return
 		end
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
@@ -638,7 +643,10 @@ function Moss3DView.Render(
 			if header.Parent then header.Visible = true end
 			if restBtn.Parent then restBtn.Visible = true end
 			_busy = false
+			GamepadController.FocusFirst(stageContainer, restBtn)
 		end)
+	elseif not snap.completed then
+		GamepadController.FocusFirst(stageContainer, restBtn)
 	end
 end
 

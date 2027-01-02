@@ -17,6 +17,7 @@ local CameraController = require(script.Parent.CameraController)
 local CardView = require(script.Parent.CardView)
 local CostCardChoiceView = require(script.Parent.CostCardChoiceView)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
+local GamepadController = require(script.Parent.GamepadController)
 local GreedChest3DView = require(script.Parent.GreedChest3DView)
 local MagicCave3DView = require(script.Parent.MagicCave3DView)
 local Merge3DView = require(script.Parent.Merge3DView)
@@ -282,19 +283,28 @@ end
 local function bindCampfireKeys()
 	disconnectCampfireKeys()
 	_campfireInputConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or not _gui or not _gui.Enabled or not _campfireStage or not _campfireStage.Visible then
+		if not _gui or not _gui.Enabled or not _campfireStage or not _campfireStage.Visible then
 			return
 		end
 		local snap = _currentCampfireSnap
 		if not snap or snap.completed or (snap.campfireAttempt or 0) > 0 then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.S then
+		local kc = input.KeyCode
+		if kc == Enum.KeyCode.DPadDown then kc = Enum.KeyCode.S elseif kc == Enum.KeyCode.DPadUp then kc = Enum.KeyCode.W end
+		if gameProcessed and kc ~= Enum.KeyCode.W and kc ~= Enum.KeyCode.S then
+			return
+		end
+		if kc == Enum.KeyCode.S then
 			setCampfireDeckPickView(true)
 			AudioController.PlaySFX("Hover", 1.0, 0.25)
-		elseif input.KeyCode == Enum.KeyCode.W then
+			if _campfireDeckSpread then
+				GamepadController.FocusFirst(_campfireDeckSpread)
+			end
+		elseif kc == Enum.KeyCode.W or (kc == Enum.KeyCode.ButtonB and _campfirePickingMode) then
 			setCampfireDeckPickView(false)
 			AudioController.PlaySFX("Hover", 0.95, 0.25)
+			GamepadController.FocusFirst(_campfireStage)
 		end
 	end)
 end
@@ -501,368 +511,7 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 	end
 end
 
-local function renderEvent(snap: ActiveEventSnapshot)
-	if snap.kind == "Campfire" then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		PickThreeCardsView.Cleanup()
-		CostCardChoiceView.Cleanup()
-		MagicCave3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		if _dioramaStage then _dioramaStage.Visible = false end
-		renderCampfireEvent(snap)
-		return
-	end
-
-	disconnectCampfireKeys()
-	setCampfireDioramaVisible(false)
-	clearCampfire3DCard()
-	if _campfireStage then _campfireStage.Visible = false end
-
-	if snap.kind == "Shop" and _dioramaStage and _panel then
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		PickThreeCardsView.Cleanup()
-		CostCardChoiceView.Cleanup()
-		MagicCave3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		Shop3DView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "SacrificeSigil" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		PickThreeCardsView.Cleanup()
-		CostCardChoiceView.Cleanup()
-		MagicCave3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		Altar3DView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "Merge" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		PickThreeCardsView.Cleanup()
-		CostCardChoiceView.Cleanup()
-		MagicCave3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		Merge3DView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "BanquetTable" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		PickThreeCardsView.Cleanup()
-		CostCardChoiceView.Cleanup()
-		MagicCave3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		Banquet3DView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "MossBank" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Merge3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		PickThreeCardsView.Cleanup()
-		CostCardChoiceView.Cleanup()
-		MagicCave3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		Moss3DView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "Shred" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		PickThreeCardsView.Cleanup()
-		CostCardChoiceView.Cleanup()
-		MagicCave3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		Shred3DView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "NegativeSigil" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		PickThreeCardsView.Cleanup()
-		CostCardChoiceView.Cleanup()
-		MagicCave3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		NegativeSigilView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "StatLoss" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		Shred3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		StatLoss3DView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "WaterMirror" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		Shred3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		StatLoss3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		WaterMirror3DView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "GreedChest" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		GreedChest3DView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "MinerToll" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		MinerToll3DView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "PickThreeCards" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		CostCardChoiceView.Cleanup()
-		MagicCave3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		PickThreeCardsView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "CostCardChoice" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		PickThreeCardsView.Cleanup()
-		MagicCave3DView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		CostCardChoiceView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
-	if snap.kind == "MagicCave" and _dioramaStage and _panel then
-		Shop3DView.Cleanup()
-		Altar3DView.Cleanup()
-		Banquet3DView.Cleanup()
-		Moss3DView.Cleanup()
-		Merge3DView.Cleanup()
-		NegativeSigilView.Cleanup()
-		Shred3DView.Cleanup()
-		StatLoss3DView.Cleanup()
-		WaterMirror3DView.Cleanup()
-		GreedChest3DView.Cleanup()
-		MinerToll3DView.Cleanup()
-		PickThreeCardsView.Cleanup()
-		CostCardChoiceView.Cleanup()
-		DesertSceneryController.SetActive(false)
-		SlothSceneryController.SetActive(false)
-		_panel.Visible = false
-		setCombatPropsHiddenForCampfire(true)
-		MagicCave3DView.Render(_dioramaStage, snap, sendAction, function()
-			EventController.Hide()
-			_onDone()
-		end)
-		return
-	end
-
+local function cleanupAllEventViews()
 	Shop3DView.Cleanup()
 	Altar3DView.Cleanup()
 	Banquet3DView.Cleanup()
@@ -877,6 +526,78 @@ local function renderEvent(snap: ActiveEventSnapshot)
 	PickThreeCardsView.Cleanup()
 	CostCardChoiceView.Cleanup()
 	MagicCave3DView.Cleanup()
+end
+
+local function renderEvent(snap: ActiveEventSnapshot)
+	GamepadController.SetManualContext(if snap.kind == "Shop" then "Shop" elseif snap.kind == "Campfire" then "Campfire" else "Event")
+	cleanupAllEventViews()
+	DesertSceneryController.SetActive(false)
+	SlothSceneryController.SetActive(false)
+
+	if snap.kind == "Campfire" then
+		if _dioramaStage then _dioramaStage.Visible = false end
+		renderCampfireEvent(snap)
+		if _campfireStage then
+			GamepadController.FocusFirst(_campfireStage)
+		end
+		return
+	end
+
+	disconnectCampfireKeys()
+	setCampfireDioramaVisible(false)
+	clearCampfire3DCard()
+	if _campfireStage then _campfireStage.Visible = false end
+
+	if _dioramaStage and _panel then
+		local exitCb = function()
+			EventController.Hide()
+			_onDone()
+		end
+		if snap.kind == "Shop" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			Shop3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "SacrificeSigil" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			Altar3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "Merge" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			Merge3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "BanquetTable" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			Banquet3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "MossBank" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			Moss3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "Shred" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			Shred3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "NegativeSigil" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			NegativeSigilView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "StatLoss" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			StatLoss3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "WaterMirror" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			WaterMirror3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "GreedChest" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			GreedChest3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "MinerToll" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			MinerToll3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "PickThreeCards" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			PickThreeCardsView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "CostCardChoice" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			CostCardChoiceView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		elseif snap.kind == "MagicCave" then
+			_panel.Visible = false; setCombatPropsHiddenForCampfire(true)
+			MagicCave3DView.Render(_dioramaStage, snap, sendAction, exitCb); return
+		end
+	end
+
 	if _dioramaStage then _dioramaStage.Visible = false end
 	setCombatPropsHiddenForCampfire(false)
 	if _panel then _panel.Visible = true end
@@ -1217,22 +938,11 @@ function EventController.Show(snap: ActiveEventSnapshot)
 end
 
 function EventController.Hide()
+	GamepadController.SetManualContext(nil)
+	GamepadController.ClearFocus()
 	disconnectCampfireKeys()
 	clearCampfire3DCard()
-	Shop3DView.Cleanup()
-	Altar3DView.Cleanup()
-	Banquet3DView.Cleanup()
-	Moss3DView.Cleanup()
-	Merge3DView.Cleanup()
-	NegativeSigilView.Cleanup()
-	Shred3DView.Cleanup()
-	StatLoss3DView.Cleanup()
-	WaterMirror3DView.Cleanup()
-	GreedChest3DView.Cleanup()
-	MinerToll3DView.Cleanup()
-	PickThreeCardsView.Cleanup()
-	CostCardChoiceView.Cleanup()
-	MagicCave3DView.Cleanup()
+	cleanupAllEventViews()
 	setCampfireDioramaVisible(false)
 	setCombatPropsHiddenForCampfire(false)
 	CameraController.SetMode("TableCombat")

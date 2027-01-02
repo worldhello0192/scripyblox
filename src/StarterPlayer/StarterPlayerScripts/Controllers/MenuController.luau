@@ -3,10 +3,12 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local AudioController = require(script.Parent.AudioController)
 local DesertSceneryController = require(script.Parent.DesertSceneryController)
+local GamepadController = require(script.Parent.GamepadController)
 local SlothSceneryController = require(script.Parent.SlothSceneryController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
@@ -15,6 +17,9 @@ local MenuController = {}
 local _gui: ScreenGui? = nil
 local _root: Frame? = nil
 local _creditsModal: Frame? = nil
+local _playBtn: TextButton? = nil
+local _creditsBtn: TextButton? = nil
+local _creditsCloseBtn: TextButton? = nil
 local _callbacks: {
 	onPlay: () -> (),
 	onTutorial: () -> (),
@@ -70,11 +75,16 @@ local function buildCreditsModal(parent: Frame)
 			onClick = function()
 				AudioController.PlaySFX("Cancel", 1.0, 0.35)
 				modal.Visible = false
+				if _root then
+					GamepadController.FocusFirst(_root, _creditsBtn)
+				end
 			end,
 		}
 	)
 	closeBtn.ZIndex = 22
+	_creditsCloseBtn = closeBtn
 
+	GamepadController.EnsureGroup(modal)
 	modal.Parent = parent
 	_creditsModal = modal
 end
@@ -98,6 +108,7 @@ function MenuController.Init(callbacks: { onPlay: () -> (), onTutorial: () -> ()
 	leftPanel.Position = UDim2.new(0.06, 0, 0.5, 0)
 	leftPanel.AnchorPoint = Vector2.new(0, 0.5)
 	UIStyleUtil.StyleParchmentPanel(leftPanel, ThemeConfig.Colors.AgedPaperDark)
+	GamepadController.EnsureGroup(leftPanel)
 	leftPanel.Parent = root
 
 	local title = Instance.new("TextLabel")
@@ -133,7 +144,7 @@ function MenuController.Init(callbacks: { onPlay: () -> (), onTutorial: () -> ()
 	divider.BorderSizePixel = 0
 	divider.Parent = leftPanel
 
-	UIStyleUtil.CreateActionButton(
+	_playBtn = UIStyleUtil.CreateActionButton(
 		leftPanel,
 		"JOGAR",
 		UDim2.new(0.78, 0, 0, 50),
@@ -185,7 +196,7 @@ function MenuController.Init(callbacks: { onPlay: () -> (), onTutorial: () -> ()
 		}
 	)
 
-	UIStyleUtil.CreateActionButton(
+	_creditsBtn = UIStyleUtil.CreateActionButton(
 		leftPanel,
 		"CRÉDITOS",
 		UDim2.new(0.78, 0, 0, 50),
@@ -198,12 +209,28 @@ function MenuController.Init(callbacks: { onPlay: () -> (), onTutorial: () -> ()
 				AudioController.PlaySFX("Confirm", 0.9, 0.4)
 				if _creditsModal then
 					_creditsModal.Visible = not _creditsModal.Visible
+					if _creditsModal.Visible then
+						GamepadController.FocusFirst(_creditsModal, _creditsCloseBtn)
+					else
+						GamepadController.FocusFirst(leftPanel, _creditsBtn)
+					end
 				end
 			end,
 		}
 	)
 
 	buildCreditsModal(root)
+
+	UserInputService.InputBegan:Connect(function(input: InputObject)
+		if not gui.Enabled then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.ButtonB and _creditsModal and _creditsModal.Visible then
+			AudioController.PlaySFX("Cancel", 1.0, 0.35)
+			_creditsModal.Visible = false
+			GamepadController.FocusFirst(leftPanel, _creditsBtn)
+		end
+	end)
 
 	gui.Parent = playerGui
 	_gui = gui
@@ -229,6 +256,7 @@ function MenuController.Show()
 			TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 			{ Position = UDim2.new(0.06, 0, 0.5, 0) }
 		):Play()
+		GamepadController.FocusFirst(panel, _playBtn)
 	end
 end
 

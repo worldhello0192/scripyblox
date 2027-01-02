@@ -2,12 +2,14 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
 
 local AudioController = require(script.Parent.AudioController)
 local CardView = require(script.Parent.CardView)
+local GamepadController = require(script.Parent.GamepadController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 type CardInstance = GameTypes.CardInstance
@@ -17,6 +19,7 @@ local HandDeckController = {}
 local _gui: ScreenGui? = nil
 local _handRow: Frame? = nil
 local _deckCounter: TextLabel? = nil
+local _startBtn: TextButton? = nil
 local _onBackToMenu: () -> ()
 local _onStartCombat: () -> ()
 
@@ -83,7 +86,7 @@ function HandDeckController.Init(callbacks: { onBackToMenu: () -> (), onStartCom
 		}
 	)
 
-	UIStyleUtil.CreateActionButton(
+	_startBtn = UIStyleUtil.CreateActionButton(
 		gui,
 		"INICIAR COMBATE",
 		UDim2.new(0, 220, 0, 44),
@@ -97,6 +100,14 @@ function HandDeckController.Init(callbacks: { onBackToMenu: () -> (), onStartCom
 			end,
 		}
 	)
+
+	UserInputService.InputBegan:Connect(function(input: InputObject)
+		if gui.Enabled and (input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.Escape) then
+			AudioController.PlaySFX("Cancel", 1.0, 0.4)
+			HandDeckController.Hide()
+			_onBackToMenu()
+		end
+	end)
 
 	gui.Parent = playerGui
 	_gui = gui
@@ -134,6 +145,7 @@ function HandDeckController.Show(hand: { CardInstance }, drawPileCount: number)
 	end
 
 	_gui.Enabled = true
+	GamepadController.FocusFirst(_gui, _startBtn)
 end
 
 function HandDeckController.Hide()

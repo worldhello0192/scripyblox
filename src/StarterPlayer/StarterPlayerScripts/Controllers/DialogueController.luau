@@ -1,5 +1,6 @@
 --!strict
 
+local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,6 +36,8 @@ local _floatConn: RBXScriptConnection? = nil
 local _elapsed = 0
 local DEFAULT_RESTING_TINT = Color3.fromRGB(240, 232, 222)
 local _restingTint: Color3 = DEFAULT_RESTING_TINT
+local _onLineStarted: ((speakerName: string, line: string, isAngry: boolean) -> ())? = nil
+local _onSequenceEnded: (() -> ())? = nil
 
 local function buildColorSequence(accentColor: Color3, darkGradient: boolean?): ColorSequence
 	if darkGradient then
@@ -234,7 +237,14 @@ function DialogueController.Init()
 
 	advanceBtn.Activated:Connect(triggerAdvance)
 	UserInputService.InputBegan:Connect(function(input, processed)
-		if processed or not advanceBtn.Visible then
+		if not gui.Enabled or not advanceBtn.Visible then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.ButtonA then
+			triggerAdvance()
+			return
+		end
+		if processed then
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.Return then
@@ -248,6 +258,14 @@ end
 
 function DialogueController.SetRestingTint(color: Color3?)
 	_restingTint = color or DEFAULT_RESTING_TINT
+end
+
+function DialogueController.SetOnLineEvent(
+	onLineStarted: ((speakerName: string, line: string, isAngry: boolean) -> ())?,
+	onSequenceEnded: (() -> ())?
+)
+	_onLineStarted = onLineStarted
+	_onSequenceEnded = onSequenceEnded
 end
 
 export type DialogueOptions = {
@@ -272,6 +290,8 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 	local strokeCol = if options and options.textStrokeColor then options.textStrokeColor elseif isDarkGrad then Color3.fromRGB(72, 72, 78) else nil
 	local currentRageAmount = 0
 
+	local prevSelected = GuiService.SelectedObject
+	GuiService.SelectedObject = nil
 	_speakerLabel.Text = string.upper(speakerName)
 	_speakerLabel.TextColor3 = if isDarkGrad then Color3.fromRGB(145, 145, 152) else accentColor:Lerp(Color3.new(1, 1, 1), 0.25)
 	if _advanceBtn then
@@ -330,6 +350,9 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 		end
 
 		local lineAlive = true
+		if _onLineStarted then
+			_onLineStarted(speakerName, line, currentRageAmount >= 0.8)
+		end
 		if currentRageAmount > 0 and options and options.cameraShake then
 			local camInt = if currentRageAmount >= 0.8 then 0.11 else 0.045
 			CameraController.Shake(camInt, 0.45)
@@ -375,8 +398,17 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 		_floatConn = nil
 	end
 	_gui.Enabled = false
+	if prevSelected and prevSelected.Parent and prevSelected.Visible then
+		local sg = prevSelected:FindFirstAncestorOfClass("ScreenGui")
+		if sg and sg.Enabled then
+			GuiService.SelectedObject = prevSelected
+		end
+	end
 	if cc then
 		TweenService:Create(cc, TweenInfo.new(0.4), { TintColor = _restingTint }):Play()
+	end
+	if _onSequenceEnded then
+		_onSequenceEnded()
 	end
 end
 
@@ -399,6 +431,8 @@ function DialogueController.ShowPromptBanner(speakerName: string, accentColor: C
 		_hintLabel.Visible = false
 	end
 
+	local prevSelected = GuiService.SelectedObject
+	GuiService.SelectedObject = nil
 	_speakerLabel.Text = string.upper(speakerName)
 	_speakerLabel.TextColor3 = if isDarkGrad then Color3.fromRGB(145, 145, 152) else accentColor:Lerp(Color3.new(1, 1, 1), 0.25)
 	_gui.Enabled = true
@@ -418,6 +452,9 @@ function DialogueController.ShowPromptBanner(speakerName: string, accentColor: C
 	end
 
 	local charLabels = buildFloatingWordContainers(line, accentColor, isDarkGrad, strokeCol)
+	if _onLineStarted then
+		_onLineStarted(speakerName, line, options ~= nil and options.angryShake == true)
+	end
 	task.spawn(function()
 		for idx, lbl in charLabels do
 			if not lbl.Parent then
@@ -445,6 +482,9 @@ function DialogueController.HidePromptBanner()
 	end
 	if _gui then
 		_gui.Enabled = false
+	end
+	if _onSequenceEnded then
+		_onSequenceEnded()
 	end
 end
 

@@ -181,12 +181,12 @@ local function ensureGui()
 	buildOrnamentFlourish(panel)
 
 	local closeHint = Instance.new("TextLabel")
-	closeHint.Size = UDim2.new(0.46, 0, 0, 16)
+	closeHint.Size = UDim2.new(0.54, 0, 0, 16)
 	closeHint.Position = UDim2.new(0.5, 0, 0.93, 0)
 	closeHint.AnchorPoint = Vector2.new(0.5, 1)
 	closeHint.BackgroundTransparency = 1
 	closeHint.Font = ThemeConfig.Fonts.Mono
-	closeHint.Text = "[Clique em qualquer lugar para fechar]"
+	closeHint.Text = "[Clique em qualquer lugar ou pressione A/B para fechar]"
 	closeHint.TextColor3 = Color3.fromRGB(48, 28, 16)
 	closeHint.TextScaled = true
 	closeHint.ZIndex = 94
@@ -203,7 +203,13 @@ local function ensureGui()
 		if not gui.Enabled or (os.clock() - _openedAt) < 0.20 then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.Return then
+		if
+			input.KeyCode == Enum.KeyCode.Escape
+			or input.KeyCode == Enum.KeyCode.Space
+			or input.KeyCode == Enum.KeyCode.Return
+			or input.KeyCode == Enum.KeyCode.ButtonA
+			or input.KeyCode == Enum.KeyCode.ButtonB
+		then
 			SeloJournalController.Close()
 		end
 	end)

@@ -42,6 +42,7 @@ end
 
 local _offeredIllustrations: { [number]: { [string]: boolean } } = {}
 local _playerDecks: { [number]: PlayerDeckState } = {}
+local _startingBoon: { [number]: { cards: { CardInstance }, confirmed: boolean } } = {}
 
 local function createCardInstanceFromDef(def: CardDefinition): CardInstance
 	return {
@@ -67,7 +68,6 @@ end
 
 function DeckService.GenerateStarterIllustrationPool(player: Player): { string }
 	local pool = table.clone(IllustrationCatalog.StarterPool)
-	-- Fisher-Yates shuffle for varied starter runs
 	for i = #pool, 2, -1 do
 		local j = math.random(1, i)
 		pool[i], pool[j] = pool[j], pool[i]
@@ -156,7 +156,6 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 		return false, `Distribua exatamente {TOTAL_BUILD_POINTS} pontos (atual: {spentPoints}).`
 	end
 
-	-- Add 2 starter sacrifice squirrels so the deck can pay Blood costs in Stage 3
 	local squirrelDef = CardCatalog.Get("Squirrel")
 	local fullDeck = table.clone(createdCards)
 	if squirrelDef then
@@ -178,7 +177,7 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 		cards = fullDeck,
 		hand = hand,
 		drawPile = drawPile,
-		gold = 10, -- small starting pouch + 5-15 per combat win
+		gold = 10,
 		trophyCards = {},
 		envyMirroredCards = {},
 		cardUsageCount = {},
@@ -186,6 +185,7 @@ function DeckService.ConfirmStarterDeck(player: Player, rawCards: any): (boolean
 		starterConfirmed = true,
 	}
 	_playerDecks[player.UserId] = state
+	_startingBoon[player.UserId] = nil
 	return true, state
 end
 
@@ -327,8 +327,59 @@ function DeckService.ClearBlessings(player: Player)
 	end
 end
 
+-- Starting boon: 3 random COMMON cards (never squirrels, boss tokens or map-exclusive cards)
+function DeckService.RollStartingBoon(player: Player): { CardInstance }?
+	local state = _playerDecks[player.UserId]
+	if not state then
+		return nil
+	end
+	local existing = _startingBoon[player.UserId]
+	if existing then
+		if existing.confirmed then
+			return nil
+		end
+		return existing.cards
+	end
+
+	local pool: { CardDefinition } = {}
+	for _, def in CardCatalog.GetCommonPool() do
+		if def.rarity == "Common" and def.category ~= "Sacrifice" and def.species ~= "Esquilo" and def.id ~= "Squirrel" then
+			table.insert(pool, def)
+		end
+	end
+	for i = #pool, 2, -1 do
+		local j = math.random(1, i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+
+	local cards: { CardInstance } = {}
+	for i = 1, math.min(3, #pool) do
+		table.insert(cards, createCardInstanceFromDef(pool[i]))
+	end
+	if #cards == 0 then
+		return nil
+	end
+	_startingBoon[player.UserId] = { cards = cards, confirmed = false }
+	return cards
+end
+
+function DeckService.ConfirmStartingBoon(player: Player): boolean
+	local state = _playerDecks[player.UserId]
+	local boon = _startingBoon[player.UserId]
+	if not state or not boon or boon.confirmed then
+		return false
+	end
+	boon.confirmed = true
+	for _, card in boon.cards do
+		table.insert(state.cards, card)
+	end
+	DeckService.RebuildHandAndDrawPile(state)
+	return true
+end
+
 function DeckService.ClearPlayer(player: Player)
 	_offeredIllustrations[player.UserId] = nil
+	_startingBoon[player.UserId] = nil
 	_playerDecks[player.UserId] = nil
 end
 

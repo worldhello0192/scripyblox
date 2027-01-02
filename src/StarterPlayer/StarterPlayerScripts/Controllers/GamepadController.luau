@@ -1,0 +1,543 @@
+--!strict
+
+-- Controller (Xbox / PlayStation / generic gamepad) support:
+-- 1) Displays a contextual help panel on the right edge whenever a gamepad is connected.
+-- 2) Engine-driven button glyphs adapt automatically to Xbox (A/B/X/Y, LB/RB) or PlayStation (✕/○/□/△, L1/R1).
+-- 3) Provides centralized SelectionGroup containment & GuiService.SelectedObject focus helpers for all UI screens.
+
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
+
+local UIStyleUtil = require(script.Parent.UIStyleUtil)
+
+local GamepadController = {}
+
+type HelpRow = { keys: { Enum.KeyCode }, text: string }
+type HelpContext = { title: string, rows: { HelpRow } }
+
+local CONTEXTS: { [string]: HelpContext } = {
+	Menu = {
+		title = "MENU PRINCIPAL",
+		rows = {
+			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Navegar pelos botões" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Confirmar" },
+			{ keys = { Enum.KeyCode.ButtonB }, text = "Fechar créditos" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	Settings = {
+		title = "CONFIGURAÇÕES",
+		rows = {
+			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Ajustar opções" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Alterar / confirmar" },
+			{ keys = { Enum.KeyCode.ButtonB }, text = "Voltar ao menu" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	Difficulty = {
+		title = "DIFICULDADE",
+		rows = {
+			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Escolher presságio" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Selecionar dificuldade" },
+			{ keys = { Enum.KeyCode.ButtonB }, text = "Voltar ao menu" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	DeckBuilder = {
+		title = "FORJAR BARALHO",
+		rows = {
+			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Navegar cartas e pontos" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Ajustar / gravura / confirmar" },
+			{ keys = { Enum.KeyCode.ButtonB }, text = "Fechar / voltar" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	HandDeck = {
+		title = "BARALHO PRONTO",
+		rows = {
+			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Selecionar botão" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Iniciar jornada" },
+			{ keys = { Enum.KeyCode.ButtonB }, text = "Voltar ao menu" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	Boon = {
+		title = "VANTAGEM INICIAL",
+		rows = {
+			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Selecionar carta" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Revelar carta / confirmar" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	Map = {
+		title = "MAPA",
+		rows = {
+			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Escolher próximo caminho" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Avançar no mapa" },
+			{ keys = { Enum.KeyCode.ButtonY }, text = "Ver baralho completo" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	MapDeck = {
+		title = "SEU BARALHO",
+		rows = {
+			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Inspecionar cartas" },
+			{ keys = { Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonB }, text = "Voltar ao mapa" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	Shop = {
+		title = "VENDEDORA",
+		rows = {
+			{ keys = { Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight }, text = "Escolher carta à venda" },
+			{ keys = { Enum.KeyCode.DPadUp, Enum.KeyCode.DPadDown }, text = "Trocar fileira da mesa" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Comprar carta" },
+			{ keys = { Enum.KeyCode.ButtonB }, text = "Sair da loja" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	Campfire = {
+		title = "FOGUEIRA",
+		rows = {
+			{ keys = { Enum.KeyCode.DPadDown, Enum.KeyCode.DPadUp }, text = "Alternar baralho / fogueira" },
+			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Escolher carta / atributo" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Aquecer / confirmar" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	Event = {
+		title = "EVENTO",
+		rows = {
+			{ keys = { Enum.KeyCode.Thumbstick1 }, text = "Navegar opções / cartas" },
+			{ keys = { Enum.KeyCode.DPadDown, Enum.KeyCode.DPadUp }, text = "Alternar baralho / altar" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Interagir / confirmar" },
+			{ keys = { Enum.KeyCode.ButtonB }, text = "Recusar / voltar" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	Journal = {
+		title = "DIÁRIO DE SELOS",
+		rows = {
+			{ keys = { Enum.KeyCode.ButtonA, Enum.KeyCode.ButtonB }, text = "Fechar página do diário" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	Dialogue = {
+		title = "DIÁLOGO",
+		rows = {
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Avançar texto" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	Tutorial = {
+		title = "TUTORIAL",
+		rows = {
+			{ keys = { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1 }, text = "Trocar carta da mão" },
+			{ keys = { Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight }, text = "Escolher espaço" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Selecionar / jogar / avançar" },
+			{ keys = { Enum.KeyCode.ButtonX }, text = "Sacrificar / Esquilo" },
+			{ keys = { Enum.KeyCode.ButtonY }, text = "Tocar Sino" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+	Combat = {
+		title = "COMBATE",
+		rows = {
+			{ keys = { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1 }, text = "Trocar carta da mão" },
+			{ keys = { Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight }, text = "Escolher espaço" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Selecionar / jogar / comprar" },
+			{ keys = { Enum.KeyCode.ButtonX }, text = "Sacrificar / pegar Esquilo" },
+			{ keys = { Enum.KeyCode.ButtonY }, text = "Tocar o Sino (fim do turno)" },
+			{ keys = { Enum.KeyCode.ButtonB }, text = "Cancelar seleção" },
+			{ keys = { Enum.KeyCode.DPadUp, Enum.KeyCode.DPadDown }, text = "Câmera: tabuleiro / mão" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
+		},
+	},
+}
+
+local _gui: ScreenGui? = nil
+local _panel: Frame? = nil
+local _rowsHolder: Frame? = nil
+local _titleLabel: TextLabel? = nil
+local _pill: TextButton? = nil
+local _context = "Menu"
+local _manualContext: string? = nil
+local _collapsed = false
+local _connected = false
+
+local function isGamepadLast(): boolean
+	return string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad"
+end
+
+function GamepadController.IsConnected(): boolean
+	return _connected or (#UserInputService:GetConnectedGamepads() > 0)
+end
+
+function GamepadController.IsGamepadActive(): boolean
+	return GamepadController.IsConnected() and (isGamepadLast() or GuiService.SelectedObject ~= nil or not UserInputService.MouseEnabled)
+end
+
+function GamepadController.EnsureGroup(container: GuiObject?)
+	if not container then
+		return
+	end
+	pcall(function()
+		container.SelectionGroup = true
+		container.SelectionBehaviorUp = Enum.SelectionBehavior.Stop
+		container.SelectionBehaviorDown = Enum.SelectionBehavior.Stop
+		container.SelectionBehaviorLeft = Enum.SelectionBehavior.Stop
+		container.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
+	end)
+end
+
+local function isButtonVisibleInTree(btn: GuiObject, root: Instance?): boolean
+	if not btn.Visible or not btn.Selectable or not btn.Active then
+		return false
+	end
+	local cur: Instance? = btn.Parent
+	while cur and cur ~= root do
+		if cur:IsA("GuiObject") and not cur.Visible then
+			return false
+		elseif cur:IsA("ScreenGui") then
+			if not cur.Enabled then
+				return false
+			end
+			break
+		end
+		cur = cur.Parent
+	end
+	return true
+end
+
+function GamepadController.FocusFirst(root: Instance?, preferred: GuiObject?)
+	if not GamepadController.IsConnected() then
+		return
+	end
+	if not (isGamepadLast() or GuiService.SelectedObject ~= nil or not UserInputService.MouseEnabled) then
+		return
+	end
+	task.defer(function()
+		if not GamepadController.IsConnected() then
+			return
+		end
+		if preferred and preferred.Parent and isButtonVisibleInTree(preferred, root) then
+			GuiService.SelectedObject = preferred
+			return
+		end
+		if not root then
+			return
+		end
+		for _, desc in root:GetDescendants() do
+			if desc:IsA("GuiButton") and isButtonVisibleInTree(desc, root) then
+				GuiService.SelectedObject = desc
+				return
+			end
+		end
+	end)
+end
+
+function GamepadController.ClearFocus()
+	GuiService.SelectedObject = nil
+end
+
+function GamepadController.SetManualContext(ctx: string?)
+	_manualContext = ctx
+end
+
+local function buildGlyph(parent: Instance, key: Enum.KeyCode, order: number)
+	local image = ""
+	local okImg, result = pcall(function()
+		return UserInputService:GetImageForKeyCode(key)
+	end)
+	if okImg and type(result) == "string" then
+		image = result
+	end
+
+	if image ~= "" then
+		local icon = Instance.new("ImageLabel")
+		icon.Size = UDim2.fromOffset(22, 22)
+		icon.BackgroundTransparency = 1
+		icon.Image = image
+		icon.LayoutOrder = order
+		icon.Parent = parent
+		return
+	end
+
+	local okStr, label = pcall(function()
+		return UserInputService:GetStringForKeyCode(key)
+	end)
+	local pill = Instance.new("TextLabel")
+	pill.Size = UDim2.fromOffset(32, 20)
+	pill.BackgroundColor3 = ThemeConfig.Colors.DarkWood
+	pill.BorderSizePixel = 0
+	pill.Font = ThemeConfig.Fonts.Mono
+	pill.Text = if okStr and type(label) == "string" and label ~= "" then label else key.Name
+	pill.TextColor3 = ThemeConfig.Colors.CandleAmber
+	pill.TextSize = 11
+	pill.TextScaled = false
+	pill.LayoutOrder = order
+	pill.Parent = parent
+	Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 4)
+end
+
+local function rebuildRows()
+	if not _rowsHolder or not _titleLabel then
+		return
+	end
+	local ctx = CONTEXTS[_context] or CONTEXTS.Menu
+	_titleLabel.Text = `🎮 {ctx.title}`
+	for _, child in _rowsHolder:GetChildren() do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+
+	for idx, row in ctx.rows do
+		local rowFrame = Instance.new("Frame")
+		rowFrame.Name = "Row"
+		rowFrame.Size = UDim2.new(1, 0, 0, 26)
+		rowFrame.BackgroundTransparency = 1
+		rowFrame.LayoutOrder = idx
+		rowFrame.Parent = _rowsHolder
+
+		local glyphs = Instance.new("Frame")
+		glyphs.Size = UDim2.new(0, 70, 1, 0)
+		glyphs.BackgroundTransparency = 1
+		glyphs.Parent = rowFrame
+		local gl = Instance.new("UIListLayout")
+		gl.FillDirection = Enum.FillDirection.Horizontal
+		gl.VerticalAlignment = Enum.VerticalAlignment.Center
+		gl.Padding = UDim.new(0, 2)
+		gl.SortOrder = Enum.SortOrder.LayoutOrder
+		gl.Parent = glyphs
+		for kIdx, key in row.keys do
+			buildGlyph(glyphs, key, kIdx)
+		end
+
+		local txt = Instance.new("TextLabel")
+		txt.Size = UDim2.new(1, -76, 1, 0)
+		txt.Position = UDim2.fromOffset(76, 0)
+		txt.BackgroundTransparency = 1
+		txt.Font = ThemeConfig.Fonts.Body
+		txt.Text = row.text
+		txt.TextColor3 = ThemeConfig.Colors.BoneWhite
+		txt.TextSize = 13
+		txt.TextWrapped = true
+		txt.TextXAlignment = Enum.TextXAlignment.Left
+		txt.Parent = rowFrame
+	end
+end
+
+local function applyVisibility()
+	if not _panel or not _pill then
+		return
+	end
+	local show = _connected
+	_panel.Visible = show and not _collapsed
+	_pill.Visible = show and _collapsed
+end
+
+local function detectContext(): string
+	local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if not playerGui then
+		return "Menu"
+	end
+	local function isOn(name: string): boolean
+		local g = playerGui:FindFirstChild(name)
+		return g ~= nil and g:IsA("ScreenGui") and g.Enabled
+	end
+	if isOn("DarkOmensSeloJournalGui") then
+		return "Journal"
+	end
+	if isOn("DarkOmensDialogueGui") then
+		return "Dialogue"
+	end
+	if playerGui:FindFirstChild("DarkOmensStartingBoonGui") then
+		return "Boon"
+	end
+	if isOn("DarkOmensTutorialGui") then
+		return "Tutorial"
+	end
+	if isOn("DarkOmensCombatGui") then
+		return "Combat"
+	end
+	if isOn("DarkOmensEventGui") then
+		if _manualContext == "Shop" or _manualContext == "Campfire" or _manualContext == "Event" then
+			return _manualContext
+		end
+		local evGui = playerGui:FindFirstChild("DarkOmensEventGui")
+		local campStage = if evGui then evGui:FindFirstChild("CampfireStage") else nil
+		if campStage and campStage:IsA("GuiObject") and campStage.Visible then
+			return "Campfire"
+		end
+		return "Event"
+	end
+	if isOn("DarkOmensMapGui") then
+		local mapGui = playerGui:FindFirstChild("DarkOmensMapGui")
+		local deckOv = if mapGui then mapGui:FindFirstChild("MapDeckViewOverlay") else nil
+		if deckOv and deckOv:IsA("GuiObject") and deckOv.Visible then
+			return "MapDeck"
+		end
+		return "Map"
+	end
+	if isOn("DarkOmensHandGui") then
+		return "HandDeck"
+	end
+	if isOn("DarkOmensDeckBuilderGui") then
+		return "DeckBuilder"
+	end
+	if isOn("DarkOmensDifficultyGui") then
+		return "Difficulty"
+	end
+	if isOn("DarkOmensSettingsGui") then
+		return "Settings"
+	end
+	return "Menu"
+end
+
+function GamepadController.SetCollapsed(collapsed: boolean)
+	_collapsed = collapsed
+	applyVisibility()
+end
+
+local function refreshConnection()
+	local wasConnected = _connected
+	_connected = #UserInputService:GetConnectedGamepads() > 0
+	if _connected and not wasConnected then
+		_collapsed = false
+		rebuildRows()
+		if _panel then
+			_panel.Position = UDim2.new(1.2, 0, 0.36, 0)
+			TweenService:Create(_panel, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Position = UDim2.new(1, -12, 0.36, 0),
+			}):Play()
+		end
+	elseif not _connected then
+		GuiService.SelectedObject = nil
+	end
+	applyVisibility()
+end
+
+function GamepadController.Init()
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local gui = UIStyleUtil.CreateScreenGui("DarkOmensGamepadHud", 80, false)
+
+	local panel = Instance.new("Frame")
+	panel.Name = "GamepadHelpPanel"
+	panel.Size = UDim2.fromOffset(252, 0)
+	panel.AutomaticSize = Enum.AutomaticSize.Y
+	panel.Position = UDim2.new(1, -12, 0.36, 0)
+	panel.AnchorPoint = Vector2.new(1, 0.5)
+	panel.BackgroundColor3 = ThemeConfig.Colors.Obsidian
+	panel.BackgroundTransparency = 0.18
+	panel.BorderSizePixel = 0
+	panel.Visible = false
+	panel.Parent = gui
+	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 6)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = ThemeConfig.Colors.CandleAmber
+	stroke.Thickness = 1.2
+	stroke.Transparency = 0.4
+	stroke.Parent = panel
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 8)
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingRight = UDim.new(0, 10)
+	pad.Parent = panel
+	local vlist = Instance.new("UIListLayout")
+	vlist.SortOrder = Enum.SortOrder.LayoutOrder
+	vlist.Padding = UDim.new(0, 4)
+	vlist.Parent = panel
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, 0, 0, 20)
+	title.BackgroundTransparency = 1
+	title.Font = ThemeConfig.Fonts.Title
+	title.TextColor3 = ThemeConfig.Colors.CandleAmber
+	title.TextSize = 15
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.LayoutOrder = 0
+	title.Parent = panel
+	_titleLabel = title
+
+	local rows = Instance.new("Frame")
+	rows.Size = UDim2.new(1, 0, 0, 0)
+	rows.AutomaticSize = Enum.AutomaticSize.Y
+	rows.BackgroundTransparency = 1
+	rows.LayoutOrder = 1
+	rows.Parent = panel
+	local rlist = Instance.new("UIListLayout")
+	rlist.SortOrder = Enum.SortOrder.LayoutOrder
+	rlist.Padding = UDim.new(0, 2)
+	rlist.Parent = rows
+	_rowsHolder = rows
+
+	local pill = Instance.new("TextButton")
+	pill.Name = "GamepadHelpPill"
+	pill.Size = UDim2.fromOffset(124, 26)
+	pill.Position = UDim2.new(1, -12, 0.36, 0)
+	pill.AnchorPoint = Vector2.new(1, 0.5)
+	pill.BackgroundColor3 = ThemeConfig.Colors.Obsidian
+	pill.BackgroundTransparency = 0.25
+	pill.BorderSizePixel = 0
+	pill.Font = ThemeConfig.Fonts.Mono
+	pill.Text = "🎮 Ajuda [Select]"
+	pill.TextColor3 = ThemeConfig.Colors.CandleAmber
+	pill.TextSize = 12
+	pill.AutoButtonColor = false
+	pill.Selectable = false
+	pill.Visible = false
+	pill.Parent = gui
+	Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 6)
+	pill.Activated:Connect(function()
+		GamepadController.SetCollapsed(false)
+	end)
+	_pill = pill
+
+	gui.Parent = playerGui
+	_gui = gui
+	_panel = panel
+
+	UserInputService.GamepadConnected:Connect(refreshConnection)
+	UserInputService.GamepadDisconnected:Connect(refreshConnection)
+	UserInputService.LastInputTypeChanged:Connect(function()
+		-- Re-read glyphs when the active device changes (Xbox <-> PlayStation)
+		if _connected and isGamepadLast() then
+			rebuildRows()
+		end
+	end)
+
+	UserInputService.InputBegan:Connect(function(input: InputObject, _processed: boolean)
+		if _connected and input.KeyCode == Enum.KeyCode.ButtonSelect then
+			GamepadController.SetCollapsed(not _collapsed)
+		end
+	end)
+
+	-- Context follows whichever game screen is open
+	task.spawn(function()
+		while gui.Parent do
+			local ctx = detectContext()
+			if ctx ~= _context then
+				_context = ctx
+				rebuildRows()
+			end
+			if _panel then
+				-- Dim the help slightly when the player is using mouse/keyboard
+				local target = if isGamepadLast() then 0.18 else 0.55
+				_panel.BackgroundTransparency += (target - _panel.BackgroundTransparency) * 0.5
+			end
+			task.wait(0.25)
+		end
+	end)
+
+	rebuildRows()
+	refreshConnection()
+end
+
+return GamepadController

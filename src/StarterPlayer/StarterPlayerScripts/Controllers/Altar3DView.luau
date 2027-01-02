@@ -469,7 +469,7 @@ function Altar3DView.Render(
 		if st then st.Color = Color3.fromRGB(64, 245, 188) end
 	end
 
-	UIStyleUtil.CreateActionButton(ctrl, "SAIR DO ALTAR", UDim2.new(0, 165, 0, 42), UDim2.new(0, 0, 0, 0), {
+	local leaveBtn = UIStyleUtil.CreateActionButton(ctrl, "SAIR DO ALTAR", UDim2.new(0, 165, 0, 42), UDim2.new(0, 0, 0, 0), {
 		onHover = function() AudioController.PlaySFX("Hover", 0.92, 0.2) end,
 		onClick = function()
 			AudioController.PlaySFX("Cancel", 1.0, 0.35)
@@ -479,14 +479,45 @@ function Altar3DView.Render(
 		end,
 	})
 
+	local GamepadController = require(script.Parent.GamepadController)
+	GamepadController.EnsureGroup(stageContainer)
+	if _pickingMode then
+		GamepadController.FocusFirst(stageContainer)
+	else
+		local preferred = ctrl:FindFirstChild("🗡 SACRIFICARButton") :: GuiObject? or ctrl:FindFirstChildOfClass("TextButton") or leaveBtn
+		GamepadController.FocusFirst(stageContainer, preferred)
+	end
+
 	_keyConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or not stageContainer.Visible or snap.completed or _busy then
+		if not stageContainer.Visible or snap.completed or _busy then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.S and hasEligible then
+		local kc = input.KeyCode
+		if kc == Enum.KeyCode.DPadDown then kc = Enum.KeyCode.S elseif kc == Enum.KeyCode.DPadUp then kc = Enum.KeyCode.W end
+		if kc == Enum.KeyCode.ButtonB then
+			if _pickingMode then
+				_pickingMode = false
+				Altar3DView.Render(stageContainer, snap, sendAction, onExitDone)
+			elseif _donorUid or _targetUid then
+				_donorUid = nil
+				_targetUid = nil
+				_pickingMode = true
+				Altar3DView.Render(stageContainer, snap, sendAction, onExitDone)
+			else
+				AudioController.PlaySFX("Cancel", 1.0, 0.35)
+				sendAction({ action = "Leave" })
+				Altar3DView.Cleanup()
+				onExitDone()
+			end
+			return
+		end
+		if gameProcessed and kc ~= Enum.KeyCode.W and kc ~= Enum.KeyCode.S then
+			return
+		end
+		if kc == Enum.KeyCode.S and hasEligible then
 			_pickingMode = true
 			Altar3DView.Render(stageContainer, snap, sendAction, onExitDone)
-		elseif input.KeyCode == Enum.KeyCode.W then
+		elseif kc == Enum.KeyCode.W then
 			_pickingMode = false
 			Altar3DView.Render(stageContainer, snap, sendAction, onExitDone)
 		end

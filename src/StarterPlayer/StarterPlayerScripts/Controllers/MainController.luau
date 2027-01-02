@@ -16,6 +16,8 @@ local DeckBuilderController = require(script.Parent.DeckBuilderController)
 local DialogueController = require(script.Parent.DialogueController)
 local DifficultyController = require(script.Parent.DifficultyController)
 local EventController = require(script.Parent.EventController)
+local GamepadController = require(script.Parent.GamepadController)
+local StartingBoonView = require(script.Parent.StartingBoonView)
 local HandDeckController = require(script.Parent.HandDeckController)
 local MapController = require(script.Parent.MapController)
 local MenuController = require(script.Parent.MenuController)
@@ -44,6 +46,7 @@ function MainController.Start()
 	CameraController.Start()
 	DialogueController.Init()
 	SeloJournalController.Init()
+	GamepadController.Init()
 
 	local getProfileFn = RemoteRegistry.GetFunction("GetProfile")
 	local updateSettingsFn = RemoteRegistry.GetFunction("UpdateSettings")
@@ -147,7 +150,6 @@ function MainController.Start()
 			if not (res and res.ok) then
 				return
 			end
-			-- Roll up and hide the physical parchment map before revealing the 3D table encounter!
 			MapController.RollUpAndHide()
 			if node.kind == "Combat" or node.kind == "ModifiedCombat" or node.kind == "Boss" then
 				local cRes = startCombatFn:InvokeServer()
@@ -199,6 +201,11 @@ function MainController.Start()
 			MenuController.Show()
 		end,
 		onStartCombat = function()
+			-- Starting boon event: 3 random common cards before the first map opens
+			local boonOk, boonErr = pcall(StartingBoonView.Play)
+			if not boonOk then
+				warn("[MainController] Starting boon failed:", boonErr)
+			end
 			local mapRes = initRunMapsFn:InvokeServer()
 			if mapRes and mapRes.ok and mapRes.state then
 				MapController.PlayMapTransition(mapRes.state)

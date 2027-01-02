@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
+local Workspace = game:GetService("Workspace")
 
 local RemoteRegistry = require(ReplicatedStorage.Shared.Remotes.RemoteRegistry)
 local SaveService = require(script.Parent.SaveService)
@@ -14,7 +15,6 @@ local EventService = require(script.Parent.EventService)
 local AdminService = require(script.Parent.AdminService)
 local TutorialService = require(script.Parent.TutorialService)
 
--- Enforce landscape on mobile devices from join
 StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 
 RemoteRegistry.InitServer()
@@ -25,6 +25,7 @@ local updateSettingsFn = RemoteRegistry.GetFunction("UpdateSettings")
 local selectDifficultyFn = RemoteRegistry.GetFunction("SelectDifficulty")
 local getStarterIllFn = RemoteRegistry.GetFunction("GetStarterIllustrations")
 local confirmStarterDeckFn = RemoteRegistry.GetFunction("ConfirmStarterDeck")
+local startingBoonFn = RemoteRegistry.GetFunction("StartingBoon")
 local getDeckStateFn = RemoteRegistry.GetFunction("GetDeckState")
 local startCombatFn = RemoteRegistry.GetFunction("StartCombat")
 local drawCardFn = RemoteRegistry.GetFunction("DrawCard")
@@ -43,7 +44,6 @@ local tutorialStartFn = RemoteRegistry.GetFunction("TutorialStart")
 local tutorialActionFn = RemoteRegistry.GetFunction("TutorialAction")
 local tutorialExitFn = RemoteRegistry.GetFunction("TutorialExit")
 
--- Simple per-player rate limiting for remote calls
 local _lastCallTime: { [number]: { [string]: number } } = {}
 
 local function allowRate(player: Player, key: string, cooldown: number): boolean
@@ -108,6 +108,23 @@ confirmStarterDeckFn.OnServerInvoke = function(player: Player, rawCards: any)
 		return { ok = true, deckState = result }
 	end
 	return { ok = false, reason = result }
+end
+
+startingBoonFn.OnServerInvoke = function(player: Player, payload: any)
+	if not allowRate(player, "StartingBoon", 0.2) then
+		return { ok = false, reason = "Rate limited" }
+	end
+	local action = if type(payload) == "table" then payload.action else nil
+	if action == "Roll" then
+		local cards = DeckService.RollStartingBoon(player)
+		if cards then
+			return { ok = true, cards = cards }
+		end
+		return { ok = false, reason = "Vantagem inicial indisponível." }
+	elseif action == "Confirm" then
+		return { ok = DeckService.ConfirmStartingBoon(player) }
+	end
+	return { ok = false, reason = "Ação inválida." }
 end
 
 getDeckStateFn.OnServerInvoke = function(player: Player)
@@ -192,6 +209,7 @@ initRunMapsFn.OnServerInvoke = function(player: Player)
 	if not allowRate(player, "InitRunMaps", 0.25) then
 		return { ok = false, reason = "Rate limited" }
 	end
+	EventService.ResetRunFlags(player)
 	return { ok = true, state = MapService.InitRun(player) }
 end
 
@@ -292,7 +310,60 @@ tutorialExitFn.OnServerInvoke = function(player: Player)
 	return { ok = true }
 end
 
+-- Keep SpawnLocation far below the dark room so avatars never flash on top of the table at join.
+for _, sp in Workspace:GetDescendants() do
+	if sp:IsA("SpawnLocation") then
+		sp.Transparency = 1
+		sp.CanCollide = false
+		sp.CanTouch = false
+		sp.Duration = 0
+		sp.Position = Vector3.new(0, -45, 0)
+	end
+end
+
+-- The 3D table scene is the whole game: the player's avatar must never be visible.
+local function concealCharacter(character: Model)
+	local function conceal(inst: Instance)
+		if inst:IsA("BasePart") then
+			inst.Transparency = 1
+			inst.CanCollide = false
+		elseif inst:IsA("Decal") then
+			inst.Transparency = 1
+		end
+	end
+	for _, d in character:GetDescendants() do
+		conceal(d)
+	end
+	character.DescendantAdded:Connect(conceal)
+
+	task.spawn(function()
+		local root = character:WaitForChild("HumanoidRootPart", 10)
+		if root and root:IsA("BasePart") then
+			root.Anchored = true
+			character:PivotTo(CFrame.new(0, -45, 0))
+		end
+	end)
+	task.spawn(function()
+		local humanoid = character:WaitForChild("Humanoid", 10)
+		if humanoid and humanoid:IsA("Humanoid") then
+			humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+			humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+		end
+	end)
+end
+
+local function watchPlayerCharacter(player: Player)
+	player.CharacterAdded:Connect(function(character: Model)
+		concealCharacter(character)
+	end)
+	if player.Character then
+		local existing = player.Character
+		task.spawn(concealCharacter, existing)
+	end
+end
+
 Players.PlayerAdded:Connect(function(player: Player)
+	watchPlayerCharacter(player)
 	SaveService.LoadPlayer(player)
 end)
 
@@ -307,8 +378,8 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	_lastCallTime[player.UserId] = nil
 end)
 
--- Handle players already present in Studio playtests
 for _, player in Players:GetPlayers() do
+	watchPlayerCharacter(player)
 	task.spawn(function()
 		SaveService.LoadPlayer(player)
 	end)

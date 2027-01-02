@@ -670,6 +670,9 @@ function MinerToll3DView.Render(
 		})
 		if token ~= _runToken then return end
 		choicePanel.Visible = true
+		local GamepadController = require(script.Parent.GamepadController)
+		GamepadController.EnsureGroup(choicePanel)
+		GamepadController.FocusFirst(choicePanel, if canAfford then payBtn else refuseBtn)
 	end)
 end
 
