@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local ThemeConfig = require(ReplicatedStorage.Shared.Configs.ThemeConfig)
 
 local CardView = require(script.Parent.CardView)
+local DialogueController = require(script.Parent.DialogueController)
 local SeloJournalController = require(script.Parent.SeloJournalController)
 local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
@@ -454,7 +455,7 @@ local function detectContext(): string
 	if isOn("DarkOmensSeloJournalGui") then
 		return "Journal"
 	end
-	if isOn("DarkOmensDialogueGui") then
+	if isOn("DarkOmensDialogueGui") and not DialogueController.IsBannerOnly() then
 		return "Dialogue"
 	end
 	if playerGui:FindFirstChild("DarkOmensStartingBoonGui") then
@@ -526,7 +527,7 @@ local function focusCurrentVisibleScreen()
 	end
 	-- Combat & Dialogue own custom direct gamepad inputs without GuiService selection hijacking
 	local dlg = playerGui:FindFirstChild("DarkOmensDialogueGui")
-	if dlg and dlg:IsA("ScreenGui") and dlg.Enabled then
+	if dlg and dlg:IsA("ScreenGui") and dlg.Enabled and not DialogueController.IsBannerOnly() then
 		return
 	end
 	local combat = playerGui:FindFirstChild("DarkOmensCombatGui")

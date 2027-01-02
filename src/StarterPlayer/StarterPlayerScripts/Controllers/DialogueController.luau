@@ -470,6 +470,10 @@ function DialogueController.ShowPromptBanner(speakerName: string, accentColor: C
 	end)
 end
 
+function DialogueController.IsBannerOnly(): boolean
+	return _gui ~= nil and _gui.Enabled and _advanceBtn ~= nil and not _advanceBtn.Visible
+end
+
 function DialogueController.HidePromptBanner()
 	clearFloatingChars()
 	if _floatConn then

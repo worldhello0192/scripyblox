@@ -24,6 +24,8 @@ export type CombatState = {
 	phase: CombatPhase,
 	balance: number,
 	blood: number,
+	catBlood: number,
+	catBloodThisTurn: number,
 	bones: number,
 	hasDrawnThisTurn: boolean,
 	hand: { CardInstance },
@@ -569,6 +571,7 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		phase = state.phase,
 		balance = state.balance,
 		blood = state.blood,
+		catBlood = state.catBlood,
 		bones = state.bones,
 		candles = state.candles,
 		maxCandles = state.maxCandles,
@@ -752,6 +755,8 @@ local function triggerBossPhase2(state: CombatState)
 	state.balance = 0
 	state.turn = 1
 	state.blood = 0
+	state.catBlood = 0
+	state.catBloodThisTurn = 0
 	state.hasDrawnThisTurn = false
 	state.phase = "Draw"
 	table.clear(state.exhaustedSacrificeUids)
@@ -1888,6 +1893,8 @@ function CombatService.StartCombat(
 		phase = "Action", -- Turn 1 starts with randomized 4 cards already in hand
 		balance = 0,
 		blood = 0,
+		catBlood = 0,
+		catBloodThisTurn = 0,
 		bones = startBones,
 		hasDrawnThisTurn = true,
 		hand = handCopy,
@@ -2104,19 +2111,25 @@ function CombatService.SacrificeLane(player: Player, laneRaw: any): (boolean, Co
 	state.events = {}
 	local bloodGain = if SigilSystem.HasSigil(card, "Sacrifício Digno") then 3 else 1
 	local immortalSacrifice = SigilSystem.HasSigil(card, "Sacrifício Infinito")
-	state.blood += bloodGain
 
 	if immortalSacrifice then
+		-- Strict anti-farming lock: max 1 restricted Cat Blood per turn across ALL Black Cats combined
+		if state.catBloodThisTurn >= 1 or state.catBlood >= 1 then
+			return false, "Limite do Gato Preto atingido: máximo 1 de Sangue reservado por turno (sem acúmulo)."
+		end
 		state.exhaustedSacrificeUids[card.uid] = true
+		state.catBloodThisTurn = 1
+		state.catBlood = 1 -- NEVER mixed into state.blood so it cannot stack or pay 2+ costs alone
 		pushEvent(state, {
 			kind = "Sacrifice",
 			side = "Player",
 			lane = lane,
-			amount = bloodGain,
+			amount = 1,
 			sigil = "Sacrifício Infinito",
-			text = `{card.name} resistiu ao sacrifício (+{bloodGain} Sangue • limite 1/turno).`,
+			text = `{card.name} resistiu ao sacrifício (+1 Sangue reservado • máx 1/turno).`,
 		})
 	else
+		state.blood += bloodGain
 		pushEvent(state, {
 			kind = "Sacrifice",
 			side = "Player",
@@ -2135,7 +2148,10 @@ end
 local function executeCardPlay(state: CombatState, player: Player, handIndex: number, card: CardInstance, lane: number)
 	local effectiveCost = getEffectiveCardCost(state, card)
 	if card.resourceType == "Blood" then
-		state.blood -= card.cost
+		local normalUsed = math.min(state.blood, card.cost)
+		local catUsed = math.min(state.catBlood, card.cost - normalUsed)
+		state.blood -= normalUsed
+		state.catBlood -= catUsed
 	elseif card.resourceType == "Bones" then
 		state.bones -= effectiveCost
 	end
@@ -2245,8 +2261,14 @@ function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (bo
 	-- Strict server-side resource validation (with Sapo-cofre Custo-Benefício bone discount)
 	local effectiveCost = getEffectiveCardCost(state, card)
 	if card.resourceType == "Blood" then
-		if state.blood < card.cost then
-			return false, `Sangue insuficiente (precisa {card.cost}, tem {state.blood}).`
+		local totalBlood = state.blood + state.catBlood
+		local maxCatContribution = math.min(1, state.catBlood)
+		local requiredRealBlood = math.max(0, card.cost - maxCatContribution)
+		if totalBlood < card.cost or state.blood < requiredRealBlood then
+			if state.catBlood > 0 and card.cost >= 2 then
+				return false, `O Gato Preto só alivia 1 de Sangue! Para custo {card.cost}, sacrifique mais {card.cost - 1 - state.blood} criatura(s) real(is).`
+			end
+			return false, `Sangue insuficiente (precisa {card.cost}, tem {totalBlood}).`
 		end
 	elseif card.resourceType == "Bones" then
 		if state.bones < effectiveCost then
@@ -2455,6 +2477,7 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 	state.pendingTutorPick = false
 	state.phase = "Resolving"
 	state.blood = 0 -- Unused blood dissipates at end of turn
+	state.catBlood = 0
 
 	-- Sloth: 10% chance per turn in Phase 1 (and ongoing) that an awake attacking player card falls asleep before attacking
 	if state.isBoss and state.bossSinId == "Sloth" then
@@ -2561,6 +2584,8 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 	state.turn += 1
 	state.hasDrawnThisTurn = false
 	state.phase = "Draw"
+	state.catBlood = 0
+	state.catBloodThisTurn = 0
 	table.clear(state.exhaustedSacrificeUids)
 	applyTurnStartBoardSigils(state, "Player")
 	pushEvent(state, {

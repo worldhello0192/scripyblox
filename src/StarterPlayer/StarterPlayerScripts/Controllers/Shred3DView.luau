@@ -110,7 +110,9 @@ local function ensureShredModel(): Model?
 		return p
 	end
 
-	-- 1. Central Horizontal Hexagonal/Octagonal Stone Slab (TableTop surface Y = 3.50)
+	-- 1. Sculpted Stepped Octagonal Stone Slab with Aged Brass Inlay & Iron Jaw-Fangs (TableTop surface Y = 3.50)
+	local ironDark = Color3.fromRGB(34, 32, 38)
+	local agedBrass = Color3.fromRGB(168, 126, 48)
 	makePart("ShredSlabBase", Vector3.new(2.75, 0.22, 2.02), CFrame.new(0, 3.61, 0.08), stoneDark, Enum.Material.Slate)
 	makePart("ShredSlabTop", Vector3.new(2.48, 0.16, 1.76), CFrame.new(0, 3.76, 0.08), stoneMain, Enum.Material.Slate)
 	makePart(
@@ -120,6 +122,35 @@ local function ensureShredModel(): Model?
 		stoneMain,
 		Enum.Material.Slate
 	)
+	-- Aged brass inlay frame framing the offering slot
+	for _, bSpec in {
+		{ name = "BrassTop", sz = Vector3.new(1.16, 0.025, 0.045), cf = CFrame.new(0, 3.845, -0.52) },
+		{ name = "BrassBot", sz = Vector3.new(1.16, 0.025, 0.045), cf = CFrame.new(0, 3.845, 0.68) },
+		{ name = "BrassL", sz = Vector3.new(0.045, 0.025, 1.24), cf = CFrame.new(-0.56, 3.845, 0.08) },
+		{ name = "BrassR", sz = Vector3.new(0.045, 0.025, 1.24), cf = CFrame.new(0.56, 3.845, 0.08) },
+	} do
+		makePart(bSpec.name, bSpec.sz, bSpec.cf, agedBrass, Enum.Material.Metal)
+	end
+	-- Sculpted Wrought-Iron Mandibles / Fangs flanking the slab slot
+	for _, sgn in { -1, 1 } do
+		for fIdx = -1, 1 do
+			local fz = 0.08 + fIdx * 0.34
+			makePart(
+				`ShredIronFangBase_{sgn}_{fIdx}`,
+				Vector3.new(0.11, 0.16, 0.11),
+				CFrame.new(sgn * 0.88, 3.88, fz) * CFrame.Angles(0, 0, sgn * math.rad(46)),
+				ironDark,
+				Enum.Material.Metal
+			)
+			makePart(
+				`ShredIronFangTip_{sgn}_{fIdx}`,
+				Vector3.new(0.06, 0.24, 0.07),
+				CFrame.new(sgn * 0.74, 3.99, fz) * CFrame.Angles(0, 0, sgn * math.rad(58)),
+				Color3.fromRGB(64, 62, 68),
+				Enum.Material.Metal
+			)
+		end
+	end
 	makePart(
 		"ShredSlabClickHit",
 		Vector3.new(2.55, 0.55, 1.95),
@@ -180,20 +211,42 @@ local function ensureShredModel(): Model?
 	makePart("SigilLegL", Vector3.new(0.035, 0.24, 0.03), CFrame.new(-0.11, 4.41, -0.648), stoneCarve, Enum.Material.Slate)
 	makePart("SigilLegR", Vector3.new(0.035, 0.24, 0.03), CFrame.new(0.11, 4.41, -0.648), stoneCarve, Enum.Material.Slate)
 
-	-- 3. Four Flanking Segmented Stone Pillars (matching exact composition of uploaded photo)
+	-- 3. Four Sculpted Iron-Banded Obelisk Pillars (replacing stacked blocky cubes)
 	local pillars = {
-		{ name = "LOuter", x = -2.28, z = -0.35, h = 1.05, w = 0.48 },
-		{ name = "LInner", x = -1.52, z = -0.78, h = 1.62, w = 0.56 },
-		{ name = "RInner", x = 1.54, z = -0.76, h = 1.72, w = 0.58 },
-		{ name = "ROuter", x = 2.34, z = -0.26, h = 1.24, w = 0.50 },
+		{ name = "LOuter", x = -2.24, z = -0.32, h = 1.12, w = 0.44 },
+		{ name = "LInner", x = -1.48, z = -0.78, h = 1.72, w = 0.52 },
+		{ name = "RInner", x = 1.48, z = -0.78, h = 1.78, w = 0.54 },
+		{ name = "ROuter", x = 2.26, z = -0.28, h = 1.24, w = 0.46 },
 	}
 	for _, pl in pillars do
-		local seg1H = pl.h * 0.46
-		local seg2H = pl.h * 0.34
-		local capH = pl.h * 0.20
-		makePart(`ShredPillarBot_{pl.name}`, Vector3.new(pl.w, seg1H, pl.w), CFrame.new(pl.x, 3.50 + seg1H * 0.5, pl.z), stoneDark, Enum.Material.Slate)
-		makePart(`ShredPillarMid_{pl.name}`, Vector3.new(pl.w * 0.94, seg2H, pl.w * 0.94), CFrame.new(pl.x, 3.50 + seg1H + seg2H * 0.5 + 0.015, pl.z) * CFrame.Angles(0, math.rad(12), 0), stoneMain, Enum.Material.Slate)
-		makePart(`ShredPillarCap_{pl.name}`, Vector3.new(pl.w * 0.86, capH, pl.w * 0.86), CFrame.new(pl.x, 3.50 + seg1H + seg2H + capH * 0.5 + 0.025, pl.z) * CFrame.Angles(0, math.rad(-8), 0), stoneMain, Enum.Material.Slate)
+		-- Plinth base
+		makePart(`ShredPillarBase_{pl.name}`, Vector3.new(pl.w * 1.18, 0.16, pl.w * 1.18), CFrame.new(pl.x, 3.58, pl.z), stoneDark, Enum.Material.Slate)
+		-- Main octagonal-feel column shaft
+		makePart(
+			`ShredPillarShaft_{pl.name}`,
+			Vector3.new(pl.h, pl.w * 0.88, pl.w * 0.88),
+			CFrame.new(pl.x, 3.66 + pl.h * 0.5, pl.z) * CFrame.Angles(0, 0, math.rad(90)),
+			stoneMain,
+			Enum.Material.Slate,
+			Enum.PartType.Cylinder
+		)
+		-- Twin wrought-iron collar bands
+		for _, frac in { 0.28, 0.76 } do
+			makePart(
+				`ShredPillarBand_{pl.name}_{frac}`,
+				Vector3.new(0.08, pl.w * 0.96, pl.w * 0.96),
+				CFrame.new(pl.x, 3.66 + pl.h * frac, pl.z) * CFrame.Angles(0, 0, math.rad(90)),
+				ironDark,
+				Enum.Material.Metal,
+				Enum.PartType.Cylinder
+			)
+		end
+		-- Beveled stone capital + upright centered pyramid cap + tiny aged-brass finial
+		local capY = 3.66 + pl.h
+		makePart(`ShredPillarCollarCap_{pl.name}`, Vector3.new(pl.w * 1.06, 0.10, pl.w * 1.06), CFrame.new(pl.x, capY + 0.05, pl.z), stoneDark, Enum.Material.Slate)
+		makePart(`ShredPillarCapStep_{pl.name}`, Vector3.new(pl.w * 0.78, 0.10, pl.w * 0.78), CFrame.new(pl.x, capY + 0.15, pl.z) * CFrame.Angles(0, math.rad(45), 0), stoneMain, Enum.Material.Slate)
+		makePart(`ShredPillarCapTop_{pl.name}`, Vector3.new(pl.w * 0.44, 0.08, pl.w * 0.44), CFrame.new(pl.x, capY + 0.24, pl.z), stoneDark, Enum.Material.Slate)
+		makePart(`ShredPillarFinial_{pl.name}`, Vector3.new(0.11, 0.11, 0.11), CFrame.new(pl.x, capY + 0.31, pl.z), agedBrass, Enum.Material.Metal, Enum.PartType.Ball)
 	end
 
 	-- 4. Peering Orange-Red Entity Eyes just behind the top of the monolith
@@ -953,9 +1006,15 @@ function Shred3DView.Render(
 		end
 
 		squirrelWrap.Active = true
+		squirrelWrap.Selectable = true
+		squirrelWrap.ZIndex = 20
+		if rSigils and #rSigils > 0 then
+			squirrelWrap:SetAttribute("CardSigils", table.concat(rSigils, "|"))
+		end
+		pickHint.Text = `[A / Clique para pegar {rName}` .. (if rSigils and #rSigils > 0 then " • R2: Ler selo]" else "]")
 		pickHint.Visible = true
 
-		-- Gentle pulse on the yellow neon light until player clicks the Squirrel card
+		-- Gentle pulse on the yellow neon light until player clicks or presses A on the reward card
 		local pulseConn: RBXScriptConnection? = nil
 		pulseConn = RunService.RenderStepped:Connect(function()
 			if token ~= _runToken or not glowOuter.Parent then
@@ -967,24 +1026,18 @@ function Shred3DView.Render(
 			glowInner.BackgroundTransparency = 0.36 + p * 0.18
 		end)
 
+		local claimOpenedAt = os.clock()
 		local clicked = false
-		squirrelWrap.MouseEnter:Connect(function()
-			if clicked then return end
-			TweenService:Create(squirrelWrap, TweenInfo.new(0.14), { Size = UDim2.fromOffset(218, 300) }):Play()
-			AudioController.PlaySFX("Hover", 1.15, 0.2)
-		end)
-		squirrelWrap.MouseLeave:Connect(function()
-			if clicked then return end
-			TweenService:Create(squirrelWrap, TweenInfo.new(0.14), { Size = UDim2.fromOffset(204, 282) }):Play()
-		end)
-		squirrelWrap.Activated:Connect(function()
+		local claimKeyConn: RBXScriptConnection? = nil
+		local function claimReward()
 			if clicked or token ~= _runToken then
 				return
 			end
-			if CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
-				return
-			end
 			clicked = true
+			if claimKeyConn then
+				claimKeyConn:Disconnect()
+				claimKeyConn = nil
+			end
 			if pulseConn then
 				pulseConn:Disconnect()
 				pulseConn = nil
@@ -1000,12 +1053,41 @@ function Shred3DView.Render(
 			takeTw:Play()
 			takeTw.Completed:Wait()
 			DialogueController.HidePromptBanner()
-			if nextSnap then
-				-- already saved server-side
-			end
 			Shred3DView.Cleanup()
 			onExitDone()
+		end
+
+		squirrelWrap.MouseEnter:Connect(function()
+			if clicked then return end
+			TweenService:Create(squirrelWrap, TweenInfo.new(0.14), { Size = UDim2.fromOffset(218, 300) }):Play()
+			AudioController.PlaySFX("Hover", 1.15, 0.2)
 		end)
+		squirrelWrap.MouseLeave:Connect(function()
+			if clicked then return end
+			TweenService:Create(squirrelWrap, TweenInfo.new(0.14), { Size = UDim2.fromOffset(204, 282) }):Play()
+		end)
+		squirrelWrap.Activated:Connect(function()
+			if (os.clock() - claimOpenedAt) < 0.25 or CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
+				return
+			end
+			claimReward()
+		end)
+		claimKeyConn = UserInputService.InputBegan:Connect(function(inp: InputObject)
+			if token ~= _runToken then
+				if claimKeyConn then claimKeyConn:Disconnect(); claimKeyConn = nil end
+				return
+			end
+			if (os.clock() - claimOpenedAt) < 0.25 or SeloJournalController.IsOpen() or SeloJournalController.IsBlockingClick() then
+				return
+			end
+			if inp.KeyCode == Enum.KeyCode.ButtonA or inp.KeyCode == Enum.KeyCode.Space or inp.KeyCode == Enum.KeyCode.Return then
+				claimReward()
+			end
+		end)
+		local GamepadController = require(script.Parent.GamepadController)
+		GamepadController.SetManualContext("Event")
+		GamepadController.EnsureGroup(stageContainer)
+		GamepadController.FocusFirst(stageContainer, squirrelWrap)
 	end
 
 	-- Populate deck cards in DeckSpread

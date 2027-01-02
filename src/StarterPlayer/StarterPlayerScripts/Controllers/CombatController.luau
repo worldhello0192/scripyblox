@@ -452,7 +452,17 @@ local function animate3DBellPress()
 end
 
 local function isCardExhaustedSacrifice(snap: CombatSnapshot?, card: CardInstance?): boolean
-	return snap ~= nil and card ~= nil and snap.exhaustedSacrificeUids ~= nil and snap.exhaustedSacrificeUids[card.uid] == true
+	if not snap or not card then
+		return false
+	end
+	if snap.exhaustedSacrificeUids ~= nil and snap.exhaustedSacrificeUids[card.uid] == true then
+		return true
+	end
+	-- Anti-farming: once any Black Cat supplied its 1 restricted blood this turn, lock ALL Black Cats until next turn
+	if (snap.catBlood or 0) >= 1 and card.sigils and table.find(card.sigils, "Sacrifício Infinito") ~= nil then
+		return true
+	end
+	return false
 end
 
 local function isLaneSacrificeable(snap: CombatSnapshot?, lane: number): boolean
@@ -1228,7 +1238,12 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 	sync3DLifeCandles(curCandles, maxC)
 
 	if _resourceLabel then
-		_resourceLabel.Text = `🩸 {snap.blood}   🦴 {snap.bones}   •   Turno {snap.turn}`
+		local catB = snap.catBlood or 0
+		if catB > 0 then
+			_resourceLabel.Text = `🩸 {snap.blood} (+{catB} Gato)   🦴 {snap.bones}   •   Turno {snap.turn}`
+		else
+			_resourceLabel.Text = `🩸 {snap.blood}   🦴 {snap.bones}   •   Turno {snap.turn}`
+		end
 	end
 	if _candlesLabel then
 		local icons = string.rep("🕯", curCandles) .. string.rep("✕", math.max(0, maxC - curCandles))
@@ -1472,7 +1487,7 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 			_selectedCardUid = nil
 		else
 			_selectedCardUid = card.uid
-			if card.resourceType == "Blood" and _snapshot.blood < card.cost then
+			if card.resourceType == "Blood" and (_snapshot.blood + (_snapshot.catBlood or 0)) < card.cost then
 				local hasAlly = false
 				for l = 1, 4 do
 					if isLaneSacrificeable(_snapshot, l) then
@@ -2191,15 +2206,30 @@ local function bind3DBoardInteractions(
 						animate3DCardBurn(victim3D, true, bloodAmt)
 					end
 				end
-				-- Continuous Sacrifice QoL: stay in sacrifice mode while player still controls at least 1 sacrificeable creature
-				local hasRemainingAlly = false
-				for l = 1, 4 do
-					if isLaneSacrificeable(res.snapshot, l) then
-						hasRemainingAlly = true
-						break
+				-- Auto-exit Sacrifice mode when the selected card's blood cost is already met, OR when sacrificing Black Cat for a 1-cost card
+				local totalNow = res.snapshot.blood + (res.snapshot.catBlood or 0)
+				local selectedCardObj: CardInstance? = nil
+				if _selectedCardUid then
+					for _, hc in res.snapshot.hand do
+						if hc.uid == _selectedCardUid then
+							selectedCardObj = hc
+							break
+						end
 					end
 				end
-				_sacrificeMode = hasRemainingAlly
+				local satisfiedSelected = selectedCardObj ~= nil and selectedCardObj.resourceType == "Blood" and totalNow >= selectedCardObj.cost
+				if satisfiedSelected or (survivedSacrifice and (selectedCardObj == nil or selectedCardObj.cost <= 1)) then
+					_sacrificeMode = false
+				else
+					local hasRemainingAlly = false
+					for l = 1, 4 do
+						if isLaneSacrificeable(res.snapshot, l) then
+							hasRemainingAlly = true
+							break
+						end
+					end
+					_sacrificeMode = hasRemainingAlly
+				end
 				snapPadLaneToValid(res.snapshot, _sacrificeMode, _selectedCardUid ~= nil)
 				applySnapshotToUI(res.snapshot)
 				_animating = false

@@ -175,6 +175,7 @@ export type CombatSnapshot = {
 	phase: CombatPhase,
 	balance: number, -- +5 Player wins, -5 Enemy wins
 	blood: number,
+	catBlood: number?,
 	bones: number,
 	candles: number?,
 	maxCandles: number?,
