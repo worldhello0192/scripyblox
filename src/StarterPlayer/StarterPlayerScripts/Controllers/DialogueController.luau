@@ -63,7 +63,13 @@ local function clearFloatingChars()
 	end
 end
 
-local function buildFloatingWordContainers(line: string, accentColor: Color3, darkGradient: boolean?, textStrokeCol: Color3?): { TextLabel }
+local function buildFloatingWordContainers(
+	line: string,
+	accentColor: Color3,
+	darkGradient: boolean?,
+	textStrokeCol: Color3?,
+	opts: DialogueOptions?
+): { TextLabel }
 	clearFloatingChars()
 	if not _textContainer then
 		return {}
@@ -77,7 +83,12 @@ local function buildFloatingWordContainers(line: string, accentColor: Color3, da
 	layout.Padding = UDim.new(0, 12)
 	layout.Parent = _textContainer
 
-	local gradSeq = buildColorSequence(accentColor, darkGradient)
+	local gradSeq = if opts and opts.customGradient then opts.customGradient else buildColorSequence(accentColor, darkGradient)
+	local fontChoice = if opts and opts.font then opts.font else ThemeConfig.Fonts.Title
+	local fontPx = if opts and opts.textSize then opts.textSize else 36
+	local slotH = math.max(44, math.round(fontPx * 1.24))
+	local outlineCol = if opts then opts.textOutlineColor else nil
+	local outlineThick = if opts and opts.textOutlineThickness then opts.textOutlineThickness else 2.4
 	local orderedLabels: { TextLabel } = {}
 	local upperLine = string.upper(line)
 	local charIndex = 0
@@ -87,7 +98,7 @@ local function buildFloatingWordContainers(line: string, accentColor: Color3, da
 		wordFrame.Name = "Word"
 		wordFrame.BackgroundTransparency = 1
 		wordFrame.AutomaticSize = Enum.AutomaticSize.X
-		wordFrame.Size = UDim2.new(0, 0, 0, 44)
+		wordFrame.Size = UDim2.new(0, 0, 0, slotH)
 		wordFrame.Parent = _textContainer
 
 		local wordList = Instance.new("UIListLayout")
@@ -104,7 +115,8 @@ local function buildFloatingWordContainers(line: string, accentColor: Color3, da
 			local slot = Instance.new("Frame")
 			slot.Name = "CharSlot"
 			slot.BackgroundTransparency = 1
-			slot.Size = UDim2.new(0, if ch == "." or ch == "," or ch == "!" or ch == "?" or ch == ":" then 12 else 22, 0, 44)
+			local isPunct = (ch == "." or ch == "," or ch == "!" or ch == "?" or ch == ":")
+			slot.Size = UDim2.new(0, if isPunct then math.round(fontPx * 0.34) else math.round(fontPx * 0.62), 0, slotH)
 			slot.Parent = wordFrame
 
 			local lbl = Instance.new("TextLabel")
@@ -112,14 +124,23 @@ local function buildFloatingWordContainers(line: string, accentColor: Color3, da
 			lbl.Position = UDim2.fromScale(0.5, 0.5)
 			lbl.AnchorPoint = Vector2.new(0.5, 0.5)
 			lbl.BackgroundTransparency = 1
-			lbl.Font = ThemeConfig.Fonts.Title
+			lbl.Font = fontChoice
 			lbl.Text = ch
 			lbl.TextColor3 = Color3.new(1, 1, 1)
 			lbl.TextStrokeColor3 = textStrokeCol or Color3.fromRGB(10, 6, 6)
 			lbl.TextStrokeTransparency = 1
 			lbl.TextTransparency = 1
-			lbl.TextSize = 36
+			lbl.TextSize = fontPx
 			lbl.Parent = slot
+
+			if outlineCol then
+				local charOutline = Instance.new("UIStroke")
+				charOutline.Name = "CharOutlineStroke"
+				charOutline.Color = outlineCol
+				charOutline.Thickness = outlineThick
+				charOutline.Transparency = 1
+				charOutline.Parent = lbl
+			end
 
 			local grad = Instance.new("UIGradient")
 			grad.Rotation = 90
@@ -184,8 +205,8 @@ function DialogueController.Init()
 
 	local speaker = Instance.new("TextLabel")
 	speaker.Name = "SpeakerLabel"
-	speaker.Size = UDim2.new(0.6, 0, 0, 26)
-	speaker.Position = UDim2.new(0.5, 0, 0.75, 0)
+	speaker.Size = UDim2.new(0.6, 0, 0, 30)
+	speaker.Position = UDim2.new(0.5, 0, 0.71, 0)
 	speaker.AnchorPoint = Vector2.new(0.5, 0.5)
 	speaker.BackgroundTransparency = 1
 	speaker.Font = ThemeConfig.Fonts.Mono
@@ -198,8 +219,8 @@ function DialogueController.Init()
 
 	local container = Instance.new("Frame")
 	container.Name = "FloatingTextContainer"
-	container.Size = UDim2.new(0.84, 0, 0.15, 0)
-	container.Position = UDim2.new(0.5, 0, 0.85, 0)
+	container.Size = UDim2.new(0.86, 0, 0.20, 0)
+	container.Position = UDim2.new(0.5, 0, 0.84, 0)
 	container.AnchorPoint = Vector2.new(0.5, 0.5)
 	container.BackgroundTransparency = 1
 	container.ZIndex = 5
@@ -271,11 +292,61 @@ end
 export type DialogueOptions = {
 	voicePitch: number?,
 	darkGradient: boolean?,
+	customGradient: ColorSequence?,
 	textStrokeColor: Color3?,
+	textOutlineColor: Color3?,
+	textOutlineThickness: number?,
+	font: Enum.Font?,
+	textSize: number?,
+	speakerColor: Color3?,
+	speakerOutlineColor: Color3?,
 	angryShake: boolean?,
 	angryShakeFromLine: number?,
 	cameraShake: boolean?,
 }
+
+function DialogueController.GetLustOptions(): DialogueOptions
+	return {
+		voicePitch = 1.06,
+		font = ThemeConfig.Fonts.Heavyweight,
+		textSize = 44,
+		customGradient = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 178, 232)),
+			ColorSequenceKeypoint.new(0.52, Color3.fromRGB(246, 82, 176)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(162, 54, 234)),
+		}),
+		textStrokeColor = Color3.fromRGB(48, 8, 58),
+		textOutlineColor = Color3.fromRGB(192, 40, 158),
+		textOutlineThickness = 2.6,
+		speakerColor = Color3.fromRGB(255, 158, 226),
+		speakerOutlineColor = Color3.fromRGB(98, 14, 118),
+	}
+end
+
+local function applySpeakerStyling(speakerName: string, accentColor: Color3, isDarkGrad: boolean, options: DialogueOptions?)
+	if not _speakerLabel then
+		return
+	end
+	_speakerLabel.Text = string.upper(speakerName)
+	_speakerLabel.Font = if options and options.font then options.font else ThemeConfig.Fonts.Mono
+	_speakerLabel.TextColor3 = if options and options.speakerColor
+		then options.speakerColor
+		elseif isDarkGrad
+		then Color3.fromRGB(145, 145, 152)
+		else accentColor:Lerp(Color3.new(1, 1, 1), 0.25)
+	_speakerLabel.TextStrokeColor3 = if options and options.speakerOutlineColor then options.speakerOutlineColor else Color3.fromRGB(8, 5, 5)
+	local oldSpkSt = _speakerLabel:FindFirstChildOfClass("UIStroke")
+	if oldSpkSt then
+		oldSpkSt:Destroy()
+	end
+	if options and options.speakerOutlineColor then
+		local st = Instance.new("UIStroke")
+		st.Color = options.speakerOutlineColor
+		st.Thickness = 2.0
+		st.Transparency = 0.12
+		st.Parent = _speakerLabel
+	end
+end
 
 function DialogueController.PlaySequence(speakerName: string, accentColor: Color3, lines: { string }, options: DialogueOptions?)
 	if not _gui or not _speakerLabel or not _textContainer or not _advanceSignal then
@@ -292,8 +363,7 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 
 	local prevSelected = GuiService.SelectedObject
 	GuiService.SelectedObject = nil
-	_speakerLabel.Text = string.upper(speakerName)
-	_speakerLabel.TextColor3 = if isDarkGrad then Color3.fromRGB(145, 145, 152) else accentColor:Lerp(Color3.new(1, 1, 1), 0.25)
+	applySpeakerStyling(speakerName, accentColor, isDarkGrad, options)
 	if _advanceBtn then
 		_advanceBtn.Visible = true
 		_advanceBtn.Active = true
@@ -366,17 +436,25 @@ function DialogueController.PlaySequence(speakerName: string, accentColor: Color
 			end)
 		end
 
-		local charLabels = buildFloatingWordContainers(line, accentColor, isDarkGrad, strokeCol)
+		local charLabels = buildFloatingWordContainers(line, accentColor, isDarkGrad, strokeCol, options)
 		for idx, lbl in charLabels do
 			if _skipTypewriter then
 				for _, rest in charLabels do
 					rest.TextTransparency = 0
-					rest.TextStrokeTransparency = 0.15
+					rest.TextStrokeTransparency = 0.10
+					local ol = rest:FindFirstChild("CharOutlineStroke")
+					if ol and ol:IsA("UIStroke") then
+						ol.Transparency = 0.08
+					end
 				end
 				break
 			end
 			lbl.TextTransparency = 0
-			lbl.TextStrokeTransparency = 0.15
+			lbl.TextStrokeTransparency = 0.10
+			local ol = lbl:FindFirstChild("CharOutlineStroke")
+			if ol and ol:IsA("UIStroke") then
+				ol.Transparency = 0.08
+			end
 			if idx % 3 == 1 then
 				AudioController.PlaySFX("Hover", voicePitchBase + math.random() * 0.08, if isDarkGrad then 0.24 else 0.16)
 			end
@@ -433,8 +511,7 @@ function DialogueController.ShowPromptBanner(speakerName: string, accentColor: C
 
 	local prevSelected = GuiService.SelectedObject
 	GuiService.SelectedObject = nil
-	_speakerLabel.Text = string.upper(speakerName)
-	_speakerLabel.TextColor3 = if isDarkGrad then Color3.fromRGB(145, 145, 152) else accentColor:Lerp(Color3.new(1, 1, 1), 0.25)
+	applySpeakerStyling(speakerName, accentColor, isDarkGrad, options)
 	_gui.Enabled = true
 
 	if not _floatConn then
@@ -451,7 +528,7 @@ function DialogueController.ShowPromptBanner(speakerName: string, accentColor: C
 		end)
 	end
 
-	local charLabels = buildFloatingWordContainers(line, accentColor, isDarkGrad, strokeCol)
+	local charLabels = buildFloatingWordContainers(line, accentColor, isDarkGrad, strokeCol, options)
 	if _onLineStarted then
 		_onLineStarted(speakerName, line, options ~= nil and options.angryShake == true)
 	end
@@ -461,7 +538,11 @@ function DialogueController.ShowPromptBanner(speakerName: string, accentColor: C
 				break
 			end
 			lbl.TextTransparency = 0
-			lbl.TextStrokeTransparency = 0.15
+			lbl.TextStrokeTransparency = 0.10
+			local ol = lbl:FindFirstChild("CharOutlineStroke")
+			if ol and ol:IsA("UIStroke") then
+				ol.Transparency = 0.08
+			end
 			if idx % 3 == 1 then
 				AudioController.PlaySFX("Hover", voicePitchBase + math.random() * 0.08, if isDarkGrad then 0.24 else 0.16)
 			end

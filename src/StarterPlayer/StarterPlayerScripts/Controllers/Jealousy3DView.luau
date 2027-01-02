@@ -366,7 +366,7 @@ function Jealousy3DView.Render(
 				"A Luxúria",
 				ThemeConfig.SinColors.Lust,
 				{ "Sem nenhuma criatura digna para ostentar, nem mesmo a minha coroa tem o que invejar." },
-				{ darkGradient = true, voicePitch = 1.06 }
+				DialogueController.GetLustOptions()
 			)
 			sendAction({ action = "NoTargetLeave" })
 			_busy = false
@@ -446,7 +446,7 @@ function Jealousy3DView.Render(
 					"A Luxúria",
 					lustCol,
 					{ "Outra vez buscando o brilho só para si, meu bem? Coloque sua escolhida sob a coroa... adoro ver o ciúme consumir quem fica ao lado." },
-					{ darkGradient = true, voicePitch = 1.06 }
+					DialogueController.GetLustOptions()
 				)
 			else
 				DialogueController.PlaySequence(
@@ -457,7 +457,7 @@ function Jealousy3DView.Render(
 						"Coloque uma criatura sob a minha coroa magenta para receber o selo Chamariz: ela ganhará +1 de Ataque e +2 de Vida permanentes para brilhar no centro.",
 						"Só não espere generosidade das vizinhas: as cartas aliadas ao lado dela sentem inveja e perdem -1 de Ataque enquanto estiverem à sombra dela.",
 					},
-					{ darkGradient = true, voicePitch = 1.06 }
+					DialogueController.GetLustOptions()
 				)
 			end
 		end)

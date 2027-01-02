@@ -705,7 +705,7 @@ function RomeoJuliet3DView.Render(
 					"A Luxúria",
 					lustCol,
 					{ "Voltou para outro juramento proibido, meu bem? Escolha duas criaturas — você já conhece o preço desse prazer." },
-					{ darkGradient = true, voicePitch = 1.06 }
+					DialogueController.GetLustOptions()
 				)
 			else
 				DialogueController.PlaySequence(
@@ -716,7 +716,7 @@ function RomeoJuliet3DView.Render(
 						"Coloque duas cartas no meu altar: diminuirei o custo delas em 1 Sangue ou Osso — ou 4 de Ouro — e darei +1 de Ataque e +1 de Vida para ambas.",
 						"Mas amor demais sempre cobra seu preço: se uma delas morrer em campo, a outra tomba no mesmo instante — no tabuleiro, na mão ou no monte.",
 					},
-					{ darkGradient = true, voicePitch = 1.06 }
+					DialogueController.GetLustOptions()
 				)
 			end
 		end)
