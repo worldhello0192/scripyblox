@@ -30,7 +30,8 @@ ThemeConfig.SinColors = {
 ThemeConfig.Fonts = {
 	Title = Enum.Font.Antique,
 	Body = Enum.Font.Garamond,
-	Mono = Enum.Font.Code,
+	Mono = Enum.Font.GothamBold,
+	Numbers = Enum.Font.GothamBlack,
 }
 
 return table.freeze(ThemeConfig)

@@ -44,11 +44,16 @@ local function isMergedCard(card: CardInstance): boolean
 	return card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil
 end
 
+local function isRareCard(card: CardInstance): boolean
+	return card.rarity == "Rare" or card.race == "Rara" or (card.race :: any) == "Raro"
+end
+
 local function isEligibleChestOffering(card: CardInstance): boolean
 	local isStone = (card.definitionId == "Stone" or card.definitionId == "GreedStone" or card.definitionId == "MineStone" or card.species == "Pedra")
 	local isSquirrel = (card.definitionId == "Squirrel" or card.definitionId == "CopySquirrel" or card.species == "Esquilo")
+	local isRare = isRareCard(card)
 	local hasValue = (card.resourceType == "Blood" or card.resourceType == "Bones") and card.cost >= 1
-	return not isStone and not isSquirrel and hasValue
+	return not isStone and not isSquirrel and not isRare and hasValue
 end
 
 local function ensureChestModel(): Model?
@@ -843,8 +848,78 @@ function GreedChest3DView.Render(
 			})
 			if token ~= _runToken then return end
 
-			AudioController.PlaySFX("CardSelect", 0.9, 0.38)
-			local tuck = TweenService:Create(rewardWrap, TweenInfo.new(0.58, Enum.EasingStyle.Sine, Enum.EasingDirection.In), {
+			-- Require explicit player click / ButtonA on the revealed Rare card so fast clicks never skip seeing it
+			local pickPrompt = Instance.new("TextLabel")
+			pickPrompt.Name = "ClaimRarePrompt"
+			pickPrompt.Size = UDim2.new(0, 320, 0, 34)
+			pickPrompt.Position = UDim2.new(0.5, 0, 0.72, 0)
+			pickPrompt.AnchorPoint = Vector2.new(0.5, 0.5)
+			pickPrompt.BackgroundColor3 = Color3.fromRGB(22, 16, 10)
+			pickPrompt.BackgroundTransparency = 0.12
+			pickPrompt.Font = ThemeConfig.Fonts.Mono
+			pickPrompt.Text = "✦ CLIQUE NA CARTA PARA PEGAR ✦"
+			pickPrompt.TextColor3 = Color3.fromRGB(255, 228, 76)
+			pickPrompt.TextSize = 16
+			pickPrompt.ZIndex = 24
+			pickPrompt.Parent = fxLayer
+			Instance.new("UICorner", pickPrompt).CornerRadius = UDim.new(0, 6)
+			local ppStroke = Instance.new("UIStroke")
+			ppStroke.Color = Color3.fromRGB(255, 228, 76)
+			ppStroke.Thickness = 1.6
+			ppStroke.Parent = pickPrompt
+
+			local claimBtn = Instance.new("TextButton")
+			claimBtn.Name = "ClaimRareCardBtn"
+			claimBtn.Size = UDim2.fromScale(1, 1)
+			claimBtn.BackgroundTransparency = 1
+			claimBtn.Text = ""
+			claimBtn.AutoButtonColor = false
+			claimBtn.Selectable = true
+			claimBtn.ZIndex = 25
+			claimBtn.Parent = rewardWrap
+
+			local claimed = false
+			local claimConn: RBXScriptConnection? = nil
+			local function claimRare()
+				if claimed then return end
+				claimed = true
+				if claimConn then
+					claimConn:Disconnect()
+					claimConn = nil
+				end
+			end
+			claimBtn.Activated:Connect(function()
+				if CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then
+					return
+				end
+				claimRare()
+			end)
+			claimConn = UserInputService.InputBegan:Connect(function(inp: InputObject)
+				if token ~= _runToken then
+					claimRare()
+					return
+				end
+				if inp.KeyCode == Enum.KeyCode.ButtonA or inp.KeyCode == Enum.KeyCode.Space or inp.KeyCode == Enum.KeyCode.Return then
+					claimRare()
+				end
+			end)
+			require(script.Parent.GamepadController).EnsureGroup(fxLayer)
+			require(script.Parent.GamepadController).FocusFirst(fxLayer, claimBtn)
+
+			local tPrompt = 0
+			while not claimed and token == _runToken do
+				tPrompt += 0.03
+				if pickPrompt.Parent then
+					ppStroke.Transparency = 0.1 + 0.45 * (0.5 + 0.5 * math.sin(tPrompt * 5))
+				end
+				task.wait(0.03)
+			end
+			if claimConn then claimConn:Disconnect() end
+			if pickPrompt.Parent then pickPrompt:Destroy() end
+			if token ~= _runToken then return end
+
+			AudioController.PlaySFX("CardSelect", 0.95, 0.42)
+			local tuck = TweenService:Create(rewardWrap, TweenInfo.new(0.54, Enum.EasingStyle.Sine, Enum.EasingDirection.In), {
 				Position = UDim2.new(0.5, 0, 1.30, 0),
 			})
 			tuck:Play()
@@ -1013,13 +1088,13 @@ function GreedChest3DView.Render(
 				veil.ZIndex = 20
 				veil.Parent = slot
 				local tag = Instance.new("TextLabel")
-				tag.Size = UDim2.new(0.9, 0, 0, 26)
+				tag.Size = UDim2.new(0.92, 0, 0, 28)
 				tag.Position = UDim2.fromScale(0.5, 0.5)
 				tag.AnchorPoint = Vector2.new(0.5, 0.5)
 				tag.BackgroundColor3 = Color3.fromRGB(28, 14, 14)
 				tag.Font = ThemeConfig.Fonts.Mono
-				tag.Text = "SEM VALOR"
-				tag.TextColor3 = Color3.fromRGB(218, 118, 118)
+				tag.Text = if isRareCard(card) then "CARTA RARA" else "SEM VALOR"
+				tag.TextColor3 = if isRareCard(card) then Color3.fromRGB(255, 214, 84) else Color3.fromRGB(218, 118, 118)
 				tag.TextScaled = true
 				tag.ZIndex = 21
 				tag.Parent = veil

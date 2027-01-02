@@ -907,7 +907,11 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			end
 			local isStone = (card.definitionId == "Stone" or card.definitionId == "GreedStone" or card.definitionId == "MineStone" or card.species == "Pedra")
 			local isSquirrel = (card.definitionId == "Squirrel" or card.definitionId == "CopySquirrel" or card.species == "Esquilo")
+			local isRare = (card.rarity == "Rare" or card.race == "Rara" or (card.race :: any) == "Raro")
 			local hasValue = (card.resourceType == "Blood" or card.resourceType == "Bones") and card.cost >= 1
+			if isRare then
+				return false, "Cartas raras não podem ser sacrificadas no baú."
+			end
 			if isStone or isSquirrel or not hasValue then
 				return false, "Ofereça uma criatura com custo de pelo menos 1 Sangue ou 1 Osso."
 			end
@@ -918,8 +922,13 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			DeckService.RemoveCard(player, card.uid)
 			state.completed = true
 			if math.random() < 0.5 then
-				local rareIds = { "BlackGoat", "BlackCat", "Pig", "Peacock", "TreasureRat", "VaultToad", "KomodoDragon" }
-				local pickId = rareIds[math.random(1, #rareIds)]
+				local rareIds: { string } = {}
+				for id, def in CardCatalog.Definitions do
+					if def.rarity == "Rare" or def.race == "Rara" or (def.race :: any) == "Raro" then
+						table.insert(rareIds, id)
+					end
+				end
+				local pickId = if #rareIds > 0 then rareIds[math.random(1, #rareIds)] else "BlackGoat"
 				local rareDef = CardCatalog.Get(pickId) or CardCatalog.GetRareForMap("Greed")
 				if rareDef then
 					local added = DeckService.AddCardFromDef(player, rareDef)

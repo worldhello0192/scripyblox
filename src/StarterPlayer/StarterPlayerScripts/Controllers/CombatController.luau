@@ -197,6 +197,12 @@ local _qol: {
 	padHandIdx = 1,
 }
 
+local _drawPromptBanner: Frame? = nil
+local _drawPromptText: TextLabel? = nil
+local _drawPromptGlyphs: Frame? = nil
+local _pendingPadConfirmLane: number? = nil
+local _openPadPlaceConfirmFn: ((card: CardInstance, lane: number) -> ())? = nil
+
 local NUMBER_KEY_SLOTS: { [Enum.KeyCode]: number } = {
 	[Enum.KeyCode.One] = 1,
 	[Enum.KeyCode.Two] = 2,
@@ -475,6 +481,52 @@ local function refreshPlayerLaneHighlights()
 				end
 			end
 		end
+	end
+end
+
+local function isPadLaneValid(snap: CombatSnapshot, lane: number, sacMode: boolean, hasCardSelected: boolean): boolean
+	local occ = getLaneCard(snap.playerLanes, lane)
+	if sacMode then
+		return occ ~= nil
+	elseif hasCardSelected then
+		return occ == nil
+	end
+	return true
+end
+
+local function stepPadLane(snap: CombatSnapshot, currentLane: number, dir: number, sacMode: boolean, hasCardSelected: boolean): number
+	for step = 1, 4 do
+		local cand = ((currentLane - 1 + dir * step) % 4) + 1
+		if isPadLaneValid(snap, cand, sacMode, hasCardSelected) then
+			return cand
+		end
+	end
+	return currentLane
+end
+
+local function snapPadLaneToValid(snap: CombatSnapshot, sacMode: boolean, hasCardSelected: boolean)
+	if isPadLaneValid(snap, _qol.padLane, sacMode, hasCardSelected) then
+		return
+	end
+	for lane = 1, 4 do
+		if isPadLaneValid(snap, lane, sacMode, hasCardSelected) then
+			_qol.padLane = lane
+			return
+		end
+	end
+end
+
+local function syncPadCombatHelpContext(snap: CombatSnapshot?)
+	if not snap then
+		GamepadController.SetManualContext(nil)
+		return
+	end
+	if snap.phase == "Draw" then
+		GamepadController.SetManualContext("CombatDraw")
+	elseif _sacrificeMode then
+		GamepadController.SetManualContext("CombatSacrifice")
+	else
+		GamepadController.SetManualContext("CombatAction")
 	end
 end
 
@@ -1008,13 +1060,19 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		if snap.phase == "Draw" then
 			_statusLabel.Text = "Compre 1 carta do monte ou pegue 1 Esquilo."
 		elseif _sacrificeMode then
-			_statusLabel.Text = "Sacrifício: Clique em uma criatura sua na mesa."
+			_statusLabel.Text = if isGamepadActive()
+				then "Sacrifício Contínuo: Escolha sua criatura ([A] Sacrificar • [B] Sair)."
+				else "Sacrifício Contínuo: Clique em criaturas suas ou em CANCELAR."
 		elseif _selectedCardUid then
-			_statusLabel.Text = "Passe o mouse nos espaços frontais e clique para invocar."
+			_statusLabel.Text = if isGamepadActive()
+				then "Escolha um espaço vazio (◀/▶) e aperte [A] para confirmar."
+				else "Passe o mouse nos espaços frontais e clique para invocar."
 		else
 			_statusLabel.Text = "Escolha uma carta da mão ou clique no Sino na mesa."
 		end
 	end
+	syncPadCombatHelpContext(snap)
+	snapPadLaneToValid(snap, _sacrificeMode, _selectedCardUid ~= nil)
 
 	for lane = 1, 4 do
 		local pCard = getLaneCard(snap.playerLanes, lane)
@@ -1224,6 +1282,7 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 				end
 			end
 		end
+		snapPadLaneToValid(_snapshot, _sacrificeMode, _selectedCardUid ~= nil)
 		AudioController.PlaySFX("Confirm", 1.1, 0.35)
 		applySnapshotToUI(_snapshot)
 	end
@@ -1236,12 +1295,75 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 
 	local isDraw = snap.phase == "Draw"
 	local isAction = snap.phase == "Action"
+	local padOn = isGamepadActive()
 	if _drawDeckBtn then
 		_drawDeckBtn.Visible = isDraw and snap.drawPileCount > 0
-		_drawDeckBtn.Text = `MONTE ({snap.drawPileCount})`
+		_drawDeckBtn.Text = if padOn then `[A] MONTE ({snap.drawPileCount})` else `MONTE ({snap.drawPileCount})`
 	end
 	if _drawSquirrelBtn then
 		_drawSquirrelBtn.Visible = isDraw
+		_drawSquirrelBtn.Text = if padOn then "[X] ESQUILO" else "ESQUILO"
+	end
+	if _drawPromptBanner and _drawPromptText then
+		_drawPromptBanner.Visible = isDraw and (_tutorialHooks == nil)
+		_drawPromptBanner.Size = if padOn then UDim2.new(0, 560, 0, 74) else UDim2.new(0, 520, 0, 42)
+		if isDraw then
+			if padOn then
+				_drawPromptText.Text = if snap.drawPileCount > 0
+					then "FASE DE COMPRA:   [A] Comprar do MONTE   •   [X] Pegar ESQUILO"
+					else "MONTE VAZIO:   Aperte [X] ou [A] para pegar um ESQUILO"
+			else
+				_drawPromptText.Text = if snap.drawPileCount > 0
+					then "FASE DE COMPRA: Clique em MONTE ou ESQUILO à direita"
+					else "MONTE VAZIO: Clique em ESQUILO à direita"
+			end
+			if _drawPromptGlyphs then
+				for _, ch in _drawPromptGlyphs:GetChildren() do
+					if not ch:IsA("UIListLayout") then
+						ch:Destroy()
+					end
+				end
+				_drawPromptGlyphs.Visible = padOn
+				if padOn then
+					local function addPromptChip(kc: Enum.KeyCode, lblTxt: string)
+						local chip = Instance.new("Frame")
+						chip.Size = UDim2.fromOffset(146, 26)
+						chip.BackgroundColor3 = Color3.fromRGB(36, 24, 16)
+						chip.BorderSizePixel = 0
+						chip.Parent = _drawPromptGlyphs
+						Instance.new("UICorner", chip).CornerRadius = UDim.new(0, 5)
+						local cs = Instance.new("UIStroke")
+						cs.Color = ThemeConfig.Colors.CandleAmber
+						cs.Thickness = 1.2
+						cs.Parent = chip
+						local okImg, img = pcall(function() return UserInputService:GetImageForKeyCode(kc) end)
+						if okImg and type(img) == "string" and img ~= "" then
+							local ic = Instance.new("ImageLabel")
+							ic.Size = UDim2.fromOffset(22, 22)
+							ic.Position = UDim2.new(0, 6, 0.5, 0)
+							ic.AnchorPoint = Vector2.new(0, 0.5)
+							ic.BackgroundTransparency = 1
+							ic.Image = img
+							ic.Parent = chip
+						end
+						local tl = Instance.new("TextLabel")
+						tl.Size = UDim2.new(1, -34, 1, 0)
+						tl.Position = UDim2.fromOffset(32, 0)
+						tl.BackgroundTransparency = 1
+						tl.Font = ThemeConfig.Fonts.Mono
+						tl.Text = lblTxt
+						tl.TextColor3 = ThemeConfig.Colors.CandleAmber
+						tl.TextSize = 13
+						tl.TextXAlignment = Enum.TextXAlignment.Left
+						tl.Parent = chip
+					end
+					if snap.drawPileCount > 0 then
+						addPromptChip(Enum.KeyCode.ButtonA, "MONTE")
+					end
+					addPromptChip(Enum.KeyCode.ButtonX, "ESQUILO")
+				end
+			end
+		end
 	end
 	if _sacrificeBtn then
 		_sacrificeBtn.Visible = isAction
@@ -1794,7 +1916,6 @@ local function bind3DBoardInteractions(
 		if _sacrificeMode then
 			local victim3D = _playerCards3D[lane]
 			local res = sacrificeFn:InvokeServer(lane)
-			_sacrificeMode = false
 			if res and res.ok and res.snapshot then
 				_animating = true
 				local survivedSacrifice = (getLaneCard(res.snapshot.playerLanes, lane) ~= nil)
@@ -1826,9 +1947,21 @@ local function bind3DBoardInteractions(
 						animate3DCardBurn(victim3D, true, bloodAmt)
 					end
 				end
+				-- Continuous Sacrifice QoL: stay in sacrifice mode while player still controls at least 1 creature
+				local hasRemainingAlly = false
+				for l = 1, 4 do
+					if getLaneCard(res.snapshot.playerLanes, l) ~= nil then
+						hasRemainingAlly = true
+						break
+					end
+				end
+				_sacrificeMode = hasRemainingAlly
+				snapPadLaneToValid(res.snapshot, _sacrificeMode, _selectedCardUid ~= nil)
 				applySnapshotToUI(res.snapshot)
 				_animating = false
+				refreshPlayerLaneHighlights()
 			else
+				_sacrificeMode = false
 				AudioController.PlaySFX("Cancel", 0.85, 0.3)
 				if _snapshot then applySnapshotToUI(_snapshot) end
 			end
@@ -1876,6 +2009,24 @@ local function bind3DBoardInteractions(
 
 	_inputConn = UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		if not _gui or not _gui.Enabled then
+			return
+		end
+		local padConfirmModal = _gui:FindFirstChild("PadPlaceConfirmModal")
+		if padConfirmModal then
+			if input.KeyCode == Enum.KeyCode.ButtonB or input.KeyCode == Enum.KeyCode.Escape then
+				padConfirmModal:Destroy()
+				_pendingPadConfirmLane = nil
+				GamepadController.ClearFocus()
+				AudioController.PlaySFX("Cancel", 1.0, 0.3)
+			elseif input.KeyCode == Enum.KeyCode.ButtonA then
+				local targetLane = _pendingPadConfirmLane
+				padConfirmModal:Destroy()
+				_pendingPadConfirmLane = nil
+				GamepadController.ClearFocus()
+				if targetLane and _triggerLaneClickAction then
+					_triggerLaneClickAction(targetLane)
+				end
+			end
 			return
 		end
 		local zoomModal = _gui:FindFirstChild("CardZoomModal")
@@ -1966,8 +2117,26 @@ local function bind3DBoardInteractions(
 						_qol.drawSquirrel()
 					end
 				elseif isAction then
-					if (_selectedCardUid or _sacrificeMode) and _triggerLaneClickAction then
-						_triggerLaneClickAction(_qol.padLane)
+					if _selectedCardUid and not _sacrificeMode then
+						local chosenCard: CardInstance? = nil
+						for _, c in snap.hand do
+							if c.uid == _selectedCardUid then
+								chosenCard = c
+								break
+							end
+						end
+						local occ = getLaneCard(snap.playerLanes, _qol.padLane)
+						if chosenCard and occ == nil and _openPadPlaceConfirmFn then
+							_openPadPlaceConfirmFn(chosenCard, _qol.padLane)
+						else
+							AudioController.PlaySFX("Cancel", 0.85, 0.3)
+						end
+					elseif _sacrificeMode and _triggerLaneClickAction then
+						if getLaneCard(snap.playerLanes, _qol.padLane) ~= nil then
+							_triggerLaneClickAction(_qol.padLane)
+						else
+							AudioController.PlaySFX("Cancel", 0.85, 0.3)
+						end
 					elseif #snap.hand > 0 and _qol.activateHand then
 						_qol.padHandIdx = math.clamp(_qol.padHandIdx, 1, #snap.hand)
 						_qol.activateHand(snap.hand[_qol.padHandIdx])
@@ -1996,7 +2165,7 @@ local function bind3DBoardInteractions(
 				return
 			elseif code == Enum.KeyCode.DPadLeft or code == Enum.KeyCode.DPadRight then
 				local step = if code == Enum.KeyCode.DPadLeft then -1 else 1
-				_qol.padLane = math.clamp(_qol.padLane + step, 1, 4)
+				_qol.padLane = stepPadLane(snap, _qol.padLane, step, _sacrificeMode, _selectedCardUid ~= nil)
 				AudioController.PlaySFX("Hover", 1.05, 0.18)
 				refreshPlayerLaneHighlights()
 				return
@@ -2089,7 +2258,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	resLabel.Size = UDim2.new(0.36, 0, 1, 0)
 	resLabel.Position = UDim2.new(0.01, 0, 0, 0)
 	resLabel.BackgroundTransparency = 1
-	resLabel.Font = ThemeConfig.Fonts.Mono
+	resLabel.Font = ThemeConfig.Fonts.Numbers
 	resLabel.TextXAlignment = Enum.TextXAlignment.Left
 	resLabel.TextColor3 = ThemeConfig.Colors.AgedPaper
 	resLabel.TextStrokeTransparency = 0.35
@@ -2153,7 +2322,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	coinLbl.Size = UDim2.new(0.64, 0, 0.9, 0)
 	coinLbl.Position = UDim2.new(0.32, 0, 0.05, 0)
 	coinLbl.BackgroundTransparency = 1
-	coinLbl.Font = ThemeConfig.Fonts.Mono
+	coinLbl.Font = ThemeConfig.Fonts.Numbers
 	coinLbl.TextXAlignment = Enum.TextXAlignment.Right
 	coinLbl.TextColor3 = Color3.fromRGB(255, 224, 115)
 	coinLbl.Text = "0"
@@ -2215,30 +2384,30 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		modalBg.Name = "CardZoomModal"
 		modalBg.Size = UDim2.fromScale(1, 1)
 		modalBg.BackgroundColor3 = Color3.fromRGB(6, 5, 8)
-		modalBg.BackgroundTransparency = 0.22
+		modalBg.BackgroundTransparency = 1
 		modalBg.Text = ""
 		modalBg.AutoButtonColor = false
 		modalBg.Selectable = false
 		modalBg.ZIndex = 44
 		modalBg.Parent = gui
 
+		TweenService:Create(modalBg, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 0.20,
+		}):Play()
+
 		local panel = Instance.new("Frame")
 		panel.Name = "ZoomPanel"
-		panel.Size = UDim2.new(0, 690, 0, 444)
+		panel.Size = UDim2.new(0, 816, 0, 496)
 		panel.Position = UDim2.fromScale(0.5, 0.5)
 		panel.AnchorPoint = Vector2.new(0.5, 0.5)
 		panel.Active = true
+		panel.Visible = false
 		panel.ZIndex = 45
 		UIStyleUtil.StyleParchmentPanel(panel, ThemeConfig.Colors.CandleAmber)
 		panel.Parent = modalBg
 
-		local zScale = Instance.new("UIScale")
-		zScale.Scale = 0.85
-		zScale.Parent = panel
-		TweenService:Create(zScale, TweenInfo.new(0.20, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-
 		local zoomCardHolder = Instance.new("Frame")
-		zoomCardHolder.Size = UDim2.fromOffset(252, 348)
+		zoomCardHolder.Size = UDim2.fromOffset(272, 376)
 		zoomCardHolder.Position = UDim2.new(0, 26, 0.5, 0)
 		zoomCardHolder.AnchorPoint = Vector2.new(0, 0.5)
 		zoomCardHolder.BackgroundTransparency = 1
@@ -2247,9 +2416,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 
 		local isBur = _snapshot ~= nil and _snapshot.burrowedUids ~= nil and _snapshot.burrowedUids[card.uid] == true
 		local isSh = _snapshot ~= nil and _snapshot.shieldedUids ~= nil and _snapshot.shieldedUids[card.uid] == true
-		local zCard = CardView.Create(zoomCardHolder, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
-		zCard.root.ZIndex = 47
-		zCard.setData({
+		local zoomData = {
 			name = card.name,
 			species = card.species,
 			race = card.race,
@@ -2263,29 +2430,32 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 			isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 			isBurrowed = isBur,
 			isShielded = isSh,
-		})
+		}
+		local zCard = CardView.Create(zoomCardHolder, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
+		zCard.root.ZIndex = 47
+		zCard.setData(zoomData)
 
 		local infoCol = Instance.new("Frame")
-		infoCol.Size = UDim2.new(1, -310, 1, -40)
-		infoCol.Position = UDim2.new(0, 294, 0, 20)
+		infoCol.Size = UDim2.new(1, -338, 1, -44)
+		infoCol.Position = UDim2.new(0, 316, 0, 22)
 		infoCol.BackgroundTransparency = 1
 		infoCol.ZIndex = 46
 		infoCol.Parent = panel
 
 		local badgeLbl = Instance.new("TextLabel")
-		badgeLbl.Size = UDim2.new(1, 0, 0, 22)
+		badgeLbl.Size = UDim2.new(1, 0, 0, 26)
 		badgeLbl.BackgroundTransparency = 1
 		badgeLbl.Font = ThemeConfig.Fonts.Mono
 		badgeLbl.TextXAlignment = Enum.TextXAlignment.Left
 		badgeLbl.Text = if isQueue then `ZOOM DA CARTA • PREPARAÇÃO (COLUNA {lane})` else `ZOOM DA CARTA • OPONENTE (COLUNA {lane})`
 		badgeLbl.TextColor3 = ThemeConfig.Colors.CandleAmber
-		badgeLbl.TextScaled = true
+		badgeLbl.TextSize = 15
 		badgeLbl.ZIndex = 47
 		badgeLbl.Parent = infoCol
 
 		local nameLbl = Instance.new("TextLabel")
-		nameLbl.Size = UDim2.new(1, 0, 0, 36)
-		nameLbl.Position = UDim2.new(0, 0, 0, 24)
+		nameLbl.Size = UDim2.new(1, 0, 0, 44)
+		nameLbl.Position = UDim2.new(0, 0, 0, 28)
 		nameLbl.BackgroundTransparency = 1
 		nameLbl.Font = ThemeConfig.Fonts.Title
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -2298,12 +2468,12 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		local costStr = if card.resourceType == "Blood" then `{card.cost} Sangue` elseif card.resourceType == "Bones" then `{card.cost} Ossos` else "Grátis"
 		local raceStr = card.race or "Desconhecida"
 		local statsLbl = Instance.new("TextLabel")
-		statsLbl.Size = UDim2.new(1, 0, 0, 26)
-		statsLbl.Position = UDim2.new(0, 0, 0, 62)
+		statsLbl.Size = UDim2.new(1, 0, 0, 34)
+		statsLbl.Position = UDim2.new(0, 0, 0, 74)
 		statsLbl.BackgroundTransparency = 1
-		statsLbl.Font = ThemeConfig.Fonts.Mono
+		statsLbl.Font = ThemeConfig.Fonts.Numbers
 		statsLbl.TextXAlignment = Enum.TextXAlignment.Left
-		statsLbl.Text = `⚔ Ataque: {card.attack}   •   ♥ Vida: {card.currentHealth}/{card.maxHealth}   •   Custo: {costStr}   •   Raça: {raceStr}`
+		statsLbl.Text = `⚔ Ataque: {card.attack}  •  ♥ Vida: {card.currentHealth}/{card.maxHealth}  •  Custo: {costStr}  •  {raceStr}`
 		statsLbl.TextColor3 = ThemeConfig.Colors.AgedPaper
 		statsLbl.TextScaled = true
 		statsLbl.ZIndex = 47
@@ -2317,22 +2487,22 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		if card.permanentModifiers and table.find(card.permanentModifiers, "EnvyMirrored") then table.insert(condParts, "🪞 Reflexo Roubado") end
 
 		local descLbl = Instance.new("TextLabel")
-		descLbl.Size = UDim2.new(1, 0, 0, 56)
-		descLbl.Position = UDim2.new(0, 0, 0, 94)
+		descLbl.Size = UDim2.new(1, 0, 0, 68)
+		descLbl.Position = UDim2.new(0, 0, 0, 112)
 		descLbl.BackgroundTransparency = 1
 		descLbl.Font = ThemeConfig.Fonts.Body
 		descLbl.TextWrapped = true
 		descLbl.TextXAlignment = Enum.TextXAlignment.Left
 		descLbl.TextYAlignment = Enum.TextYAlignment.Top
 		descLbl.Text = card.description .. (if #condParts > 0 then `\nEstado atual: {table.concat(condParts, " | ")}` else "")
-		descLbl.TextColor3 = ThemeConfig.Colors.MutedAsh
-		descLbl.TextSize = 15
+		descLbl.TextColor3 = ThemeConfig.Colors.BoneWhite
+		descLbl.TextSize = 21
 		descLbl.ZIndex = 47
 		descLbl.Parent = infoCol
 
 		local selosScroll = Instance.new("ScrollingFrame")
-		selosScroll.Size = UDim2.new(1, 0, 1, -214)
-		selosScroll.Position = UDim2.new(0, 0, 0, 158)
+		selosScroll.Size = UDim2.new(1, 0, 1, -236)
+		selosScroll.Position = UDim2.new(0, 0, 0, 184)
 		selosScroll.BackgroundTransparency = 1
 		selosScroll.BorderSizePixel = 0
 		selosScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -2347,43 +2517,54 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 
 		if #card.sigils == 0 then
 			local noSelo = Instance.new("TextLabel")
-			noSelo.Size = UDim2.new(1, 0, 0, 28)
+			noSelo.Size = UDim2.new(1, 0, 0, 34)
 			noSelo.BackgroundTransparency = 1
 			noSelo.Font = ThemeConfig.Fonts.Body
 			noSelo.TextXAlignment = Enum.TextXAlignment.Left
 			noSelo.Text = "Esta criatura não possui selos especiais."
 			noSelo.TextColor3 = ThemeConfig.Colors.MutedAsh
-			noSelo.TextSize = 15
+			noSelo.TextSize = 20
 			noSelo.ZIndex = 48
 			noSelo.Parent = selosScroll
 		else
 			for idx, sId in card.sigils do
 				local sDef = SigilConfig.Get(sId)
 				local sRow = Instance.new("Frame")
-				sRow.Size = UDim2.new(1, -6, 0, 56)
+				sRow.Size = UDim2.new(1, -6, 0, 0)
+				sRow.AutomaticSize = Enum.AutomaticSize.Y
 				sRow.BackgroundColor3 = ThemeConfig.Colors.DarkWood
-				sRow.BackgroundTransparency = 0.25
+				sRow.BackgroundTransparency = 0.20
 				sRow.BorderSizePixel = 0
 				sRow.LayoutOrder = idx
 				sRow.ZIndex = 48
 				sRow.Parent = selosScroll
-				Instance.new("UICorner", sRow).CornerRadius = UDim.new(0, 5)
+				Instance.new("UICorner", sRow).CornerRadius = UDim.new(0, 6)
+				local rPad = Instance.new("UIPadding")
+				rPad.PaddingTop = UDim.new(0, 7)
+				rPad.PaddingBottom = UDim.new(0, 7)
+				rPad.PaddingLeft = UDim.new(0, 10)
+				rPad.PaddingRight = UDim.new(0, 10)
+				rPad.Parent = sRow
+				local rList = Instance.new("UIListLayout")
+				rList.SortOrder = Enum.SortOrder.LayoutOrder
+				rList.Padding = UDim.new(0, 3)
+				rList.Parent = sRow
 
 				local sTitle = Instance.new("TextLabel")
-				sTitle.Size = UDim2.new(1, -16, 0, 20)
-				sTitle.Position = UDim2.new(0, 8, 0, 4)
+				sTitle.Size = UDim2.new(1, 0, 0, 24)
 				sTitle.BackgroundTransparency = 1
-				sTitle.Font = ThemeConfig.Fonts.Title
+				sTitle.Font = ThemeConfig.Fonts.Mono
 				sTitle.TextXAlignment = Enum.TextXAlignment.Left
 				sTitle.Text = `✦ {if sDef then sDef.name else sId}`
 				sTitle.TextColor3 = ThemeConfig.Colors.CandleAmber
-				sTitle.TextScaled = true
+				sTitle.TextSize = 16
+				sTitle.LayoutOrder = 1
 				sTitle.ZIndex = 49
 				sTitle.Parent = sRow
 
 				local sBody = Instance.new("TextLabel")
-				sBody.Size = UDim2.new(1, -16, 0, 30)
-				sBody.Position = UDim2.new(0, 8, 0, 24)
+				sBody.Size = UDim2.new(1, 0, 0, 0)
+				sBody.AutomaticSize = Enum.AutomaticSize.Y
 				sBody.BackgroundTransparency = 1
 				sBody.Font = ThemeConfig.Fonts.Body
 				sBody.TextWrapped = true
@@ -2391,13 +2572,14 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 				sBody.TextYAlignment = Enum.TextYAlignment.Top
 				sBody.Text = if sDef then sDef.description else "Habilidade especial."
 				sBody.TextColor3 = ThemeConfig.Colors.BoneWhite
-				sBody.TextSize = 13
+				sBody.TextSize = 19
+				sBody.LayoutOrder = 2
 				sBody.ZIndex = 49
 				sBody.Parent = sRow
 			end
 		end
 
-		local closeZoomBtn = UIStyleUtil.CreateActionButton(infoCol, "FECHAR ZOOM", UDim2.new(0, 176, 0, 38), UDim2.new(0.5, 0, 1, -18), {
+		local closeZoomBtn = UIStyleUtil.CreateActionButton(infoCol, "FECHAR ZOOM", UDim2.new(0, 190, 0, 40), UDim2.new(0.5, 0, 1, -20), {
 			onClick = function()
 				modalBg:Destroy()
 				GamepadController.ClearFocus()
@@ -2410,8 +2592,60 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 			GamepadController.ClearFocus()
 			AudioController.PlaySFX("Cancel", 1.0, 0.3)
 		end)
-		GamepadController.EnsureGroup(panel)
-		GamepadController.FocusFirst(panel, closeZoomBtn)
+
+		-- Animate the card emerging smoothly from its 3D board position to the zoom modal center-left, then slide the info UI in
+		task.spawn(function()
+			local cam = Workspace.CurrentCamera
+			local vp = if cam and cam.ViewportSize.X > 0 then cam.ViewportSize else Vector2.new(1280, 720)
+			local startPx = Vector2.new(vp.X * 0.5, vp.Y * 0.32)
+			local src3D = if isQueue then _queueCards3D[lane] else _enemyCards3D[lane]
+			if cam and src3D and src3D.part.Parent then
+				local vPos, onScreen = cam:WorldToViewportPoint(src3D.part.Position)
+				if onScreen then
+					local inset = GuiService:GetGuiInset()
+					startPx = Vector2.new(vPos.X - inset.X, vPos.Y - inset.Y)
+				end
+			end
+			local targetCenterX = modalBg.AbsoluteSize.X * 0.5 - 246
+			local targetCenterY = modalBg.AbsoluteSize.Y * 0.5
+
+			local flyCard = CardView.Create(modalBg, UDim2.fromOffset(272, 376), UDim2.fromOffset(startPx.X, startPx.Y), false)
+			flyCard.root.ZIndex = 50
+			flyCard.root.Rotation = 9
+			flyCard.setData(zoomData)
+			local fScale = Instance.new("UIScale")
+			fScale.Scale = 0.42
+			fScale.Parent = flyCard.root
+
+			TweenService:Create(flyCard.root, TweenInfo.new(0.32, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+				Position = UDim2.fromOffset(targetCenterX, targetCenterY),
+				Rotation = 0,
+			}):Play()
+			local fTw = TweenService:Create(fScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				Scale = 1,
+			})
+			fTw:Play()
+			fTw.Completed:Wait()
+
+			if not modalBg.Parent then
+				return
+			end
+			if flyCard.root.Parent then
+				flyCard.root:Destroy()
+			end
+			panel.Visible = true
+			local pScale = Instance.new("UIScale")
+			pScale.Scale = 0.96
+			pScale.Parent = panel
+			infoCol.Position = UDim2.new(0, 344, 0, 22)
+			TweenService:Create(pScale, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+			TweenService:Create(infoCol, TweenInfo.new(0.26, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+				Position = UDim2.new(0, 316, 0, 22),
+			}):Play()
+
+			GamepadController.EnsureGroup(panel)
+			GamepadController.FocusFirst(panel, closeZoomBtn)
+		end)
 	end
 	_openCardZoomFn = openCardZoomModal
 
@@ -2516,6 +2750,227 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 	end
 	_openDeckPickerFn = openTricksterPicker
 
+	local function animateDrawnCardRise(prevSnap: CombatSnapshot?, nextSnap: CombatSnapshot)
+		local drawnCard: CardInstance? = nil
+		local seen: { [string]: boolean } = {}
+		if prevSnap then
+			for _, c in prevSnap.hand do
+				seen[c.uid] = true
+			end
+		end
+		for _, c in nextSnap.hand do
+			if not seen[c.uid] then
+				drawnCard = c
+				break
+			end
+		end
+		if not drawnCard then
+			_animating = false
+			applySnapshotToUI(nextSnap)
+			return
+		end
+
+		_animating = true
+		local flyCard = CardView.Create(gui, UDim2.fromOffset(146, 202), UDim2.new(0.5, 0, 1.24, 0), false)
+		flyCard.root.ZIndex = 42
+		flyCard.root.Rotation = -4
+		flyCard.setData({
+			name = drawnCard.name,
+			species = drawnCard.species,
+			race = drawnCard.race,
+			illustrationId = drawnCard.illustrationId,
+			attack = drawnCard.attack,
+			health = drawnCard.currentHealth,
+			cost = drawnCard.cost,
+			resourceType = drawnCard.resourceType,
+			sigils = drawnCard.sigils,
+			isMerged = drawnCard.permanentModifiers ~= nil and table.find(drawnCard.permanentModifiers, "Merged") ~= nil,
+		})
+		local fScale = Instance.new("UIScale")
+		fScale.Scale = 1.15
+		fScale.Parent = flyCard.root
+
+		local riseTw = TweenService:Create(flyCard.root, TweenInfo.new(0.32, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0.5, 0, 0.70, 0),
+			Rotation = 0,
+		})
+		riseTw:Play()
+		riseTw.Completed:Wait()
+		task.wait(0.10)
+
+		TweenService:Create(fScale, TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.88 }):Play()
+		local tuckTw = TweenService:Create(flyCard.root, TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Position = UDim2.new(0.5, 0, 0.90, 0),
+		})
+		tuckTw:Play()
+		tuckTw.Completed:Wait()
+
+		if flyCard.root.Parent then
+			flyCard.root:Destroy()
+		end
+		_animating = false
+		applySnapshotToUI(nextSnap)
+	end
+
+	_openPadPlaceConfirmFn = function(card: CardInstance, lane: number)
+		local old = gui:FindFirstChild("PadPlaceConfirmModal")
+		if old then old:Destroy() end
+		_pendingPadConfirmLane = lane
+		AudioController.PlaySFX("Hover", 1.15, 0.25)
+
+		local modal = Instance.new("Frame")
+		modal.Name = "PadPlaceConfirmModal"
+		modal.Size = UDim2.fromOffset(396, 152)
+		modal.Position = UDim2.new(0.5, 0, 0.56, 0)
+		modal.AnchorPoint = Vector2.new(0.5, 0.5)
+		modal.Active = true
+		modal.ZIndex = 43
+		UIStyleUtil.StyleParchmentPanel(modal, ThemeConfig.Colors.CandleAmber)
+		modal.Parent = gui
+
+		local mScale = Instance.new("UIScale")
+		mScale.Scale = 0.88
+		mScale.Parent = modal
+		TweenService:Create(mScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+		local hdr = Instance.new("TextLabel")
+		hdr.Size = UDim2.new(1, -24, 0, 26)
+		hdr.Position = UDim2.new(0.5, 0, 0, 12)
+		hdr.AnchorPoint = Vector2.new(0.5, 0)
+		hdr.BackgroundTransparency = 1
+		hdr.Font = ThemeConfig.Fonts.Mono
+		hdr.Text = "CONFIRMAR POSICIONAMENTO"
+		hdr.TextColor3 = ThemeConfig.Colors.CandleAmber
+		hdr.TextSize = 15
+		hdr.ZIndex = 44
+		hdr.Parent = modal
+
+		local sub = Instance.new("TextLabel")
+		sub.Size = UDim2.new(1, -24, 0, 34)
+		sub.Position = UDim2.new(0.5, 0, 0, 42)
+		sub.AnchorPoint = Vector2.new(0.5, 0)
+		sub.BackgroundTransparency = 1
+		sub.Font = ThemeConfig.Fonts.Title
+		sub.Text = `Invocar {card.name} no Espaço {lane}?`
+		sub.TextColor3 = ThemeConfig.Colors.BoneWhite
+		sub.TextScaled = true
+		sub.ZIndex = 44
+		sub.Parent = modal
+
+		local function makePadChoiceBtn(label: string, kc: Enum.KeyCode, xPos: number, bgCol: Color3, strokeCol: Color3, onAct: () -> ())
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.fromOffset(164, 42)
+			btn.Position = UDim2.new(xPos, 0, 1, -30)
+			btn.AnchorPoint = Vector2.new(0.5, 0.5)
+			btn.BackgroundColor3 = bgCol
+			btn.Text = ""
+			btn.AutoButtonColor = false
+			btn.Selectable = false
+			btn.ZIndex = 44
+			btn.Parent = modal
+			Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+			local bs = Instance.new("UIStroke")
+			bs.Color = strokeCol
+			bs.Thickness = 2
+			bs.Parent = btn
+
+			local okImg, img = pcall(function() return UserInputService:GetImageForKeyCode(kc) end)
+			if okImg and type(img) == "string" and img ~= "" then
+				local ic = Instance.new("ImageLabel")
+				ic.Size = UDim2.fromOffset(26, 26)
+				ic.Position = UDim2.new(0, 12, 0.5, 0)
+				ic.AnchorPoint = Vector2.new(0, 0.5)
+				ic.BackgroundTransparency = 1
+				ic.Image = img
+				ic.ZIndex = 45
+				ic.Parent = btn
+			else
+				local fb = Instance.new("TextLabel")
+				fb.Size = UDim2.fromOffset(24, 24)
+				fb.Position = UDim2.new(0, 12, 0.5, 0)
+				fb.AnchorPoint = Vector2.new(0, 0.5)
+				fb.BackgroundColor3 = ThemeConfig.Colors.Obsidian
+				fb.Font = ThemeConfig.Fonts.Mono
+				fb.Text = if kc == Enum.KeyCode.ButtonA then "A" else "B"
+				fb.TextColor3 = strokeCol
+				fb.TextSize = 14
+				fb.ZIndex = 45
+				fb.Parent = btn
+				Instance.new("UICorner", fb).CornerRadius = UDim.new(1, 0)
+			end
+
+			local txt = Instance.new("TextLabel")
+			txt.Size = UDim2.new(1, -44, 1, 0)
+			txt.Position = UDim2.fromOffset(40, 0)
+			txt.BackgroundTransparency = 1
+			txt.Font = ThemeConfig.Fonts.Mono
+			txt.Text = label
+			txt.TextColor3 = ThemeConfig.Colors.BoneWhite
+			txt.TextSize = 16
+			txt.ZIndex = 45
+			txt.Parent = btn
+
+			btn.Activated:Connect(onAct)
+		end
+
+		makePadChoiceBtn("SIM", Enum.KeyCode.ButtonA, 0.28, Color3.fromRGB(28, 44, 24), ThemeConfig.Colors.CandleAmber, function()
+			local tLane = _pendingPadConfirmLane
+			if modal.Parent then modal:Destroy() end
+			_pendingPadConfirmLane = nil
+			if tLane and _triggerLaneClickAction then
+				_triggerLaneClickAction(tLane)
+			end
+		end)
+		makePadChoiceBtn("CANCELAR", Enum.KeyCode.ButtonB, 0.72, Color3.fromRGB(48, 20, 20), ThemeConfig.Colors.BloodCrimson, function()
+			if modal.Parent then modal:Destroy() end
+			_pendingPadConfirmLane = nil
+			AudioController.PlaySFX("Cancel", 1.0, 0.3)
+		end)
+	end
+
+	local drawPrompt = Instance.new("Frame")
+	drawPrompt.Name = "DrawPromptBanner"
+	drawPrompt.Size = UDim2.new(0, 560, 0, 74)
+	drawPrompt.Position = UDim2.new(0.48, 0, 0.69, 0)
+	drawPrompt.AnchorPoint = Vector2.new(0.5, 0.5)
+	drawPrompt.BackgroundColor3 = Color3.fromRGB(14, 12, 18)
+	drawPrompt.BackgroundTransparency = 0.14
+	drawPrompt.Visible = false
+	drawPrompt.ZIndex = 16
+	drawPrompt.Parent = gui
+	Instance.new("UICorner", drawPrompt).CornerRadius = UDim.new(0, 8)
+	local dpStroke = Instance.new("UIStroke")
+	dpStroke.Color = ThemeConfig.Colors.CandleAmber
+	dpStroke.Thickness = 1.8
+	dpStroke.Parent = drawPrompt
+	local dpText = Instance.new("TextLabel")
+	dpText.Size = UDim2.new(1, -20, 0, 26)
+	dpText.Position = UDim2.new(0.5, 0, 0, 8)
+	dpText.AnchorPoint = Vector2.new(0.5, 0)
+	dpText.BackgroundTransparency = 1
+	dpText.Font = ThemeConfig.Fonts.Mono
+	dpText.Text = "FASE DE COMPRA"
+	dpText.TextColor3 = ThemeConfig.Colors.BoneWhite
+	dpText.TextSize = 14
+	dpText.ZIndex = 17
+	dpText.Parent = drawPrompt
+	local dpGlyphs = Instance.new("Frame")
+	dpGlyphs.Size = UDim2.new(1, -20, 0, 30)
+	dpGlyphs.Position = UDim2.new(0.5, 0, 0, 36)
+	dpGlyphs.AnchorPoint = Vector2.new(0.5, 0)
+	dpGlyphs.BackgroundTransparency = 1
+	dpGlyphs.ZIndex = 17
+	dpGlyphs.Parent = drawPrompt
+	local dpgLayout = Instance.new("UIListLayout")
+	dpgLayout.FillDirection = Enum.FillDirection.Horizontal
+	dpgLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	dpgLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	dpgLayout.Padding = UDim.new(0, 14)
+	dpgLayout.Parent = dpGlyphs
+	_drawPromptBanner = drawPrompt
+	_drawPromptText = dpText
+	_drawPromptGlyphs = dpGlyphs
+
 	local drawDeckCallbacks = {
 		onHover = function() AudioController.PlaySFX("Hover", 1.0, 0.25) end,
 		onClick = function()
@@ -2528,10 +2983,16 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 				openTricksterPicker(_snapshot.drawPilePreview)
 				return
 			end
+			_animating = true
+			local prevSnap = _snapshot
 			local res = drawFn:InvokeServer("Deck")
 			if res and res.ok and res.snapshot then
 				AudioController.PlaySFX("Confirm", 1.05, 0.3)
-				applySnapshotToUI(res.snapshot)
+				task.spawn(function()
+					animateDrawnCardRise(prevSnap, res.snapshot)
+				end)
+			else
+				_animating = false
 			end
 		end,
 	}
@@ -2547,10 +3008,16 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 				_tutorialHooks.onDraw("Squirrel")
 				return
 			end
+			_animating = true
+			local prevSnap = _snapshot
 			local res = drawFn:InvokeServer("Squirrel")
 			if res and res.ok and res.snapshot then
 				AudioController.PlaySFX("Confirm", 1.05, 0.3)
-				applySnapshotToUI(res.snapshot)
+				task.spawn(function()
+					animateDrawnCardRise(prevSnap, res.snapshot)
+				end)
+			else
+				_animating = false
 			end
 		end,
 	}
@@ -2725,7 +3192,7 @@ function CombatController.Show(snapshot: CombatSnapshot)
 			-- Real-time 3D Board & Bell hover detection + Gamepad Thumbstick1 board navigation
 			local mousePos = UserInputService:GetMouseLocation()
 			local padMode = isGamepadActive()
-			local modalOpen = (_gui ~= nil and (_gui:FindFirstChild("CardZoomModal") ~= nil or _gui:FindFirstChild("TricksterDrawModal") ~= nil or (_resultModal ~= nil and _resultModal.Visible)))
+			local modalOpen = (_gui ~= nil and (_gui:FindFirstChild("CardZoomModal") ~= nil or _gui:FindFirstChild("TricksterDrawModal") ~= nil or _gui:FindFirstChild("PadPlaceConfirmModal") ~= nil or (_resultModal ~= nil and _resultModal.Visible)))
 			if padMode and _gui and _gui.Enabled and not _animating and _snapshot and not modalOpen then
 				local now = os.clock()
 				if now >= _stickCooldown then
@@ -2734,7 +3201,7 @@ function CombatController.Show(snapshot: CombatSnapshot)
 							if st.KeyCode == Enum.KeyCode.Thumbstick1 then
 								local sx, sy = st.Position.X, st.Position.Y
 								if math.abs(sx) > 0.62 and math.abs(sx) >= math.abs(sy) then
-									_qol.padLane = math.clamp(_qol.padLane + (if sx < 0 then -1 else 1), 1, 4)
+									_qol.padLane = stepPadLane(_snapshot, _qol.padLane, if sx < 0 then -1 else 1, _sacrificeMode, _selectedCardUid ~= nil)
 									AudioController.PlaySFX("Hover", 1.05, 0.18)
 									refreshPlayerLaneHighlights()
 									_stickCooldown = now + 0.24
@@ -2875,6 +3342,8 @@ function CombatController.Hide()
 	_tutorialHooks = nil
 	_spoilsPlayed = false
 	_bossDefeatSpoke = false
+	_pendingPadConfirmLane = nil
+	GamepadController.SetManualContext(nil)
 	DesertSceneryController.SetActive(false)
 	SlothSceneryController.SetActive(false)
 	if _spoilsLayer then
@@ -2891,6 +3360,10 @@ function CombatController.Hide()
 		local zModal = _gui:FindFirstChild("CardZoomModal")
 		if zModal then
 			zModal:Destroy()
+		end
+		local pModal = _gui:FindFirstChild("PadPlaceConfirmModal")
+		if pModal then
+			pModal:Destroy()
 		end
 		local tModal = _gui:FindFirstChild("TricksterDrawModal")
 		if tModal then

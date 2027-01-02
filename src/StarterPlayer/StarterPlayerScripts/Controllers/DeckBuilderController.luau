@@ -215,12 +215,12 @@ local function createStatControlRow(
 	lbl.TextScaled = true
 	lbl.Parent = row
 
-	UIStyleUtil.CreateActionButton(row, "-", UDim2.new(0, 32, 0, 28), UDim2.new(0.62, 0, 0.5, 0), {
+	UIStyleUtil.CreateActionButton(row, "-", UDim2.new(0, 36, 0, 28), UDim2.new(0.64, 0, 0.5, 0), {
 		onHover = function() AudioController.PlaySFX("Hover", 0.95, 0.2) end,
 		onClick = function() onDelta(-1) end,
 	})
 
-	UIStyleUtil.CreateActionButton(row, "+", UDim2.new(0, 32, 0, 28), UDim2.new(0.86, 0, 0.5, 0), {
+	UIStyleUtil.CreateActionButton(row, "+", UDim2.new(0, 36, 0, 28), UDim2.new(0.86, 0, 0.5, 0), {
 		onHover = function() AudioController.PlaySFX("Hover", 1.05, 0.2) end,
 		onClick = function() onDelta(1) end,
 	})
@@ -255,11 +255,11 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 	title.Parent = root
 
 	local budget = Instance.new("TextLabel")
-	budget.Size = UDim2.new(0.84, 0, 0, 28)
-	budget.Position = UDim2.new(0.5, 0, 0.11, 0)
+	budget.Size = UDim2.new(0.92, 0, 0, 30)
+	budget.Position = UDim2.new(0.5, 0, 0.105, 0)
 	budget.AnchorPoint = Vector2.new(0.5, 0)
 	budget.BackgroundTransparency = 1
-	budget.Font = ThemeConfig.Fonts.Mono
+	budget.Font = ThemeConfig.Fonts.Numbers
 	budget.TextColor3 = ThemeConfig.Colors.BoneWhite
 	budget.TextScaled = true
 	budget.Parent = root
@@ -269,8 +269,8 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 	for i = 1, 3 do
 		local col = Instance.new("Frame")
 		col.Name = "CardSlot_" .. tostring(i)
-		col.Size = UDim2.new(0.24, 0, 0.66, 0)
-		col.Position = UDim2.new(0.22 + (i - 1) * 0.28, 0, 0.51, 0)
+		col.Size = UDim2.new(0.26, 0, 0.66, 0)
+		col.Position = UDim2.new(0.19 + (i - 1) * 0.31, 0, 0.51, 0)
 		col.AnchorPoint = Vector2.new(0.5, 0.5)
 		col.BackgroundTransparency = 1
 		col.Parent = root
@@ -336,8 +336,8 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 	_confirmButton = UIStyleUtil.CreateActionButton(
 		root,
 		"CONFIRMAR BARALHO",
-		UDim2.new(0, 240, 0, 44),
-		UDim2.new(0.62, 0, 0.92, 0),
+		UDim2.new(0, 232, 0, 44),
+		UDim2.new(0.64, 0, 0.92, 0),
 		{
 			onHover = function() AudioController.PlaySFX("Hover", 1.05, 0.25) end,
 			onClick = function()
@@ -363,7 +363,7 @@ function DeckBuilderController.Init(callbacks: { onConfirm: ({ DraftCard }) -> (
 		root,
 		"VOLTAR",
 		UDim2.new(0, 160, 0, 44),
-		UDim2.new(0.34, 0, 0.92, 0),
+		UDim2.new(0.36, 0, 0.92, 0),
 		{
 			onHover = function() AudioController.PlaySFX("Hover", 0.95, 0.25) end,
 			onClick = function()

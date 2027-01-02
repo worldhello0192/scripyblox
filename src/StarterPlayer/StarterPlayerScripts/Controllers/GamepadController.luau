@@ -17,7 +17,7 @@ local UIStyleUtil = require(script.Parent.UIStyleUtil)
 
 local GamepadController = {}
 
-type HelpRow = { keys: { Enum.KeyCode }, text: string }
+type HelpRow = { keys: { Enum.KeyCode }, text: string, highlight: boolean? }
 type HelpContext = { title: string, rows: { HelpRow } }
 
 local CONTEXTS: { [string]: HelpContext } = {
@@ -145,11 +145,42 @@ local CONTEXTS: { [string]: HelpContext } = {
 			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Mostrar / ocultar ajuda" },
 		},
 	},
+	CombatDraw = {
+		title = "COMBATE • COMPRAR",
+		rows = {
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Comprar do MONTE", highlight = true },
+			{ keys = { Enum.KeyCode.ButtonX }, text = "Pegar ESQUILO", highlight = true },
+			{ keys = { Enum.KeyCode.DPadUp, Enum.KeyCode.DPadDown }, text = "Câmera: tabuleiro / mão" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Ocultar / mostrar ajuda" },
+		},
+	},
+	CombatSacrifice = {
+		title = "COMBATE • SACRIFÍCIO",
+		rows = {
+			{ keys = { Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight }, text = "Escolher criatura sua", highlight = true },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Sacrificar criatura", highlight = true },
+			{ keys = { Enum.KeyCode.ButtonB }, text = "Cancelar sacrifício" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Ocultar / mostrar ajuda" },
+		},
+	},
+	CombatAction = {
+		title = "COMBATE • AÇÃO",
+		rows = {
+			{ keys = { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1 }, text = "Trocar carta da mão" },
+			{ keys = { Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight }, text = "Escolher espaço vazio" },
+			{ keys = { Enum.KeyCode.ButtonA }, text = "Selecionar / Invocar", highlight = true },
+			{ keys = { Enum.KeyCode.ButtonX }, text = "Modo Sacrifício" },
+			{ keys = { Enum.KeyCode.ButtonY }, text = "Tocar o Sino (fim turno)", highlight = true },
+			{ keys = { Enum.KeyCode.ButtonB }, text = "Cancelar" },
+			{ keys = { Enum.KeyCode.DPadUp, Enum.KeyCode.DPadDown }, text = "Câmera: tabuleiro / mão" },
+			{ keys = { Enum.KeyCode.ButtonSelect }, text = "Ocultar / mostrar ajuda" },
+		},
+	},
 	Combat = {
 		title = "COMBATE",
 		rows = {
 			{ keys = { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1 }, text = "Trocar carta da mão" },
-			{ keys = { Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight }, text = "Escolher espaço" },
+			{ keys = { Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight }, text = "Escolher espaço vazio" },
 			{ keys = { Enum.KeyCode.ButtonA }, text = "Selecionar / jogar / comprar" },
 			{ keys = { Enum.KeyCode.ButtonX }, text = "Sacrificar / pegar Esquilo" },
 			{ keys = { Enum.KeyCode.ButtonY }, text = "Tocar o Sino (fim do turno)" },
@@ -201,6 +232,10 @@ function GamepadController.EnsureGroup(container: GuiObject?)
 end
 
 local function isButtonVisibleInTree(btn: GuiObject, root: Instance?): boolean
+	local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if not pg or not btn:IsDescendantOf(pg) then
+		return false
+	end
 	if not btn.Visible or not btn.Selectable or not btn.Active then
 		return false
 	end
@@ -265,7 +300,7 @@ local function buildGlyph(parent: Instance, key: Enum.KeyCode, order: number)
 
 	if image ~= "" then
 		local icon = Instance.new("ImageLabel")
-		icon.Size = UDim2.fromOffset(22, 22)
+		icon.Size = UDim2.fromOffset(25, 25)
 		icon.BackgroundTransparency = 1
 		icon.Image = image
 		icon.LayoutOrder = order
@@ -277,23 +312,26 @@ local function buildGlyph(parent: Instance, key: Enum.KeyCode, order: number)
 		return UserInputService:GetStringForKeyCode(key)
 	end)
 	local pill = Instance.new("TextLabel")
-	pill.Size = UDim2.fromOffset(32, 20)
+	pill.Size = UDim2.fromOffset(36, 22)
 	pill.BackgroundColor3 = ThemeConfig.Colors.DarkWood
 	pill.BorderSizePixel = 0
 	pill.Font = ThemeConfig.Fonts.Mono
 	pill.Text = if okStr and type(label) == "string" and label ~= "" then label else key.Name
 	pill.TextColor3 = ThemeConfig.Colors.CandleAmber
-	pill.TextSize = 11
+	pill.TextSize = 12
 	pill.TextScaled = false
 	pill.LayoutOrder = order
 	pill.Parent = parent
 	Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 4)
 end
 
+local _highlightRows: { { frame: Frame, stroke: UIStroke } } = {}
+
 local function rebuildRows()
 	if not _rowsHolder or not _titleLabel then
 		return
 	end
+	table.clear(_highlightRows)
 	local ctx = CONTEXTS[_context] or CONTEXTS.Menu
 	_titleLabel.Text = `🎮 {ctx.title}`
 	for _, child in _rowsHolder:GetChildren() do
@@ -305,19 +343,32 @@ local function rebuildRows()
 	for idx, row in ctx.rows do
 		local rowFrame = Instance.new("Frame")
 		rowFrame.Name = "Row"
-		rowFrame.Size = UDim2.new(1, 0, 0, 26)
-		rowFrame.BackgroundTransparency = 1
+		rowFrame.Size = UDim2.new(1, 0, 0, 24)
+		rowFrame.BackgroundColor3 = if row.highlight then Color3.fromRGB(48, 32, 18) else Color3.fromRGB(20, 17, 24)
+		rowFrame.BackgroundTransparency = if row.highlight then 0.25 else 0.72
+		rowFrame.BorderSizePixel = 0
 		rowFrame.LayoutOrder = idx
 		rowFrame.Parent = _rowsHolder
+		Instance.new("UICorner", rowFrame).CornerRadius = UDim.new(0, 5)
+
+		if row.highlight then
+			local hs = Instance.new("UIStroke")
+			hs.Color = ThemeConfig.Colors.CandleAmber
+			hs.Thickness = 1.2
+			hs.Transparency = 0.25
+			hs.Parent = rowFrame
+			table.insert(_highlightRows, { frame = rowFrame, stroke = hs })
+		end
 
 		local glyphs = Instance.new("Frame")
-		glyphs.Size = UDim2.new(0, 70, 1, 0)
+		glyphs.Size = UDim2.new(0, 72, 1, 0)
+		glyphs.Position = UDim2.fromOffset(4, 0)
 		glyphs.BackgroundTransparency = 1
 		glyphs.Parent = rowFrame
 		local gl = Instance.new("UIListLayout")
 		gl.FillDirection = Enum.FillDirection.Horizontal
 		gl.VerticalAlignment = Enum.VerticalAlignment.Center
-		gl.Padding = UDim.new(0, 2)
+		gl.Padding = UDim.new(0, 3)
 		gl.SortOrder = Enum.SortOrder.LayoutOrder
 		gl.Parent = glyphs
 		for kIdx, key in row.keys do
@@ -325,12 +376,12 @@ local function rebuildRows()
 		end
 
 		local txt = Instance.new("TextLabel")
-		txt.Size = UDim2.new(1, -76, 1, 0)
-		txt.Position = UDim2.fromOffset(76, 0)
+		txt.Size = UDim2.new(1, -82, 1, 0)
+		txt.Position = UDim2.fromOffset(78, 0)
 		txt.BackgroundTransparency = 1
-		txt.Font = ThemeConfig.Fonts.Body
+		txt.Font = ThemeConfig.Fonts.Mono
 		txt.Text = row.text
-		txt.TextColor3 = ThemeConfig.Colors.BoneWhite
+		txt.TextColor3 = if row.highlight then ThemeConfig.Colors.CandleAmber else ThemeConfig.Colors.BoneWhite
 		txt.TextSize = 13
 		txt.TextWrapped = true
 		txt.TextXAlignment = Enum.TextXAlignment.Left
@@ -369,6 +420,9 @@ local function detectContext(): string
 		return "Tutorial"
 	end
 	if isOn("DarkOmensCombatGui") then
+		if _manualContext == "CombatDraw" or _manualContext == "CombatSacrifice" or _manualContext == "CombatAction" then
+			return _manualContext
+		end
 		return "Combat"
 	end
 	if isOn("DarkOmensEventGui") then
@@ -485,9 +539,9 @@ local function refreshConnection(forceGamepadMode: boolean?)
 		_collapsed = false
 		rebuildRows()
 		if _panel and not wasConnected then
-			_panel.Position = UDim2.new(1.2, 0, 0.36, 0)
+			_panel.Position = UDim2.new(1.2, 0, 0.085, 0)
 			TweenService:Create(_panel, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				Position = UDim2.new(1, -12, 0.36, 0),
+				Position = UDim2.new(1, -10, 0.085, 0),
 			}):Play()
 		end
 		focusCurrentVisibleScreen()
@@ -530,15 +584,16 @@ function GamepadController.Init()
 	pcall(function()
 		local selOutline = Instance.new("Frame")
 		selOutline.Name = "DarkOmensGamepadSelection"
-		selOutline.Size = UDim2.new(1, 8, 1, 8)
-		selOutline.Position = UDim2.fromScale(0.5, 0.5)
-		selOutline.AnchorPoint = Vector2.new(0.5, 0.5)
+		selOutline.Size = UDim2.fromScale(1, 1)
+		selOutline.Position = UDim2.fromScale(0, 0)
+		selOutline.AnchorPoint = Vector2.new(0, 0)
 		selOutline.BackgroundTransparency = 1
 		selOutline.BorderSizePixel = 0
 		Instance.new("UICorner", selOutline).CornerRadius = UDim.new(0, 6)
 		local selStroke = Instance.new("UIStroke")
+		selStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		selStroke.Color = ThemeConfig.Colors.CandleAmber
-		selStroke.Thickness = 2.6
+		selStroke.Thickness = 3.2
 		selStroke.Parent = selOutline
 		playerGui.SelectionImageObject = selOutline
 	end)
@@ -547,38 +602,38 @@ function GamepadController.Init()
 
 	local panel = Instance.new("Frame")
 	panel.Name = "GamepadHelpPanel"
-	panel.Size = UDim2.fromOffset(252, 0)
+	panel.Size = UDim2.fromOffset(286, 0)
 	panel.AutomaticSize = Enum.AutomaticSize.Y
-	panel.Position = UDim2.new(1, -12, 0.36, 0)
-	panel.AnchorPoint = Vector2.new(1, 0.5)
-	panel.BackgroundColor3 = ThemeConfig.Colors.Obsidian
-	panel.BackgroundTransparency = 0.18
+	panel.Position = UDim2.new(1, -10, 0.085, 0)
+	panel.AnchorPoint = Vector2.new(1, 0)
+	panel.BackgroundColor3 = Color3.fromRGB(11, 9, 14)
+	panel.BackgroundTransparency = 0.08
 	panel.BorderSizePixel = 0
 	panel.Visible = false
 	panel.Parent = gui
-	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 8)
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = ThemeConfig.Colors.CandleAmber
-	stroke.Thickness = 1.2
-	stroke.Transparency = 0.4
+	stroke.Thickness = 1.8
+	stroke.Transparency = 0.2
 	stroke.Parent = panel
 	local pad = Instance.new("UIPadding")
 	pad.PaddingTop = UDim.new(0, 8)
 	pad.PaddingBottom = UDim.new(0, 8)
-	pad.PaddingLeft = UDim.new(0, 10)
-	pad.PaddingRight = UDim.new(0, 10)
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 8)
 	pad.Parent = panel
 	local vlist = Instance.new("UIListLayout")
 	vlist.SortOrder = Enum.SortOrder.LayoutOrder
-	vlist.Padding = UDim.new(0, 4)
+	vlist.Padding = UDim.new(0, 3)
 	vlist.Parent = panel
 
 	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, 0, 0, 20)
+	title.Size = UDim2.new(1, 0, 0, 24)
 	title.BackgroundTransparency = 1
-	title.Font = ThemeConfig.Fonts.Title
+	title.Font = ThemeConfig.Fonts.Mono
 	title.TextColor3 = ThemeConfig.Colors.CandleAmber
-	title.TextSize = 15
+	title.TextSize = 14
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.LayoutOrder = 0
 	title.Parent = panel
@@ -599,8 +654,8 @@ function GamepadController.Init()
 	local pill = Instance.new("TextButton")
 	pill.Name = "GamepadHelpPill"
 	pill.Size = UDim2.fromOffset(124, 26)
-	pill.Position = UDim2.new(1, -12, 0.36, 0)
-	pill.AnchorPoint = Vector2.new(1, 0.5)
+	pill.Position = UDim2.new(1, -10, 0.085, 0)
+	pill.AnchorPoint = Vector2.new(1, 0)
 	pill.BackgroundColor3 = ThemeConfig.Colors.Obsidian
 	pill.BackgroundTransparency = 0.25
 	pill.BorderSizePixel = 0
@@ -674,9 +729,11 @@ function GamepadController.Init()
 		end
 	end)
 
-	-- Context follows whichever game screen is open
+	-- Context follows whichever game screen is open & pulses highlighted rows subtly
 	task.spawn(function()
+		local t = 0
 		while gui.Parent do
+			t += 0.20
 			local ctx = detectContext()
 			if ctx ~= _context then
 				_context = ctx
@@ -686,10 +743,17 @@ function GamepadController.Init()
 				end
 			end
 			if _panel then
-				local target = if isGamepadLast() then 0.18 else 0.55
+				local target = if isGamepadLast() then 0.08 else 0.34
 				_panel.BackgroundTransparency += (target - _panel.BackgroundTransparency) * 0.5
 			end
-			task.wait(0.25)
+			local pulse = 0.5 + 0.5 * math.sin(t * 4.5)
+			for _, hr in _highlightRows do
+				if hr.frame.Parent and hr.stroke.Parent then
+					hr.frame.BackgroundTransparency = 0.14 + pulse * 0.22
+					hr.stroke.Transparency = 0.05 + pulse * 0.45
+				end
+			end
+			task.wait(0.20)
 		end
 	end)
 
