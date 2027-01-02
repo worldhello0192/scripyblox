@@ -134,6 +134,8 @@ export type ActiveEventSnapshot = {
 	grantedBlessing: BlessingInfo?,
 	magicCaveVisitedBefore: boolean?,
 	blessingsExhausted: boolean?,
+	romeoJulietVisitedBefore: boolean?,
+	jealousyVisitedBefore: boolean?,
 }
 
 export type CombatPhase = "Draw" | "Action" | "Resolving" | "Victory" | "Defeat"

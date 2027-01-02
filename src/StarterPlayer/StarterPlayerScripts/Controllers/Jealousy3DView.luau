@@ -28,10 +28,14 @@ local GOLD_CROWN = Color3.fromRGB(255, 212, 48)
 local ORANGE_HEAT = Color3.fromRGB(255, 118, 24)
 local PINK_SPORE = Color3.fromRGB(255, 132, 212)
 
-local CROWN_BASE_Y = 5.38
+local CROWN_BASE_Y = 5.26
+local CENTER_TARGET_CF = CFrame.new(0, 4.38, -0.05)
 
 local _pickingMode = false
+local _selectedUid: string? = nil
+local _glidePlayedForUid: string? = nil
 local _busy = false
+local _introPlayed = false
 
 local _keyConn: RBXScriptConnection? = nil
 local _clickConn: RBXScriptConnection? = nil
@@ -39,6 +43,9 @@ local _animConn: RBXScriptConnection? = nil
 local _elapsed = 0
 
 local _crownParts: { { part: Part, offset: CFrame } } = {}
+local _activeCardPart: Part? = nil
+local _activeCardRoot: Frame? = nil
+local _activeHeatLight: PointLight? = nil
 
 local function isEligibleCard(c: CardInstance): boolean
 	if c.rarity == "SinCapital" or c.race == "Pecado Capital" or string.sub(c.definitionId or "", 1, 4) == "Sin_" then
@@ -96,12 +103,10 @@ local function ensureJealousyModel(): Model?
 		return p
 	end
 
-	-- 1. Dark violet-black atmospheric base + central single card pedestal right beneath the crown
 	makePart("JealousyFloor", Vector3.new(8.6, 0.08, 6.4), CFrame.new(0, 3.50, -0.10), Color3.fromRGB(14, 8, 22), Enum.Material.Slate)
 	makePart("JealousyPedestal", Vector3.new(0.14, 2.35, 2.35), CFrame.new(0, 3.58, -0.05) * CFrame.Angles(0, 0, math.rad(90)), MAGENTA_DARK, Enum.Material.Marble, Enum.PartType.Cylinder)
 	makePart("JealousySingleSlot", Vector3.new(1.16, 0.06, 0.34), CFrame.new(0, 3.68, -0.05), MAGENTA_BRIGHT, Enum.Material.Neon, Enum.PartType.Block, 0.25)
 
-	-- 2. Sculpted Magenta Crown directly hovering above the 1 central slot
 	local crownModel = Instance.new("Model")
 	crownModel.Name = "MagentaCrownModel"
 	crownModel.Parent = model
@@ -126,15 +131,13 @@ local function ensureJealousyModel(): Model?
 		{ x = 0.58, z = -0.42, rot = 10 },
 	}
 	for i, sp in spireOffsets do
-		addCrownPart(`CrownSpire_{i}`, Vector3.new(0.16, 0.48, 0.14), CFrame.new(sp.x, 0.30, sp.z) * CFrame.Angles(0, 0, math.rad(sp.rot)), MAGENTA_BRIGHT, Enum.Material.Neon)
-		addCrownPart(`CrownOrb_{i}`, Vector3.new(0.15, 0.15, 0.15), CFrame.new(sp.x * 1.04, 0.58, sp.z), GOLD_CROWN, Enum.Material.Neon, Enum.PartType.Ball)
+		addCrownPart(`CrownSpire_{i}`, Vector3.new(0.16, 0.44, 0.14), CFrame.new(sp.x, 0.28, sp.z) * CFrame.Angles(0, 0, math.rad(sp.rot)), MAGENTA_BRIGHT, Enum.Material.Neon)
+		addCrownPart(`CrownOrb_{i}`, Vector3.new(0.14, 0.14, 0.14), CFrame.new(sp.x * 1.04, 0.53, sp.z), GOLD_CROWN, Enum.Material.Neon, Enum.PartType.Ball)
 	end
 
-	-- 3. Click hitbox over center slot & crown
 	local clickHit = makePart("JealousyClickHit", Vector3.new(2.2, 2.2, 1.8), CFrame.new(0, 4.65, -0.05), MAGENTA_BRIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
 	clickHit.CanQuery = true
 
-	-- 4. Black-to-Purple mood + Pink wind spores + Magenta crown light
 	local crownLight = Instance.new("PointLight")
 	crownLight.Name = "MagentaCrownLight"
 	crownLight.Color = PINK_SPORE
@@ -142,7 +145,7 @@ local function ensureJealousyModel(): Model?
 	crownLight.Brightness = 2.0
 	crownLight.Shadows = true
 	crownLight.Enabled = false
-	crownLight.Parent = makePart("JealousyLightHost", Vector3.new(0.1, 0.1, 0.1), CFrame.new(0, 5.85, 0.65), MAGENTA_BRIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
+	crownLight.Parent = makePart("JealousyLightHost", Vector3.new(0.1, 0.1, 0.1), CFrame.new(0, 5.85, 0.75), MAGENTA_BRIGHT, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
 
 	local windHost = makePart("JealousyWindHost", Vector3.new(7.0, 2.6, 5.0), CFrame.new(0, 4.60, -0.15), PINK_SPORE, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
 	local windSpores = Instance.new("ParticleEmitter")
@@ -172,7 +175,6 @@ local function ensureJealousyModel(): Model?
 	windSpores.Acceleration = Vector3.new(1.15, 0.35, 0.2)
 	windSpores.Parent = windHost
 
-	-- Yellow light explosion burst host
 	local burstHost = makePart("JealousyBurstHost", Vector3.new(0.8, 0.8, 0.8), CFrame.new(0, 4.45, -0.05), GOLD_CROWN, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
 	local yellowBurst = Instance.new("ParticleEmitter")
 	yellowBurst.Name = "JealousyYellowBurst"
@@ -209,9 +211,7 @@ end
 
 function Jealousy3DView.SetDioramaVisible(visible: boolean)
 	local model = ensureJealousyModel()
-	if not model then
-		return
-	end
+	if not model then return end
 	for _, desc in model:GetDescendants() do
 		if desc:IsA("BasePart") then
 			local st = desc:GetAttribute("ShownTransparency")
@@ -232,12 +232,13 @@ function Jealousy3DView.SetDioramaVisible(visible: boolean)
 end
 
 local function clearCard3D()
+	_activeCardPart = nil
+	_activeCardRoot = nil
+	_activeHeatLight = nil
 	local model = ensureJealousyModel()
 	if not model then return end
 	local folder = model:FindFirstChild("JealousyCards3D")
-	if folder then
-		folder:ClearAllChildren()
-	end
+	if folder then folder:ClearAllChildren() end
 end
 
 local function spawnUprightCard3D(name: string, card: CardInstance, worldCF: CFrame): (Part?, Frame?, PointLight?)
@@ -257,15 +258,28 @@ local function spawnUprightCard3D(name: string, card: CardInstance, worldCF: CFr
 	part.CFrame = worldCF
 	part.Parent = folder
 
+	-- Card front faces camera (+Z = NormalId.Back)
 	local sgui = Instance.new("SurfaceGui")
 	sgui.Name = "CardFaceGui"
-	sgui.Face = Enum.NormalId.Front
+	sgui.Face = Enum.NormalId.Back
 	sgui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	sgui.CanvasSize = Vector2.new(236, 316)
 	sgui.ZOffset = 0.08
 	sgui.LightInfluence = 0.04
 	sgui.Brightness = 1.08
 	sgui.Parent = part
+
+	local backGui = Instance.new("SurfaceGui")
+	backGui.Name = "CardBackGui"
+	backGui.Face = Enum.NormalId.Front
+	backGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	backGui.CanvasSize = Vector2.new(236, 316)
+	backGui.LightInfluence = 0.20
+	backGui.Parent = part
+	local backFrame = Instance.new("Frame")
+	backFrame.Size = UDim2.fromScale(1, 1)
+	backFrame.Parent = backGui
+	CardView.BuildMysticCardBack(backFrame, 2, nil)
 
 	local v = CardView.Create(sgui, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
 	v.setData({
@@ -302,7 +316,10 @@ end
 function Jealousy3DView.Cleanup()
 	disconnectConns()
 	_pickingMode = false
+	_selectedUid = nil
+	_glidePlayedForUid = nil
 	_busy = false
+	_introPlayed = false
 	clearCard3D()
 	Jealousy3DView.SetDioramaVisible(false)
 end
@@ -318,7 +335,6 @@ function Jealousy3DView.Render(
 	stageContainer.Visible = true
 	Jealousy3DView.SetDioramaVisible(true)
 
-	-- Full-screen black-to-purple gradient vignette
 	local bgGradFrame = Instance.new("Frame")
 	bgGradFrame.Name = "JealousyAtmosphereGrad"
 	bgGradFrame.Size = UDim2.fromScale(1, 1)
@@ -338,9 +354,7 @@ function Jealousy3DView.Render(
 
 	local eligible: { CardInstance } = {}
 	for _, c in snap.deck do
-		if isEligibleCard(c) then
-			table.insert(eligible, c)
-		end
+		if isEligibleCard(c) then table.insert(eligible, c) end
 	end
 
 	if not snap.completed and #eligible < 1 then
@@ -349,10 +363,10 @@ function Jealousy3DView.Render(
 		task.spawn(function()
 			task.wait(0.30)
 			DialogueController.PlaySequence(
-				"Voz do Ciúme",
-				MAGENTA_BRIGHT,
-				{ "Sem nenhuma criatura digna, nem mesmo a coroa tem o que invejar." },
-				{ darkGradient = true, voicePitch = 0.90 }
+				"A Luxúria",
+				ThemeConfig.SinColors.Lust,
+				{ "Sem nenhuma criatura digna para ostentar, nem mesmo a minha coroa tem o que invejar." },
+				{ darkGradient = true, voicePitch = 1.06 }
 			)
 			sendAction({ action = "NoTargetLeave" })
 			_busy = false
@@ -360,6 +374,18 @@ function Jealousy3DView.Render(
 			onExitDone()
 		end)
 		return
+	end
+
+	local chosenCard: CardInstance? = nil
+	for _, c in snap.deck do
+		if c.uid == _selectedUid then
+			chosenCard = c
+			break
+		end
+	end
+	if not chosenCard then
+		_selectedUid = nil
+		_glidePlayedForUid = nil
 	end
 
 	clearCard3D()
@@ -396,7 +422,7 @@ function Jealousy3DView.Render(
 			end
 		end
 		if crowned then
-			spawnUprightCard3D("JealousyCrowned", crowned, CFrame.new(0, 4.38, -0.05))
+			spawnUprightCard3D("JealousyCrowned", crowned, CENTER_TARGET_CF)
 		end
 
 		UIStyleUtil.CreateActionButton(stageContainer, "VOLTAR AO MAPA", UDim2.new(0, 220, 0, 44), UDim2.new(0.5, 0, 0.88, 0), {
@@ -409,9 +435,55 @@ function Jealousy3DView.Render(
 		return
 	end
 
-	hText.Text = if _pickingMode
-		then "CIÚME — Escolha 1 criatura para se erguer sob a Coroa Magenta"
-		else "CIÚME — Clique na Coroa Magenta (ou [S]) para coroar 1 carta com Chamariz"
+	-- Play Luxúria explanatory / revisit dialogue once on opening this event
+	if not _introPlayed then
+		_introPlayed = true
+		task.spawn(function()
+			task.wait(0.28)
+			local lustCol = ThemeConfig.SinColors.Lust
+			if snap.jealousyVisitedBefore then
+				DialogueController.PlaySequence(
+					"A Luxúria",
+					lustCol,
+					{ "Outra vez buscando o brilho só para si, meu bem? Coloque sua escolhida sob a coroa... adoro ver o ciúme consumir quem fica ao lado." },
+					{ darkGradient = true, voicePitch = 1.06 }
+				)
+			else
+				DialogueController.PlaySequence(
+					"A Luxúria",
+					lustCol,
+					{
+						"Ora, ora... Não basta desejar, é preciso ser adorada acima de todas, não concorda?",
+						"Coloque uma criatura sob a minha coroa magenta para receber o selo Chamariz: ela ganhará +1 de Ataque e +2 de Vida permanentes para brilhar no centro.",
+						"Só não espere generosidade das vizinhas: as cartas aliadas ao lado dela sentem inveja e perdem -1 de Ataque enquanto estiverem à sombra dela.",
+					},
+					{ darkGradient = true, voicePitch = 1.06 }
+				)
+			end
+		end)
+	end
+
+	if chosenCard and not _pickingMode then
+		local startCF = if _glidePlayedForUid ~= chosenCard.uid
+			then (CFrame.new(-1.85, 3.85, 1.45) * CFrame.Angles(0, math.rad(16), 0))
+			else CENTER_TARGET_CF
+		_activeCardPart, _activeCardRoot, _activeHeatLight = spawnUprightCard3D("JealousySelectedCard", chosenCard, startCF)
+		if _activeCardPart and _glidePlayedForUid ~= chosenCard.uid then
+			_glidePlayedForUid = chosenCard.uid
+			AudioController.PlaySFX("CardSelect", 0.96, 0.45)
+			TweenService:Create(_activeCardPart, TweenInfo.new(0.85, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+				CFrame = CENTER_TARGET_CF,
+			}):Play()
+		end
+	end
+
+	if chosenCard and not _pickingMode then
+		hText.Text = `{chosenCard.name} aguarda sob a Coroa Magenta — confirmar coroação?`
+	elseif _pickingMode then
+		hText.Text = "CIÚME — Escolha 1 criatura para posicionar sob a Coroa Magenta"
+	else
+		hText.Text = "CIÚME — Clique na Coroa Magenta (ou [S]) para colocar 1 carta"
+	end
 
 	local deckSpread = Instance.new("Frame")
 	deckSpread.Name = "JealousyDeckSpread"
@@ -447,31 +519,28 @@ function Jealousy3DView.Render(
 	grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	grid.Parent = gridScroll
 
+	local confirmBtn: TextButton? = nil
+	local confirmScale: UIScale? = nil
+	local confirmStroke: UIStroke? = nil
+
 	local function executeCrownSequence(chosen: CardInstance)
 		if _busy then return end
 		_busy = true
 		_pickingMode = false
 		deckSpread.Visible = false
+		if confirmBtn then confirmBtn.Visible = false end
 		CameraController.SetMode("JealousyFocus")
-		hText.Text = `{chosen.name} se ergue diante da Coroa do Ciúme...`
+		hText.Text = `{chosen.name} está sendo coroada com Chamariz...`
 
 		task.spawn(function()
 			local model = ensureJealousyModel()
-			local deckOriginCF = CFrame.new(-1.85, 3.85, 1.45) * CFrame.Angles(0, math.rad(16), 0)
-			local centerTargetCF = CFrame.new(0, 4.38, -0.05)
-
-			-- 1. Smooth braking movement sliding out of the deck into center under the crown
-			local cardPart, cardRoot, heatLight = spawnUprightCard3D("JealousyTransformCard", chosen, deckOriginCF)
-			if cardPart then
-				AudioController.PlaySFX("CardSelect", 0.96, 0.45)
-				local glide = TweenService:Create(cardPart, TweenInfo.new(0.85, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-					CFrame = centerTargetCF,
-				})
-				glide:Play()
-				glide.Completed:Wait()
+			local cardPart = _activeCardPart
+			local cardRoot = _activeCardRoot
+			local heatLight = _activeHeatLight
+			if not cardPart or not cardPart.Parent then
+				cardPart, cardRoot, heatLight = spawnUprightCard3D("JealousyTransformCard", chosen, CENTER_TARGET_CF)
 			end
 
-			-- Forming crown symbol hovering on the card mixing white + yellow-to-orange gradient
 			local symOverlay: Frame? = nil
 			if cardRoot then
 				local sy = Instance.new("Frame")
@@ -506,7 +575,6 @@ function Jealousy3DView.Render(
 				symOverlay = sy
 			end
 
-			-- 2. Floating + gentle trembling while yellow glow heats up into orange + gentle shake & zoom
 			local cam = Workspace.CurrentCamera
 			local startFov = if cam then cam.FieldOfView else 52
 			local t0 = os.clock()
@@ -516,7 +584,7 @@ function Jealousy3DView.Render(
 				if cardPart and cardPart.Parent then
 					local floatY = math.sin(prog * math.pi * 2) * 0.08 + prog * 0.06
 					local trembleX = math.sin(os.clock() * 28) * (0.012 + prog * 0.015)
-					cardPart.CFrame = centerTargetCF + Vector3.new(trembleX, floatY, 0)
+					cardPart.CFrame = CENTER_TARGET_CF + Vector3.new(trembleX, floatY, 0)
 				end
 				if heatLight then
 					heatLight.Color = GOLD_CROWN:Lerp(ORANGE_HEAT, prog)
@@ -525,31 +593,20 @@ function Jealousy3DView.Render(
 				if symOverlay then
 					symOverlay.BackgroundTransparency = 0.85 - prog * 0.65
 					local lbl = symOverlay:FindFirstChildOfClass("TextLabel")
-					if lbl then
-						lbl.TextTransparency = 0.85 - prog * 0.80
-					end
+					if lbl then lbl.TextTransparency = 0.85 - prog * 0.80 end
 					local g = symOverlay:FindFirstChildOfClass("UIGradient")
-					if g then
-						g.Rotation = (prog * 180) % 360
-					end
+					if g then g.Rotation = (prog * 180) % 360 end
 				end
 				CameraController.Shake(0.02 + prog * 0.075, 0.09)
-				if cam then
-					cam.FieldOfView = startFov - (11 * prog)
-				end
+				if cam then cam.FieldOfView = startFov - (11 * prog) end
 				task.wait(0.03)
 			end
 
-			-- 3. Yellow light explosion burst + camera returns to normal
-			if symOverlay then
-				symOverlay:Destroy()
-			end
+			if symOverlay then symOverlay:Destroy() end
 			local burstHost = if model then model:FindFirstChild("JealousyBurstHost") :: Part? else nil
 			if burstHost then
 				local em = burstHost:FindFirstChild("JealousyYellowBurst") :: ParticleEmitter?
-				if em then
-					em:Emit(54)
-				end
+				if em then em:Emit(54) end
 			end
 			AudioController.PlaySFX("BossDefeat", 1.32, 0.55)
 			if cam then
@@ -563,6 +620,8 @@ function Jealousy3DView.Render(
 				action = "ApplyJealousy",
 				cardUid = chosen.uid,
 			})
+			_selectedUid = nil
+			_glidePlayedForUid = nil
 			_busy = false
 			if nextSnap then
 				Jealousy3DView.Render(stageContainer, nextSnap, sendAction, onExitDone)
@@ -595,12 +654,76 @@ function Jealousy3DView.Render(
 			})
 
 			slot.Activated:Connect(function()
-				executeCrownSequence(card)
+				if _busy then return end
+				AudioController.PlaySFX("CardSelect", 1.12, 0.45)
+				_selectedUid = card.uid
+				_glidePlayedForUid = nil
+				_pickingMode = false
+				Jealousy3DView.Render(stageContainer, snap, sendAction, onExitDone)
 			end)
 		end
 	end
 
-	if _pickingMode then
+	if chosenCard and not _pickingMode then
+		local btn = Instance.new("TextButton")
+		btn.Name = "ConfirmJealousyCrownBtn"
+		btn.Size = UDim2.new(0, 290, 0, 56)
+		btn.Position = UDim2.new(0.5, 0, 0.79, 0)
+		btn.AnchorPoint = Vector2.new(0.5, 0.5)
+		btn.BackgroundColor3 = Color3.fromRGB(48, 14, 42)
+		btn.BackgroundTransparency = 0.10
+		btn.Font = ThemeConfig.Fonts.Title
+		btn.Text = "👑  Coroar com Chamariz?  👑"
+		btn.TextColor3 = GOLD_CROWN
+		btn.TextScaled = true
+		btn.AutoButtonColor = false
+		btn.ZIndex = 36
+		btn.Parent = stageContainer
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
+
+		local bPad = Instance.new("UIPadding")
+		bPad.PaddingLeft = UDim.new(0, 14)
+		bPad.PaddingRight = UDim.new(0, 14)
+		bPad.PaddingTop = UDim.new(0, 6)
+		bPad.PaddingBottom = UDim.new(0, 6)
+		bPad.Parent = btn
+
+		local bGrad = Instance.new("UIGradient")
+		bGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, GOLD_CROWN),
+			ColorSequenceKeypoint.new(0.5, MAGENTA_BRIGHT),
+			ColorSequenceKeypoint.new(1, ORANGE_HEAT),
+		})
+		bGrad.Parent = btn
+
+		local bStroke = Instance.new("UIStroke")
+		bStroke.Color = GOLD_CROWN
+		bStroke.Thickness = 2.6
+		bStroke.Parent = btn
+
+		local bScale = Instance.new("UIScale")
+		bScale.Scale = 1
+		bScale.Parent = btn
+
+		confirmBtn = btn
+		confirmScale = bScale
+		confirmStroke = bStroke
+
+		btn.Activated:Connect(function()
+			executeCrownSequence(chosenCard)
+		end)
+
+		UIStyleUtil.CreateActionButton(stageContainer, "TROCAR CARTA", UDim2.new(0, 165, 0, 36), UDim2.new(0.5, 0, 0.89, 0), {
+			onClick = function()
+				if _busy then return end
+				AudioController.PlaySFX("Hover", 0.92, 0.35)
+				_selectedUid = nil
+				_glidePlayedForUid = nil
+				_pickingMode = true
+				Jealousy3DView.Render(stageContainer, snap, sendAction, onExitDone)
+			end,
+		})
+	elseif _pickingMode then
 		UIStyleUtil.CreateActionButton(stageContainer, "[W] VER COROA", UDim2.new(0, 175, 0, 38), UDim2.new(0.5, 0, 0.89, 0), {
 			onClick = function()
 				if _busy then return end
@@ -673,6 +796,12 @@ function Jealousy3DView.Render(
 			if cp.part.Parent then
 				cp.part.CFrame = baseCF * cp.offset
 			end
+		end
+
+		if confirmBtn and confirmBtn.Parent and confirmScale and confirmStroke then
+			local pulse = 0.5 + 0.5 * math.sin(_elapsed * 4.0)
+			confirmScale.Scale = 1 + pulse * 0.055
+			confirmStroke.Transparency = 0.10 + (1 - pulse) * 0.35
 		end
 	end)
 end

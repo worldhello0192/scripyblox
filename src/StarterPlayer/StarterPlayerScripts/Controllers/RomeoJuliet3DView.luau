@@ -38,6 +38,7 @@ local _pickingMode = false
 local _uidA: string? = nil
 local _uidB: string? = nil
 local _busy = false
+local _introPlayed = false
 
 local _partA: Part? = nil
 local _rootA: Frame? = nil
@@ -469,13 +470,25 @@ local function spawnCard3D(name: string, card: CardInstance, worldCF: CFrame): (
 
 	local sgui = Instance.new("SurfaceGui")
 	sgui.Name = "CardFaceGui"
-	sgui.Face = Enum.NormalId.Front
+	sgui.Face = Enum.NormalId.Back
 	sgui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	sgui.CanvasSize = Vector2.new(236, 316)
 	sgui.ZOffset = 0.08
 	sgui.LightInfluence = 0.04
 	sgui.Brightness = 1.10
 	sgui.Parent = part
+
+	local backGui = Instance.new("SurfaceGui")
+	backGui.Name = "CardBackGui"
+	backGui.Face = Enum.NormalId.Front
+	backGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	backGui.CanvasSize = Vector2.new(236, 316)
+	backGui.LightInfluence = 0.20
+	backGui.Parent = part
+	local backFrame = Instance.new("Frame")
+	backFrame.Size = UDim2.fromScale(1, 1)
+	backFrame.Parent = backGui
+	CardView.BuildMysticCardBack(backFrame, 2, nil)
 
 	local v = CardView.Create(sgui, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
 	v.setData({
@@ -573,6 +586,7 @@ function RomeoJuliet3DView.Cleanup()
 	_uidA = nil
 	_uidB = nil
 	_busy = false
+	_introPlayed = false
 	clear3DCardsAndCrests()
 	RomeoJuliet3DView.SetDioramaVisible(false)
 end
@@ -679,6 +693,33 @@ function RomeoJuliet3DView.Render(
 			end,
 		})
 		return
+	end
+
+	if not snap.completed and not _introPlayed then
+		_introPlayed = true
+		task.spawn(function()
+			task.wait(0.28)
+			local lustCol = ThemeConfig.SinColors.Lust
+			if snap.romeoJulietVisitedBefore then
+				DialogueController.PlaySequence(
+					"A Luxúria",
+					lustCol,
+					{ "Voltou para outro juramento proibido, meu bem? Escolha duas criaturas — você já conhece o preço desse prazer." },
+					{ darkGradient = true, voicePitch = 1.06 }
+				)
+			else
+				DialogueController.PlaySequence(
+					"A Luxúria",
+					lustCol,
+					{
+						"Ah, mais um coração apressado... Chegue perto. Eu sou a Luxúria, e adoro ver criaturas se entregarem sem medo do amanhã.",
+						"Coloque duas cartas no meu altar: diminuirei o custo delas em 1 Sangue ou Osso — ou 4 de Ouro — e darei +1 de Ataque e +1 de Vida para ambas.",
+						"Mas amor demais sempre cobra seu preço: se uma delas morrer em campo, a outra tomba no mesmo instante — no tabuleiro, na mão ou no monte.",
+					},
+					{ darkGradient = true, voicePitch = 1.06 }
+				)
+			end
+		end)
 	end
 
 	setArrowVisible("RJArrowPinkLeft", not _pickingMode and cardA == nil)

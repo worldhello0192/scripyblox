@@ -49,6 +49,8 @@ export type ActiveEventState = {
 	grantedBlessing: BlessingInfo?,
 	magicCaveVisitedBefore: boolean?,
 	blessingsExhausted: boolean?,
+	romeoJulietVisitedBefore: boolean?,
+	jealousyVisitedBefore: boolean?,
 }
 
 local EventService = {}
@@ -58,6 +60,8 @@ local _lastNegativeCount: { [number]: number } = {}
 local _badLuckStreak: { [number]: number } = {}
 local _recentOfferIds: { [number]: { string } } = {}
 local _visitedMagicCave: { [number]: boolean } = {}
+local _visitedRomeoJuliet: { [number]: boolean } = {}
+local _visitedJealousy: { [number]: boolean } = {}
 
 local function getStreak(player: Player): number
 	return _badLuckStreak[player.UserId] or 0
@@ -200,6 +204,8 @@ local function buildSnapshot(player: Player, state: ActiveEventState): ActiveEve
 		grantedBlessing = state.grantedBlessing,
 		magicCaveVisitedBefore = state.magicCaveVisitedBefore,
 		blessingsExhausted = state.blessingsExhausted,
+		romeoJulietVisitedBefore = state.romeoJulietVisitedBefore,
+		jealousyVisitedBefore = state.jealousyVisitedBefore,
 	}
 end
 
@@ -467,6 +473,14 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 	if kind == "MagicCave" then
 		_visitedMagicCave[player.UserId] = true
 	end
+	local rjVisitedBefore = (_visitedRomeoJuliet[player.UserId] == true)
+	if kind == "RomeoJuliet" then
+		_visitedRomeoJuliet[player.UserId] = true
+	end
+	local jealousyVisitedBefore = (_visitedJealousy[player.UserId] == true)
+	if kind == "Jealousy" then
+		_visitedJealousy[player.UserId] = true
+	end
 
 	local deck = DeckService.GetDeckState(player)
 	local playerGold = if deck then deck.gold else 10
@@ -485,6 +499,8 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 		costCardSlots = if kind == "CostCardChoice" then buildCostCardSlots() else nil,
 		magicCaveVisitedBefore = if kind == "MagicCave" then caveVisitedBefore else nil,
 		blessingsExhausted = if caveExhausted then true else nil,
+		romeoJulietVisitedBefore = if kind == "RomeoJuliet" then rjVisitedBefore else nil,
+		jealousyVisitedBefore = if kind == "Jealousy" then jealousyVisitedBefore else nil,
 	}
 
 	_activeEvents[player.UserId] = state
@@ -508,6 +524,14 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 	if exactKind == "MagicCave" then
 		_visitedMagicCave[player.UserId] = true
 	end
+	local rjVisitedBefore = (_visitedRomeoJuliet[player.UserId] == true)
+	if exactKind == "RomeoJuliet" then
+		_visitedRomeoJuliet[player.UserId] = true
+	end
+	local jealousyVisitedBefore = (_visitedJealousy[player.UserId] == true)
+	if exactKind == "Jealousy" then
+		_visitedJealousy[player.UserId] = true
+	end
 
 	local deck = DeckService.GetDeckState(player)
 	local playerGold = if deck then deck.gold else 10
@@ -525,6 +549,8 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 		costCardSlots = if exactKind == "CostCardChoice" then buildCostCardSlots() else nil,
 		magicCaveVisitedBefore = if exactKind == "MagicCave" then caveVisitedBefore else nil,
 		blessingsExhausted = if caveExhausted then true else nil,
+		romeoJulietVisitedBefore = if exactKind == "RomeoJuliet" then rjVisitedBefore else nil,
+		jealousyVisitedBefore = if exactKind == "Jealousy" then jealousyVisitedBefore else nil,
 	}
 
 	_activeEvents[player.UserId] = state
@@ -1412,6 +1438,8 @@ end
 
 function EventService.ResetRunFlags(player: Player)
 	_visitedMagicCave[player.UserId] = nil
+	_visitedRomeoJuliet[player.UserId] = nil
+	_visitedJealousy[player.UserId] = nil
 	_badLuckStreak[player.UserId] = nil
 	_recentOfferIds[player.UserId] = nil
 end
@@ -1422,6 +1450,8 @@ function EventService.ClearPlayer(player: Player)
 	_badLuckStreak[player.UserId] = nil
 	_recentOfferIds[player.UserId] = nil
 	_visitedMagicCave[player.UserId] = nil
+	_visitedRomeoJuliet[player.UserId] = nil
+	_visitedJealousy[player.UserId] = nil
 end
 
 return EventService

@@ -81,7 +81,7 @@ local _mergeDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.n
 local _romeoJulietFocusCFrame = CFrame.lookAt(Vector3.new(0, 6.05, 4.10), Vector3.new(0, 4.35, 0.0))
 local _romeoJulietDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.25, 2.75), Vector3.new(0, 3.55, 0.90))
 -- [Jealousy] Black-purple mist + magenta crown hovering above a single featured card
-local _jealousyFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.88, 4.05), Vector3.new(0, 4.42, -0.05))
+local _jealousyFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.75, 4.55), Vector3.new(0, 4.65, -0.05))
 local _jealousyDeckPickCFrame = CFrame.lookAt(Vector3.new(0, 7.20, 2.75), Vector3.new(0, 3.58, 0.90))
 -- [Shred] Bone altar stone monolith & 4 flanking pillars + candle + looming eyes
 local _shredFocusCFrame = CFrame.lookAt(Vector3.new(0, 5.75, 4.10), Vector3.new(0, 4.05, -0.35))
