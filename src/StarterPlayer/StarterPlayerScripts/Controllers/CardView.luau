@@ -1020,6 +1020,38 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	motifCanvas.BackgroundTransparency = 1
 	motifCanvas.Parent = artButton
 
+	local artImage = Instance.new("ImageLabel")
+	artImage.Name = "ArtImage"
+	artImage.Size = UDim2.fromScale(1, 1)
+	artImage.Position = UDim2.fromScale(0.5, 0.5)
+	artImage.AnchorPoint = Vector2.new(0.5, 0.5)
+	artImage.BackgroundTransparency = 1
+	artImage.ScaleType = Enum.ScaleType.Crop
+	artImage.Visible = false
+	artImage.ZIndex = 4
+	artImage.Parent = artButton
+
+	-- Subtle antique corner ink ticks for physical tabletop woodcut feel
+	for _, cSpec in {
+		{ UDim2.new(0, 7, 0, 2), UDim2.new(0, 2, 0, 2) },
+		{ UDim2.new(0, 2, 0, 7), UDim2.new(0, 2, 0, 2) },
+		{ UDim2.new(0, 7, 0, 2), UDim2.new(1, -9, 0, 2) },
+		{ UDim2.new(0, 2, 0, 7), UDim2.new(1, -4, 0, 2) },
+		{ UDim2.new(0, 7, 0, 2), UDim2.new(0, 2, 1, -4) },
+		{ UDim2.new(0, 2, 0, 7), UDim2.new(0, 2, 1, -9) },
+		{ UDim2.new(0, 7, 0, 2), UDim2.new(1, -9, 1, -4) },
+		{ UDim2.new(0, 2, 0, 7), UDim2.new(1, -4, 1, -9) },
+	} do
+		local tick = Instance.new("Frame")
+		tick.Size = cSpec[1]
+		tick.Position = cSpec[2]
+		tick.BackgroundColor3 = INK
+		tick.BackgroundTransparency = 0.25
+		tick.BorderSizePixel = 0
+		tick.ZIndex = 6
+		tick.Parent = artButton
+	end
+
 	local blankHint = Instance.new("TextLabel")
 	blankHint.Name = "BlankHint"
 	blankHint.Size = UDim2.fromScale(0.85, 0.5)
@@ -1274,17 +1306,29 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 				local raceStr = data.race or ill.race or ""
 				raceLabel.Text = if raceStr ~= "" then `[{string.upper(raceStr)}]` else ""
 				blankHint.Visible = false
-				drawMotif(motifCanvas, ill.motif, ill.accentColor)
+				if ill.imageAssetId and ill.imageAssetId ~= "" then
+					artImage.Image = ill.imageAssetId
+					artImage.Visible = true
+					motifCanvas.Visible = false
+				else
+					artImage.Visible = false
+					motifCanvas.Visible = true
+					drawMotif(motifCanvas, ill.motif, ill.accentColor)
+				end
 			else
 				nameLabel.Text = data.name or "Carta em Branco"
 				raceLabel.Text = if data.race then `[{string.upper(data.race)}]` else ""
 				blankHint.Visible = true
+				artImage.Visible = false
+				motifCanvas.Visible = true
 				motifCanvas:ClearAllChildren()
 			end
 		else
 			nameLabel.Text = data.name or "Carta em Branco"
 			raceLabel.Text = if data.race then `[{string.upper(data.race)}]` else ""
 			blankHint.Visible = true
+			artImage.Visible = false
+			motifCanvas.Visible = true
 			motifCanvas:ClearAllChildren()
 		end
 

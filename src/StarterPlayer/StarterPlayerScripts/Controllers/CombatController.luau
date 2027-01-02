@@ -754,23 +754,59 @@ local function render3DCardAtSlot(
 	part.CanCollide = false
 	part.CanQuery = true
 	part.CastShadow = true
-	part.Material = Enum.Material.SmoothPlastic
+	part.Material = Enum.Material.Cardboard
 	part.Color = if isBurrowed
 		then Color3.fromRGB(48, 34, 24)
 		elseif isQueue
-		then Color3.fromRGB(132, 106, 78)
-		else Color3.fromRGB(196, 162, 116)
+		then Color3.fromRGB(122, 96, 66)
+		else Color3.fromRGB(172, 136, 92)
 	part.Transparency = 0
-	part.Size = Vector3.new(1.24, 0.045, 0.96)
+	-- 2.5D/3D thick beveled parchment card proportions matching DarkOmens_Card3D.glb
+	part.Size = Vector3.new(1.26, 0.068, 0.94)
 	part:SetAttribute("PlayerLane", if store == _playerCards3D then lane else nil)
 	part:SetAttribute("CardZoomSide", if isQueue then "EnemyQueue" elseif store == _enemyCards3D then "Enemy" else "Player")
 	part:SetAttribute("CardZoomLane", lane)
 
 	-- All cards lie flat on the wooden board; burrowed Mole sinks slightly and shows flipped excavation seal back
-	local yOff = if isBurrowed then 0.028 else 0.055
+	local yOff = if isBurrowed then 0.036 else 0.066
 	local baseCF = slotPart.CFrame + Vector3.new(0, yOff, 0)
 	part.CFrame = baseCF
 	part.Parent = cardsFolder
+
+	-- Subtle dark cut-parchment edge trim band + double-sided engraved woodcut back face
+	local backGui = Instance.new("SurfaceGui")
+	backGui.Name = "CardBackGui"
+	backGui.Face = Enum.NormalId.Bottom
+	backGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	backGui.CanvasSize = Vector2.new(236, 316)
+	backGui.LightInfluence = 0.25
+	backGui.Parent = part
+	local backFrame = Instance.new("Frame")
+	backFrame.Size = UDim2.fromScale(1, 1)
+	backFrame.BackgroundColor3 = Color3.fromRGB(142, 108, 68)
+	backFrame.BorderSizePixel = 0
+	backFrame.Parent = backGui
+	local bInner = Instance.new("Frame")
+	bInner.Size = UDim2.new(0.84, 0, 0.88, 0)
+	bInner.Position = UDim2.fromScale(0.5, 0.5)
+	bInner.AnchorPoint = Vector2.new(0.5, 0.5)
+	bInner.BackgroundTransparency = 1
+	bInner.Parent = backFrame
+	local bStroke = Instance.new("UIStroke")
+	bStroke.Color = Color3.fromRGB(28, 18, 12)
+	bStroke.Thickness = 5
+	bStroke.Parent = bInner
+	local bRing = Instance.new("Frame")
+	bRing.Size = UDim2.fromOffset(102, 102)
+	bRing.Position = UDim2.fromScale(0.5, 0.5)
+	bRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	bRing.Rotation = 45
+	bRing.BackgroundTransparency = 1
+	bRing.Parent = bInner
+	local bRingStroke = Instance.new("UIStroke")
+	bRingStroke.Color = Color3.fromRGB(28, 18, 12)
+	bRingStroke.Thickness = 4
+	bRingStroke.Parent = bRing
 
 	local shieldHalo: Part? = nil
 	if isShielded then

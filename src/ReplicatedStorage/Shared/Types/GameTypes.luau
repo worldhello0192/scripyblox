@@ -308,6 +308,7 @@ export type IllustrationOption = {
 	category: CardCategory,
 	accentColor: Color3,
 	motif: string,
+	imageAssetId: string?,
 }
 
 export type TutorialStepId =
