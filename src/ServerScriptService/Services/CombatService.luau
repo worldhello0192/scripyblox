@@ -49,6 +49,9 @@ export type CombatState = {
 	mapSinId: string?,
 	sleepingPlayerUids: { [string]: boolean },
 	sleepingPlayerTurns: { [string]: number },
+	sleepingEnemyUids: { [string]: boolean },
+	sleepingEnemyTurns: { [string]: number },
+	envyCopyPending: GameTypes.EnvyCopyOffer?,
 	exhaustedSacrificeUids: { [string]: boolean },
 	bleedingUids: { [string]: boolean },
 	shieldedUids: { [string]: boolean },
@@ -242,7 +245,8 @@ local function buildGreedTollOffer(
 end
 
 local function isGreedSaleToken(card: CardInstance): boolean
-	return card.definitionId == "Squirrel"
+	return DeckService.IsSinCapitalCard(card)
+		or card.definitionId == "Squirrel"
 		or card.definitionId == "CopySquirrel"
 		or card.definitionId == "GoldBoulder"
 		or card.definitionId == "GoldStatue"
@@ -468,7 +472,9 @@ local function getEffectiveAttack(state: CombatState, side: "Player" | "Enemy", 
 		return 0
 	end
 
-	local atk = card.attack
+	local atk = if SigilSystem.HasSigil(card, "Pecado da Avareza")
+		then math.floor(math.max(0, state.currentGold) / 10)
+		else card.attack
 	for _, offset in { -1, 1 } do
 		local adj = lane + offset
 		if adj >= 1 and adj <= LANE_COUNT then
@@ -598,12 +604,21 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 	local handView: { CardInstance } = {}
 	for _, c in state.hand do
 		local effCost = getEffectiveCardCost(state, c)
-		if effCost ~= c.cost then
+		local isGreedSin = SigilSystem.HasSigil(c, "Pecado da Avareza")
+		local greedAtk = if isGreedSin then math.floor(math.max(0, state.currentGold) / 10) else c.attack
+		if effCost ~= c.cost or greedAtk ~= c.attack then
 			local copy = table.clone(c)
 			copy.cost = effCost
+			copy.attack = greedAtk
 			table.insert(handView, copy)
 		else
 			table.insert(handView, c)
+		end
+	end
+	local allSleeping = table.clone(state.sleepingPlayerUids)
+	for uid, val in state.sleepingEnemyUids do
+		if val then
+			allSleeping[uid] = true
 		end
 	end
 	local bossDef = if state.isBoss and state.bossSinId then BossConfig.Get(state.bossSinId) else nil
@@ -645,12 +660,13 @@ local function buildSnapshot(state: CombatState): CombatSnapshot
 		totemName = state.totemName,
 		totemSigil = state.totemSigil,
 		mapSinId = state.mapSinId,
-		sleepingUids = table.clone(state.sleepingPlayerUids),
+		sleepingUids = allSleeping,
 		exhaustedSacrificeUids = table.clone(state.exhaustedSacrificeUids),
 		bleedingUids = table.clone(state.bleedingUids),
 		shieldedUids = table.clone(state.shieldedUids),
 		burrowedUids = table.clone(state.burrowedUids),
 		pendingTutorPick = state.pendingTutorPick,
+		pendingEnvyCopy = state.envyCopyPending,
 		gold = state.currentGold,
 		goldAwarded = state.goldAwarded,
 		greedVaultPoints = state.greedVaultPoints,
@@ -985,6 +1001,8 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 	lanes[lane] = nil
 	state.sleepingPlayerUids[card.uid] = nil
 	state.sleepingPlayerTurns[card.uid] = nil
+	state.sleepingEnemyUids[card.uid] = nil
+	state.sleepingEnemyTurns[card.uid] = nil
 	state.exhaustedSacrificeUids[card.uid] = nil
 	state.bleedingUids[card.uid] = nil
 	state.shieldedUids[card.uid] = nil
@@ -1045,6 +1063,24 @@ local function handleDeath(state: CombatState, side: "Player" | "Enemy", lane: n
 				lane = lane,
 				sigil = "Imortal",
 				text = `{card.name} retornou imortal para a sua mão!`,
+			})
+		end
+	else
+		-- Enemy died: check Toque de Midas (+25 Ouro)
+		if SigilSystem.HasSigil(card, "Toque de Midas") then
+			local owner = getOwnerPlayer(state)
+			if owner then
+				state.currentGold = DeckService.AddGold(owner, 25)
+			else
+				state.currentGold += 25
+			end
+			pushEvent(state, {
+				kind = "Sigil",
+				side = "Enemy",
+				lane = lane,
+				sigil = "Toque de Midas",
+				amount = 25,
+				text = `Toque de Midas! {card.name} dropou +25 moedas de ouro ao morrer!`,
 			})
 		end
 	end
@@ -1279,6 +1315,37 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 							})
 						end
 					end
+					-- Pecado da Gula: devours the slain enemy (+1 Bone) with special tear-and-devour animation
+					if atkLanes[lane] == attacker and attackerSide == "Player" and SigilSystem.HasSigil(attacker, "Pecado da Gula") then
+						state.bones += 1
+						pushEvent(state, {
+							kind = "Sigil",
+							side = "Player",
+							lane = lane,
+							targetLane = actualTargetLane,
+							sigil = "Pecado da Gula",
+							amount = 1,
+							text = `{attacker.name} devorou {defender.name} (+1 Osso)!`,
+						})
+					end
+					-- Pecado da Avareza: +1 Osso e +1 Ouro ao abater criatura inimiga
+					if atkLanes[lane] == attacker and attackerSide == "Player" and SigilSystem.HasSigil(attacker, "Pecado da Avareza") then
+						state.bones += 1
+						local owner = getOwnerPlayer(state)
+						if owner then
+							state.currentGold = DeckService.AddGold(owner, 1)
+						else
+							state.currentGold += 1
+						end
+						pushEvent(state, {
+							kind = "Sigil",
+							side = "Player",
+							lane = lane,
+							sigil = "Pecado da Avareza",
+							amount = 1,
+							text = `{attacker.name} lucrou com o abate (+1 Osso e +1 Ouro)!`,
+						})
+					end
 					-- Perfuração Máxima (Pavão-real): overkill damage beyond defender's remaining HP hits opposing scale directly
 					if atkLanes[lane] == attacker and SigilSystem.HasSigil(attacker, "Perfuração Máxima") and dmgAmount > hpBefore then
 						local overkill = dmgAmount - hpBefore
@@ -1323,6 +1390,24 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 					})
 				end
 			end
+			-- Pecado da Avareza: +1 Osso e +1 Ouro em ataque direto
+			if dmgAmount > 0 and atkLanes[lane] == attacker and attackerSide == "Player" and SigilSystem.HasSigil(attacker, "Pecado da Avareza") then
+				state.bones += 1
+				local owner = getOwnerPlayer(state)
+				if owner then
+					state.currentGold = DeckService.AddGold(owner, 1)
+				else
+					state.currentGold += 1
+				end
+				pushEvent(state, {
+					kind = "Sigil",
+					side = "Player",
+					lane = lane,
+					sigil = "Pecado da Avareza",
+					amount = 1,
+					text = `{attacker.name} saqueou o oponente (+1 Osso e +1 Ouro)!`,
+				})
+			end
 		end
 
 		if checkVictoryOrDefeat(state) then
@@ -1355,6 +1440,55 @@ local function resolveSingleAttack(state: CombatState, attackerSide: "Player" | 
 	end
 end
 
+local function tryTriggerSlothSin(state: CombatState, side: "Player" | "Enemy", _lane: number, card: CardInstance)
+	if side ~= "Player" or not SigilSystem.HasSigil(card, "Pecado da Preguiça") then
+		return
+	end
+	local awake: { { lane: number, card: CardInstance } } = {}
+	for el = 1, LANE_COUNT do
+		local ec = state.enemyLanes[el]
+		if ec and not state.sleepingEnemyUids[ec.uid] then
+			table.insert(awake, { lane = el, card = ec })
+		end
+	end
+	if #awake > 0 and math.random() < 0.15 then
+		local pick = awake[math.random(1, #awake)]
+		state.sleepingEnemyUids[pick.card.uid] = true
+		state.sleepingEnemyTurns[pick.card.uid] = 2
+		pushEvent(state, {
+			kind = "Sigil",
+			side = "Enemy",
+			lane = pick.lane,
+			sigil = "Pecado da Preguiça",
+			text = `{card.name} adormeceu {pick.card.name} por 2 turnos!`,
+		})
+	end
+end
+
+local function tryTriggerGreedMidas(state: CombatState, side: "Player" | "Enemy", _lane: number, card: CardInstance)
+	if side ~= "Player" or not SigilSystem.HasSigil(card, "Pecado da Avareza") then
+		return
+	end
+	local unmarked: { { lane: number, card: CardInstance } } = {}
+	for el = 1, LANE_COUNT do
+		local ec = state.enemyLanes[el]
+		if ec and not SigilSystem.HasSigil(ec, "Toque de Midas") then
+			table.insert(unmarked, { lane = el, card = ec })
+		end
+	end
+	if #unmarked > 0 and math.random() < 0.25 then
+		local pick = unmarked[math.random(1, #unmarked)]
+		table.insert(pick.card.sigils, "Toque de Midas")
+		pushEvent(state, {
+			kind = "Sigil",
+			side = "Enemy",
+			lane = pick.lane,
+			sigil = "Toque de Midas",
+			text = `Toque de Midas marcou {pick.card.name} (+25 Ouro ao morrer)!`,
+		})
+	end
+end
+
 local function applyTurnStartBoardSigils(state: CombatState, side: "Player" | "Enemy")
 	local ownLanes = if side == "Player" then state.playerLanes else state.enemyLanes
 	local oppLanes = if side == "Player" then state.enemyLanes else state.playerLanes
@@ -1375,6 +1509,10 @@ local function applyTurnStartBoardSigils(state: CombatState, side: "Player" | "E
 			end
 			-- Tatu-bola 25% chance to raise Safety Shield
 			tryRollSafetyShield(state, side, lane, card)
+			if side == "Player" then
+				tryTriggerSlothSin(state, "Player", lane, card)
+				tryTriggerGreedMidas(state, "Player", lane, card)
+			end
 
 			-- Track board survival turns for Evolução (2 turns on board -> +1 ATK, +2 HP once)
 			state.boardTurns[card.uid] = (state.boardTurns[card.uid] or 0) + 1
@@ -1750,6 +1888,21 @@ local function runEnemyAITurn(state: CombatState, player: Player?)
 					sigil = "Atraso",
 					text = `{atk.name} ainda está tomando forma e não ataca neste turno.`,
 				})
+			elseif state.sleepingEnemyUids[atk.uid] then
+				local rem = (state.sleepingEnemyTurns[atk.uid] or 1) - 1
+				if rem <= 0 then
+					state.sleepingEnemyTurns[atk.uid] = nil
+					state.sleepingEnemyUids[atk.uid] = nil
+				else
+					state.sleepingEnemyTurns[atk.uid] = rem
+				end
+				pushEvent(state, {
+					kind = "Sigil",
+					side = "Enemy",
+					lane = lane,
+					sigil = "Pecado da Preguiça",
+					text = `{atk.name} está dormindo e não atacou!`,
+				})
 			else
 				resolveSingleAttack(state, "Enemy", lane, 1)
 				if checkVictoryOrDefeat(state) then
@@ -1889,43 +2042,79 @@ function CombatService.StartCombat(
 	local hpMult = if diffDef then diffDef.modifiers.enemyHealthMultiplier else 1.0
 	local atkMult = if diffDef then diffDef.modifiers.enemyAttackMultiplier else 1.0
 
-	-- Shuffle the full deck randomly at the start of every battle so opening hands cannot be farmed deterministically
-	local combined: { CardInstance } = {}
+	-- Opening hand: ALWAYS 2 Squirrels + 1 Sin Capital champion + 2 random deck cards
+	local sinCapitalCard: CardInstance? = nil
+	local otherPool: { CardInstance } = {}
 	for _, c in deck.cards do
-		table.insert(combined, cloneCard(c))
+		if DeckService.IsSinCapitalCard(c) then
+			if not sinCapitalCard then
+				sinCapitalCard = cloneCard(c)
+			end
+		elseif c.definitionId ~= "Squirrel" then
+			table.insert(otherPool, cloneCard(c))
+		end
 	end
-	shuffleList(combined)
+	if not sinCapitalCard and deck.chosenSin then
+		local sinDef = CardCatalog.GetSinCapital(deck.chosenSin)
+		if sinDef then
+			sinCapitalCard = cloneCard({
+				uid = "",
+				definitionId = sinDef.id,
+				name = sinDef.name,
+				species = sinDef.species,
+				race = sinDef.race,
+				category = sinDef.category,
+				illustrationId = sinDef.illustrationId,
+				attack = sinDef.attack,
+				maxHealth = sinDef.maxHealth,
+				currentHealth = sinDef.maxHealth,
+				cost = sinDef.cost,
+				resourceType = sinDef.resourceType,
+				sigils = sinDef.sigils,
+				rarity = sinDef.rarity,
+				description = sinDef.description,
+				permanentModifiers = {},
+				temporaryModifiers = {},
+			})
+		end
+	end
+	shuffleList(otherPool)
 
 	local handCopy: { CardInstance } = {}
+	local sqDefOpen = CardCatalog.Get("Squirrel")
+	if sqDefOpen then
+		for _ = 1, 2 do
+			table.insert(handCopy, cloneCard({
+				uid = "",
+				definitionId = sqDefOpen.id,
+				name = sqDefOpen.name,
+				species = sqDefOpen.species,
+				race = sqDefOpen.race,
+				category = sqDefOpen.category,
+				illustrationId = sqDefOpen.illustrationId,
+				attack = sqDefOpen.attack,
+				maxHealth = sqDefOpen.maxHealth,
+				currentHealth = sqDefOpen.maxHealth,
+				cost = sqDefOpen.cost,
+				resourceType = sqDefOpen.resourceType,
+				sigils = sqDefOpen.sigils,
+				rarity = sqDefOpen.rarity,
+				description = sqDefOpen.description,
+				permanentModifiers = {},
+				temporaryModifiers = {},
+			}))
+		end
+	end
+	if sinCapitalCard then
+		table.insert(handCopy, sinCapitalCard)
+	end
+
 	local drawCopy: { CardInstance } = {}
-	for i, c in combined do
-		if i <= 4 then
+	for i, c in otherPool do
+		if i <= 2 then
 			table.insert(handCopy, c)
 		else
 			table.insert(drawCopy, c)
-		end
-	end
-
-	-- Keep randomized hands playable if the deck owns any 0-cost/Free creature
-	local hasFree = false
-	for _, c in handCopy do
-		if c.resourceType == "Free" or c.cost == 0 then
-			hasFree = true
-			break
-		end
-	end
-	if not hasFree and #handCopy > 0 and #drawCopy > 0 then
-		local freeIndices: { number } = {}
-		for idx, c in drawCopy do
-			if c.resourceType == "Free" or c.cost == 0 then
-				table.insert(freeIndices, idx)
-			end
-		end
-		if #freeIndices > 0 then
-			local pickDrawIdx = freeIndices[math.random(1, #freeIndices)]
-			local swapHandIdx = math.random(1, #handCopy)
-			handCopy[swapHandIdx], drawCopy[pickDrawIdx] = drawCopy[pickDrawIdx], handCopy[swapHandIdx]
-			shuffleList(drawCopy)
 		end
 	end
 
@@ -2037,6 +2226,9 @@ function CombatService.StartCombat(
 		mapSinId = bossSinId,
 		sleepingPlayerUids = {},
 		sleepingPlayerTurns = {},
+		sleepingEnemyUids = {},
+		sleepingEnemyTurns = {},
+		envyCopyPending = nil,
 		exhaustedSacrificeUids = {},
 		bleedingUids = {},
 		shieldedUids = {},
@@ -2139,8 +2331,8 @@ function CombatService.DrawCard(player: Player, source: any, chosenCardUid: any)
 		return true, buildSnapshot(state)
 	end
 
-	if state.greedTollPending or state.greedSalePending then
-		return false, "Responda à Avareza antes de continuar."
+	if state.greedTollPending or state.greedSalePending or state.envyCopyPending then
+		return false, if state.envyCopyPending then "Responda à Inveja antes de continuar." else "Responda à Avareza antes de continuar."
 	end
 	if state.phase ~= "Draw" or state.hasDrawnThisTurn then
 		return false, "Compra indisponível neste momento."
@@ -2206,8 +2398,8 @@ function CombatService.SacrificeLane(player: Player, laneRaw: any): (boolean, Co
 	if not state then
 		return false, "Nenhum combate ativo."
 	end
-	if state.greedTollPending or state.greedSalePending then
-		return false, "Responda à Avareza antes de continuar."
+	if state.greedTollPending or state.greedSalePending or state.envyCopyPending then
+		return false, if state.envyCopyPending then "Responda à Inveja antes de continuar." else "Responda à Avareza antes de continuar."
 	end
 	if state.phase ~= "Action" then
 		return false, "Só é possível sacrificar na fase de ação."
@@ -2286,6 +2478,8 @@ local function executeCardPlay(state: CombatState, player: Player, handIndex: nu
 		state.catBlood -= catUsed
 	elseif card.resourceType == "Bones" then
 		state.bones -= effectiveCost
+	elseif card.resourceType == "Gold" then
+		state.currentGold = DeckService.AddGold(player, -effectiveCost)
 	end
 
 	table.remove(state.hand, handIndex)
@@ -2302,6 +2496,57 @@ local function executeCardPlay(state: CombatState, player: Player, handIndex: nu
 	applyRivalidadeOnEnter(state, "Player", lane, card)
 	syncLeaderHealthAuras(state)
 	tryRollSafetyShield(state, "Player", lane, card)
+	tryTriggerSlothSin(state, "Player", lane, card)
+	tryTriggerGreedMidas(state, "Player", lane, card)
+
+	-- Pecado da Inveja: resolves ? / ? to opposing enemy's ATK/HP and optionally prompts to copy its sigils
+	if SigilSystem.HasSigil(card, "Pecado da Inveja") then
+		if not table.find(card.permanentModifiers, "EnvyResolved") then
+			table.insert(card.permanentModifiers, "EnvyResolved")
+		end
+		local opp = state.enemyLanes[lane]
+		if opp then
+			local copiedAtk = math.max(0, opp.attack)
+			local copiedHp = math.max(1, opp.currentHealth)
+			card.attack = copiedAtk
+			card.maxHealth = copiedHp
+			card.currentHealth = copiedHp
+
+			local copySigils: { string } = {}
+			for _, s in opp.sigils do
+				if s ~= "Pecado da Inveja" and not table.find(card.sigils, s) and not table.find(copySigils, s) then
+					table.insert(copySigils, s)
+				end
+			end
+			if #copySigils > 0 then
+				state.envyCopyPending = {
+					lane = lane,
+					cardUid = card.uid,
+					cardName = card.name,
+					targetName = opp.name,
+					sigils = copySigils,
+				}
+			end
+			pushEvent(state, {
+				kind = "Sigil",
+				side = "Player",
+				lane = lane,
+				sigil = "Pecado da Inveja",
+				text = `{card.name} assumiu a forma de {opp.name} ({copiedAtk}⚔ / {copiedHp}♥)!`,
+			})
+		else
+			card.attack = 1
+			card.maxHealth = 1
+			card.currentHealth = 1
+			pushEvent(state, {
+				kind = "Sigil",
+				side = "Player",
+				lane = lane,
+				sigil = "Pecado da Inveja",
+				text = `{card.name} não encontrou alvo à frente e manifestou-se com 1⚔ / 1♥.`,
+			})
+		end
+	end
 
 	-- Acumular (Rato-do-tesouro): +1 bone immediately when entering play
 	local hoardCount = SigilSystem.CountSigil(card, "Acumular")
@@ -2360,8 +2605,8 @@ function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (bo
 	if not state then
 		return false, "Nenhum combate ativo."
 	end
-	if state.greedTollPending or state.greedSalePending then
-		return false, "Responda à Avareza antes de jogar."
+	if state.greedTollPending or state.greedSalePending or state.envyCopyPending then
+		return false, if state.envyCopyPending then "Responda à Inveja antes de jogar." else "Responda à Avareza antes de jogar."
 	end
 	if state.phase ~= "Action" then
 		return false, "Finalize a compra antes de jogar."
@@ -2406,6 +2651,10 @@ function CombatService.PlayCard(player: Player, cardUid: any, laneRaw: any): (bo
 	elseif card.resourceType == "Bones" then
 		if state.bones < effectiveCost then
 			return false, `Ossos insuficientes (precisa {effectiveCost}, tem {state.bones}).`
+		end
+	elseif card.resourceType == "Gold" then
+		if state.currentGold < effectiveCost then
+			return false, `Ouro insuficiente (precisa {effectiveCost}, tem {state.currentGold}).`
 		end
 	end
 
@@ -2589,6 +2838,41 @@ function CombatService.HandleBossAction(player: Player, payload: any): (boolean,
 			soldCard = soldItem.card,
 			soldPrice = soldItem.price,
 		}
+	elseif action == "ResolveEnvyCopy" then
+		local offer = state.envyCopyPending
+		if not offer then
+			return false, "Nenhuma cópia da Inveja pendente."
+		end
+		state.envyCopyPending = nil
+		if payload.accept == true then
+			local card = state.playerLanes[offer.lane]
+			if card and card.uid == offer.cardUid then
+				for _, s in offer.sigils do
+					if not table.find(card.sigils, s) then
+						table.insert(card.sigils, s)
+					end
+				end
+				applyRivalidadeOnEnter(state, "Player", offer.lane, card)
+				syncLeaderHealthAuras(state)
+				tryRollSafetyShield(state, "Player", offer.lane, card)
+				pushEvent(state, {
+					kind = "Sigil",
+					side = "Player",
+					lane = offer.lane,
+					sigil = "Pecado da Inveja",
+					text = `{card.name} copiou o(s) selo(s) de {offer.targetName}: {table.concat(offer.sigils, ", ")}!`,
+				})
+			end
+		else
+			pushEvent(state, {
+				kind = "Sigil",
+				side = "Player",
+				lane = offer.lane,
+				sigil = "Pecado da Inveja",
+				text = `A Inveja recusou copiar o selo de {offer.targetName}.`,
+			})
+		end
+		return true, buildSnapshot(state)
 	end
 
 	return false, "Ação desconhecida."
@@ -2599,8 +2883,8 @@ function CombatService.EndTurn(player: Player): (boolean, CombatSnapshot | strin
 	if not state then
 		return false, "Nenhum combate ativo."
 	end
-	if state.greedTollPending or state.greedSalePending then
-		return false, "Responda à Avareza antes de passar o turno."
+	if state.greedTollPending or state.greedSalePending or state.envyCopyPending then
+		return false, if state.envyCopyPending then "Responda à Inveja antes de passar o turno." else "Responda à Avareza antes de passar o turno."
 	end
 	if state.phase ~= "Action" then
 		return false, "Não é possível encerrar o turno agora."

@@ -240,7 +240,8 @@ function Altar3DView.Render(
 	local donorCard: CardInstance? = nil
 	local targetCard: CardInstance? = nil
 	for _, c in snap.deck do
-		if #c.sigils > 0 then
+		local isSinCap = (c.rarity == "SinCapital" or c.race == "Pecado Capital" or string.sub(c.definitionId or "", 1, 4) == "Sin_")
+		if #c.sigils > 0 and not isSinCap then
 			table.insert(eligibleDonors, c)
 		end
 		if c.uid == _donorUid then donorCard = c end
@@ -332,7 +333,8 @@ function Altar3DView.Render(
 
 	for idx, card in snap.deck do
 		local isChoosingDonor = (donorCard == nil)
-		local eligible = if isChoosingDonor then (#card.sigils > 0) else (card.uid ~= _donorUid)
+		local isSinCap = (card.rarity == "SinCapital" or card.race == "Pecado Capital" or string.sub(card.definitionId or "", 1, 4) == "Sin_")
+		local eligible = if isChoosingDonor then (#card.sigils > 0 and not isSinCap) else (card.uid ~= _donorUid)
 
 		local wrapper = Instance.new("TextButton")
 		wrapper.Name = `AltarPickCard_{idx}`

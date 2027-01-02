@@ -29,7 +29,7 @@ local KIND_LABELS: { [MapNodeKind]: string } = {
 	Boss = "Chefe",
 }
 
--- Starts on the earliest UNLOCKED Sin DIFFERENT from the chosen Sin path
+-- Excludes the chosen Sin map from the run and orders the remaining unlocked Sins earliest-first
 -- (e.g. Sloth path starts on Gluttony; Gluttony/Envy/Greed/Wrath paths start on Sloth onward).
 local function buildMapOrder(chosenSinId: string?): { string }
 	local order: { string } = {}
@@ -37,9 +37,6 @@ local function buildMapOrder(chosenSinId: string?): { string }
 		if sinId ~= chosenSinId then
 			table.insert(order, sinId)
 		end
-	end
-	if chosenSinId and MapConfig.IsSinUnlocked(chosenSinId) then
-		table.insert(order, chosenSinId)
 	end
 	return order
 end

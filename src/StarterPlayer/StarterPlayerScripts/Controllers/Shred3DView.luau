@@ -45,6 +45,9 @@ local _clickConn: RBXScriptConnection? = nil
 local _animConn: RBXScriptConnection? = nil
 
 local function isEligibleOffering(card: CardInstance): boolean
+	if card.rarity == "SinCapital" or card.race == "Pecado Capital" or string.sub(card.definitionId or "", 1, 4) == "Sin_" then
+		return false
+	end
 	if card.definitionId == "Squirrel" or card.definitionId == "Stone" then
 		return false
 	end

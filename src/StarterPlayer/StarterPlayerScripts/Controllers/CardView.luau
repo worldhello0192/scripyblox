@@ -30,6 +30,7 @@ type Card3DEntry = {
 }
 
 local _activeBadges: { BadgeEntry } = {}
+local _rotatingCostGrads: { UIGradient } = {}
 local _cards3D: { [BasePart]: Card3DEntry } = {}
 local _hovered3DBadge: BadgeEntry? = nil
 local _hovered2DBadge: BadgeEntry? = nil
@@ -127,6 +128,15 @@ local function ensureSeloTracker()
 				table.remove(_activeBadges, idx)
 			else
 				SeloIconRenderer.UpdatePatchVisual(b.badge, b.seloId, b.hovered2D or b.hovered3D, _elapsed, b.phase)
+			end
+		end
+
+		for idx = #_rotatingCostGrads, 1, -1 do
+			local g = _rotatingCostGrads[idx]
+			if not g.Parent then
+				table.remove(_rotatingCostGrads, idx)
+			else
+				g.Rotation = (_elapsed * 95) % 360
 			end
 		end
 	end)
@@ -675,6 +685,55 @@ local function drawMotif(container: Frame, motif: string, accent: Color3)
 		add(UDim2.fromScale(0.09, 0.07), UDim2.fromScale(0.50, 0.62), 0, Color3.fromRGB(224, 152, 152), true, 6)
 		add(UDim2.fromScale(0.06, 0.18), UDim2.fromScale(0.22, 0.30), -18, accent, true, 2)
 		add(UDim2.fromScale(0.06, 0.18), UDim2.fromScale(0.78, 0.28), 18, accent, true, 2)
+
+	elseif motif == "Sin_Sloth" then
+		local eye = Color3.fromRGB(255, 250, 224)
+		add(UDim2.fromScale(0.76, 0.34), UDim2.fromScale(0.50, 0.78), 0, INK, true, 2)
+		add(UDim2.fromScale(0.18, 0.18), UDim2.fromScale(0.28, 0.28), 0, accent, true, 3)
+		add(UDim2.fromScale(0.18, 0.18), UDim2.fromScale(0.72, 0.28), 0, accent, true, 3)
+		add(UDim2.fromScale(0.58, 0.50), UDim2.fromScale(0.50, 0.50), 0, INK, true, 4)
+		add(UDim2.fromScale(0.48, 0.40), UDim2.fromScale(0.50, 0.50), 0, accent, true, 5)
+		add(UDim2.fromScale(0.26, 0.18), UDim2.fromScale(0.50, 0.58), 0, INK, true, 6)
+		add(UDim2.fromScale(0.08, 0.06), UDim2.fromScale(0.39, 0.42), 0, eye, true, 7)
+		add(UDim2.fromScale(0.08, 0.06), UDim2.fromScale(0.61, 0.42), 0, eye, true, 7)
+
+	elseif motif == "Sin_Gluttony" then
+		local eye = Color3.fromRGB(255, 250, 224)
+		add(UDim2.fromScale(0.22, 0.24), UDim2.fromScale(0.25, 0.28), -28, accent, true, 2)
+		add(UDim2.fromScale(0.22, 0.24), UDim2.fromScale(0.75, 0.28), 28, accent, true, 2)
+		add(UDim2.fromScale(0.64, 0.50), UDim2.fromScale(0.50, 0.52), 0, INK, true, 3)
+		add(UDim2.fromScale(0.54, 0.42), UDim2.fromScale(0.50, 0.52), 0, accent, true, 4)
+		add(UDim2.fromScale(0.30, 0.22), UDim2.fromScale(0.50, 0.60), 0, INK, true, 5)
+		add(UDim2.fromScale(0.07, 0.10), UDim2.fromScale(0.43, 0.60), 0, accent, true, 6)
+		add(UDim2.fromScale(0.07, 0.10), UDim2.fromScale(0.57, 0.60), 0, accent, true, 6)
+		add(UDim2.fromScale(0.08, 0.20), UDim2.fromScale(0.30, 0.64), -28, eye, false, 6)
+		add(UDim2.fromScale(0.08, 0.20), UDim2.fromScale(0.70, 0.64), 28, eye, false, 6)
+		add(UDim2.fromScale(0.07, 0.06), UDim2.fromScale(0.37, 0.42), 14, INK, true, 6)
+		add(UDim2.fromScale(0.07, 0.06), UDim2.fromScale(0.63, 0.42), -14, INK, true, 6)
+
+	elseif motif == "Sin_Envy" then
+		local eye = Color3.fromRGB(255, 250, 224)
+		add(UDim2.fromScale(0.56, 0.18), UDim2.fromScale(0.50, 0.78), 0, accent, true, 2)
+		add(UDim2.fromScale(0.44, 0.16), UDim2.fromScale(0.46, 0.62), -10, accent, true, 3)
+		add(UDim2.fromScale(0.14, 0.34), UDim2.fromScale(0.54, 0.46), 14, accent, true, 3)
+		add(UDim2.fromScale(0.32, 0.24), UDim2.fromScale(0.50, 0.28), 0, INK, true, 4)
+		add(UDim2.fromScale(0.24, 0.18), UDim2.fromScale(0.50, 0.28), 0, accent, true, 5)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.43, 0.26), 0, eye, true, 6)
+		add(UDim2.fromScale(0.06, 0.06), UDim2.fromScale(0.57, 0.26), 0, eye, true, 6)
+		add(UDim2.fromScale(0.05, 0.14), UDim2.fromScale(0.50, 0.42), 0, Color3.fromRGB(255, 86, 128), false, 6)
+
+	elseif motif == "Sin_Greed" then
+		local eye = Color3.fromRGB(255, 250, 224)
+		add(UDim2.fromScale(0.18, 0.34), UDim2.fromScale(0.30, 0.26), -18, accent, false, 2)
+		add(UDim2.fromScale(0.18, 0.34), UDim2.fromScale(0.70, 0.26), 18, accent, false, 2)
+		add(UDim2.fromScale(0.58, 0.40), UDim2.fromScale(0.50, 0.50), 0, INK, true, 3)
+		add(UDim2.fromScale(0.46, 0.34), UDim2.fromScale(0.50, 0.48), 0, accent, true, 4)
+		add(UDim2.fromScale(0.24, 0.26), UDim2.fromScale(0.50, 0.68), 45, accent, false, 4)
+		add(UDim2.fromScale(0.10, 0.08), UDim2.fromScale(0.50, 0.78), 0, INK, true, 5)
+		add(UDim2.fromScale(0.12, 0.06), UDim2.fromScale(0.38, 0.48), 18, INK, true, 6)
+		add(UDim2.fromScale(0.12, 0.06), UDim2.fromScale(0.62, 0.48), -18, INK, true, 6)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.39, 0.48), 0, eye, true, 7)
+		add(UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.61, 0.48), 0, eye, true, 7)
 
 	elseif motif == "Starvation" then
 		-- Fome (Starvation): faithful hand-drawn silhouette matching user's reference image!
@@ -1251,8 +1310,9 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 	sigilsRow.ZIndex = if is3DSurface then 5 else 58
 
 	local function setData(data: CardViewData)
-		atkLabel.Text = `⚔ {data.attack}`
-		hpLabel.Text = `♥ {data.health}`
+		local isUnknownEnvy = (data.illustrationId == "Sin_Envy" and (data :: any).unresolvedEnvy == true)
+		atkLabel.Text = if isUnknownEnvy then "⚔ ?" else `⚔ {data.attack}`
+		hpLabel.Text = if isUnknownEnvy then "♥ ?" else `♥ {data.health}`
 
 		for _, ch in sigilsRow:GetChildren() do
 			if not ch:IsA("UIListLayout") then
@@ -1306,10 +1366,48 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			end
 		end
 
+		local oldCostStroke = costLabel:FindFirstChild("GoldCostStroke")
+		if oldCostStroke then
+			oldCostStroke:Destroy()
+		end
+		local oldCostGrad = costLabel:FindFirstChild("GoldCostBgGrad")
+		if oldCostGrad then
+			oldCostGrad:Destroy()
+		end
 		if data.cost and data.resourceType and data.resourceType ~= "Free" then
-			local symbol = if data.resourceType == "Blood" then "🩸" else "🦴"
 			costLabel.Visible = true
-			costLabel.Text = `{data.cost}{symbol}`
+			if data.resourceType == "Gold" then
+				costLabel.BackgroundColor3 = Color3.fromRGB(16, 12, 10)
+				costLabel.TextColor3 = Color3.fromRGB(255, 224, 88)
+				costLabel.Text = `{data.cost} 🪙`
+				local bgGrad = Instance.new("UIGradient")
+				bgGrad.Name = "GoldCostBgGrad"
+				bgGrad.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 22, 16)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 6, 8)),
+				})
+				bgGrad.Rotation = 90
+				bgGrad.Parent = costLabel
+				local gs = Instance.new("UIStroke")
+				gs.Name = "GoldCostStroke"
+				gs.Color = Color3.fromRGB(255, 212, 64)
+				gs.Thickness = 2.2
+				gs.Parent = costLabel
+				local sg = Instance.new("UIGradient")
+				sg.Name = "GoldCostStrokeGrad"
+				sg.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 232, 72)),
+					ColorSequenceKeypoint.new(0.5, Color3.fromRGB(244, 124, 24)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 232, 72)),
+				})
+				sg.Parent = gs
+				table.insert(_rotatingCostGrads, sg)
+			else
+				costLabel.BackgroundColor3 = INK
+				costLabel.TextColor3 = ThemeConfig.Colors.CandleAmber
+				local symbol = if data.resourceType == "Blood" then "🩸" else "🦴"
+				costLabel.Text = `{data.cost}{symbol}`
+			end
 		else
 			costLabel.Visible = false
 		end

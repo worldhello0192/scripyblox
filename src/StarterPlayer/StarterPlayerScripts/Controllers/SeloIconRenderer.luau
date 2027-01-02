@@ -18,6 +18,14 @@ local NEON_WORTHY_LIGHT = Color3.fromRGB(72, 186, 255)
 local NEON_HOVER_BLUE = Color3.fromRGB(92, 242, 255)
 local NEON_HOVER_STROKE = Color3.fromRGB(64, 224, 255)
 
+local SIN_SIGIL_COLORS: { [string]: { light: Color3, dark: Color3 } } = {
+	["Pecado da Preguiça"] = { light = Color3.fromRGB(112, 238, 142), dark = Color3.fromRGB(18, 80, 40) },
+	["Pecado da Gula"] = { light = Color3.fromRGB(253, 230, 98), dark = Color3.fromRGB(106, 75, 8) },
+	["Pecado da Inveja"] = { light = Color3.fromRGB(198, 130, 255), dark = Color3.fromRGB(54, 16, 88) },
+	["Pecado da Avareza"] = { light = Color3.fromRGB(255, 240, 116), dark = Color3.fromRGB(154, 104, 4) },
+	["Toque de Midas"] = { light = Color3.fromRGB(255, 230, 92), dark = Color3.fromRGB(132, 84, 8) },
+}
+
 local function isNegativeSelo(seloId: string): boolean
 	return seloId == "Frágil" or seloId == "Maldita" or seloId == "Sede de Sangue"
 end
@@ -30,13 +38,14 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 	badge:ClearAllChildren()
 	Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 4)
 
-	local glowCol = if isNegativeSelo(seloId) then NEON_REST_NEG else NEON_REST_CYANS
+	local sinPalette = SIN_SIGIL_COLORS[seloId]
+	local glowCol = if sinPalette then sinPalette.light elseif isNegativeSelo(seloId) then NEON_REST_NEG else NEON_REST_CYANS
 
 	-- Outer stitched border + subtle ambient glow halo inside the patch
 	local stroke = Instance.new("UIStroke")
 	stroke.Name = "PatchStroke"
-	stroke.Color = INK
-	stroke.Thickness = 1.6
+	stroke.Color = if sinPalette then sinPalette.light else INK
+	stroke.Thickness = if sinPalette then 2.2 else 1.6
 	stroke.Parent = badge
 
 	local aura = Instance.new("Frame")
@@ -44,12 +53,27 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 	aura.Size = UDim2.fromScale(0.84, 0.84)
 	aura.Position = UDim2.fromScale(0.5, 0.5)
 	aura.AnchorPoint = Vector2.new(0.5, 0.5)
-	aura.BackgroundColor3 = glowCol
-	aura.BackgroundTransparency = 0.72
+	aura.BackgroundColor3 = if sinPalette then Color3.fromRGB(255, 255, 255) else glowCol
+	aura.BackgroundTransparency = if sinPalette then 0.36 else 0.72
 	aura.BorderSizePixel = 0
 	aura.ZIndex = badge.ZIndex + 1
 	aura.Parent = badge
 	Instance.new("UICorner", aura).CornerRadius = UDim.new(1, 0)
+	if sinPalette then
+		local auraGrad = Instance.new("UIGradient")
+		auraGrad.Name = "SinSigilGrad"
+		auraGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, sinPalette.light),
+			ColorSequenceKeypoint.new(0.5, sinPalette.dark),
+			ColorSequenceKeypoint.new(1, sinPalette.light),
+		})
+		auraGrad.Parent = aura
+
+		local strokeGrad = Instance.new("UIGradient")
+		strokeGrad.Name = "SinSigilStrokeGrad"
+		strokeGrad.Color = auraGrad.Color
+		strokeGrad.Parent = stroke
+	end
 
 	-- Tiny rustic stitched notches around the patch perimeter (matching Inscryption woodcut patch)
 	local stitchCoords = {
@@ -295,6 +319,38 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 		part(UDim2.fromScale(0.14, 0.66), UDim2.fromScale(0.50, 0.46), 10, stinkCol, true)
 		part(UDim2.fromScale(0.14, 0.56), UDim2.fromScale(0.72, 0.52), -14, stinkCol, true)
 		part(UDim2.fromScale(0.68, 0.12), UDim2.fromScale(0.50, 0.80), 0, stinkCol, true)
+	elseif seloId == "Pecado da Preguiça" then
+		local sc = SIN_SIGIL_COLORS["Pecado da Preguiça"].light
+		part(UDim2.fromScale(0.58, 0.58), UDim2.fromScale(0.48, 0.50), 0, sc, true)
+		part(UDim2.fromScale(0.42, 0.46), UDim2.fromScale(0.58, 0.44), 0, PATCH_REST_BG, true, 1, false)
+		part(UDim2.fromScale(0.24, 0.08), UDim2.fromScale(0.66, 0.34), 0, Color3.fromRGB(220, 255, 228), false, 2)
+		part(UDim2.fromScale(0.24, 0.08), UDim2.fromScale(0.66, 0.46), 0, Color3.fromRGB(220, 255, 228), false, 2)
+		part(UDim2.fromScale(0.26, 0.08), UDim2.fromScale(0.66, 0.40), -42, Color3.fromRGB(220, 255, 228), false, 2)
+	elseif seloId == "Pecado da Gula" then
+		local gc = SIN_SIGIL_COLORS["Pecado da Gula"].light
+		part(UDim2.fromScale(0.14, 0.58), UDim2.fromScale(0.24, 0.46), -22, gc, true)
+		part(UDim2.fromScale(0.14, 0.58), UDim2.fromScale(0.76, 0.46), 22, gc, true)
+		part(UDim2.fromScale(0.44, 0.20), UDim2.fromScale(0.50, 0.38), 0, Color3.fromRGB(255, 245, 190), true, 1)
+		part(UDim2.fromScale(0.44, 0.20), UDim2.fromScale(0.50, 0.66), 0, Color3.fromRGB(255, 245, 190), true, 1)
+	elseif seloId == "Pecado da Inveja" then
+		local ec = SIN_SIGIL_COLORS["Pecado da Inveja"].light
+		part(UDim2.fromScale(0.72, 0.40), UDim2.fromScale(0.50, 0.42), 0, ec, true)
+		part(UDim2.fromScale(0.14, 0.34), UDim2.fromScale(0.50, 0.42), 0, PATCH_REST_BG, true, 1, false)
+		part(UDim2.fromScale(0.10, 0.28), UDim2.fromScale(0.38, 0.72), 10, Color3.fromRGB(246, 224, 255), false, 1)
+		part(UDim2.fromScale(0.10, 0.28), UDim2.fromScale(0.62, 0.72), -10, Color3.fromRGB(246, 224, 255), false, 1)
+	elseif seloId == "Pecado da Avareza" then
+		local grc = SIN_SIGIL_COLORS["Pecado da Avareza"].light
+		part(UDim2.fromScale(0.52, 0.52), UDim2.fromScale(0.50, 0.50), 45, grc)
+		part(UDim2.fromScale(0.28, 0.28), UDim2.fromScale(0.50, 0.50), 45, PATCH_REST_BG, false, 1, false)
+		part(UDim2.fromScale(0.14, 0.14), UDim2.fromScale(0.50, 0.50), 0, Color3.fromRGB(255, 250, 200), true, 2)
+	elseif seloId == "Toque de Midas" then
+		local skullGold = Color3.fromRGB(255, 226, 74)
+		part(UDim2.fromScale(0.56, 0.48), UDim2.fromScale(0.50, 0.40), 0, skullGold, true)
+		part(UDim2.fromScale(0.36, 0.24), UDim2.fromScale(0.50, 0.72), 0, skullGold, false)
+		part(UDim2.fromScale(0.13, 0.13), UDim2.fromScale(0.39, 0.40), 0, PATCH_REST_BG, true, 1, false)
+		part(UDim2.fromScale(0.13, 0.13), UDim2.fromScale(0.61, 0.40), 0, PATCH_REST_BG, true, 1, false)
+		part(UDim2.fromScale(0.06, 0.14), UDim2.fromScale(0.42, 0.74), 0, PATCH_REST_BG, false, 1, false)
+		part(UDim2.fromScale(0.06, 0.14), UDim2.fromScale(0.58, 0.74), 0, PATCH_REST_BG, false, 1, false)
 	else
 		part(UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.5, 0.5), 45, col)
 	end
@@ -316,13 +372,17 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 		scale.Parent = badge
 	end
 
+	local sinPalette = SIN_SIGIL_COLORS[seloId]
 	local pulse = 0.5 + 0.5 * math.sin(elapsed * 3.8 + phase)
 	local isDualBlue = (seloId == "Sacrifício Digno" or seloId == "Perfuração Máxima" or seloId == "Segurança")
 	local isTollGold = (seloId == "Pedágio")
 	local worthyBlue = NEON_WORTHY_DARK:Lerp(NEON_WORTHY_LIGHT, 0.5 + 0.5 * math.sin(elapsed * 4.4 + phase))
 	local tollOrangeGold = Color3.fromRGB(255, 118, 22):Lerp(Color3.fromRGB(255, 220, 62), 0.5 + 0.5 * math.sin(elapsed * 4.2 + phase))
+	local sinPulseCol = if sinPalette then sinPalette.dark:Lerp(sinPalette.light, 0.35 + 0.65 * pulse) else nil
 	local glyphTargetCol = if hovered
 		then NEON_HOVER_BLUE
+		elseif sinPalette
+		then sinPalette.light:Lerp(Color3.new(1, 1, 1), 0.22 + pulse * 0.18)
 		elseif isNegativeSelo(seloId)
 		then NEON_REST_NEG
 		elseif isDualBlue
@@ -336,7 +396,7 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 	if hovered then
 		badge.BackgroundColor3 = PATCH_HOVER_BG
 		if aura then
-			aura.BackgroundColor3 = NEON_HOVER_BLUE
+			aura.BackgroundColor3 = if sinPalette then Color3.fromRGB(255, 255, 255) else NEON_HOVER_BLUE
 			aura.BackgroundTransparency = 0.28 + pulse * 0.14
 		end
 		if stroke then
@@ -348,18 +408,34 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 	else
 		badge.BackgroundColor3 = PATCH_REST_BG
 		if aura then
-			aura.BackgroundColor3 = if isNegativeSelo(seloId)
+			aura.BackgroundColor3 = if sinPalette
+				then Color3.fromRGB(255, 255, 255)
+				elseif isNegativeSelo(seloId)
 				then NEON_REST_NEG
 				elseif isDualBlue
 				then worthyBlue
 				elseif isTollGold
 				then tollOrangeGold
 				else NEON_REST_CYANS
-			aura.BackgroundTransparency = if (isDualBlue or isTollGold) then (0.34 + pulse * 0.34) else (0.68 + pulse * 0.14)
+			aura.BackgroundTransparency = if sinPalette then (0.28 + pulse * 0.24) elseif (isDualBlue or isTollGold) then (0.34 + pulse * 0.34) else (0.68 + pulse * 0.14)
+			local sg = aura:FindFirstChild("SinSigilGrad")
+			if sg and sg:IsA("UIGradient") then
+				sg.Rotation = (elapsed * 78 + phase * 45) % 360
+			end
 		end
 		if stroke then
-			stroke.Color = if isDualBlue then worthyBlue elseif isTollGold then tollOrangeGold else INK
-			stroke.Thickness = if (isDualBlue or isTollGold) then 2.1 else 1.6
+			stroke.Color = if sinPalette and sinPulseCol
+				then sinPulseCol
+				elseif isDualBlue
+				then worthyBlue
+				elseif isTollGold
+				then tollOrangeGold
+				else INK
+			stroke.Thickness = if (sinPalette or isDualBlue or isTollGold) then 2.2 else 1.6
+			local stg = stroke:FindFirstChild("SinSigilStrokeGrad")
+			if stg and stg:IsA("UIGradient") then
+				stg.Rotation = (elapsed * 78 + phase * 45) % 360
+			end
 		end
 		badge.Rotation = 0
 		(scale :: UIScale).Scale = 1 + pulse * 0.03

@@ -1938,6 +1938,16 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 				local orderIdx = cardStaggerIdx
 				local cardZ = baseZ + idx
 				local isRare = (c.rarity == "Rare" or c.race == "Rara" or (c.race :: any) == "Raro")
+				local isSinCap = (c.rarity == "SinCapital" or c.race == "Pecado Capital")
+				local sinGlowCol = if c.illustrationId == "Sin_Sloth"
+					then Color3.fromRGB(112, 238, 142)
+					elseif c.illustrationId == "Sin_Gluttony"
+					then Color3.fromRGB(253, 230, 98)
+					elseif c.illustrationId == "Sin_Envy"
+					then Color3.fromRGB(198, 130, 255)
+					elseif c.illustrationId == "Sin_Greed"
+					then Color3.fromRGB(255, 240, 116)
+					else nil
 
 				local slot = Instance.new("TextButton")
 				slot.LayoutOrder = idx
@@ -1956,7 +1966,7 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 				glowBg.Size = UDim2.fromScale(1.08, 1.07)
 				glowBg.Position = UDim2.fromScale(0.5, 0.5)
 				glowBg.AnchorPoint = Vector2.new(0.5, 0.5)
-				glowBg.BackgroundColor3 = if isRare then Color3.fromRGB(255, 224, 52) else Color3.fromRGB(255, 162, 42)
+				glowBg.BackgroundColor3 = sinGlowCol or (if isRare then Color3.fromRGB(255, 224, 52) else Color3.fromRGB(255, 162, 42))
 				glowBg.BackgroundTransparency = 1
 				glowBg.BorderSizePixel = 0
 				glowBg.ZIndex = cardZ
@@ -1976,10 +1986,11 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 					resourceType = c.resourceType,
 					sigils = c.sigils,
 					isMerged = c.permanentModifiers ~= nil and table.find(c.permanentModifiers, "Merged") ~= nil,
+					unresolvedEnvy = (c.definitionId == "Sin_Envy" or c.illustrationId == "Sin_Envy"),
 				})
 
 				local rareStroke: UIStroke? = nil
-				if isRare then
+				if isRare or isSinCap then
 					local rareFrame = Instance.new("Frame")
 					rareFrame.Name = "RareDeckAura"
 					rareFrame.Size = UDim2.new(1, 8, 1, 8)
@@ -1991,7 +2002,7 @@ function MapController.Init(callbacks: { onSelectNode: (MapNode) -> () })
 					rareFrame.Parent = cv.root
 					Instance.new("UICorner", rareFrame).CornerRadius = UDim.new(0, 8)
 					local rs = Instance.new("UIStroke")
-					rs.Color = Color3.fromRGB(255, 228, 56)
+					rs.Color = sinGlowCol or Color3.fromRGB(255, 228, 56)
 					rs.Thickness = 4.0
 					rs.Transparency = 0.25
 					rs.Parent = rareFrame

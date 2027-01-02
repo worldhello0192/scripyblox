@@ -610,7 +610,10 @@ function Merge3DView.Render(
 
 	local speciesCount: { [string]: number } = {}
 	for _, c in snap.deck do
-		speciesCount[c.species] = (speciesCount[c.species] or 0) + 1
+		local isSinCap = (c.rarity == "SinCapital" or c.race == "Pecado Capital" or string.sub(c.definitionId or "", 1, 4) == "Sin_")
+		if not isSinCap then
+			speciesCount[c.species] = (speciesCount[c.species] or 0) + 1
+		end
 	end
 
 	local function executeMergeAnimation(pickedA: CardInstance, pickedB: CardInstance)
@@ -733,7 +736,10 @@ function Merge3DView.Render(
 
 	for idx, card in snap.deck do
 		local isChoosingA = (cardA == nil)
-		local eligible = if isChoosingA
+		local isSinCap = (card.rarity == "SinCapital" or card.race == "Pecado Capital" or string.sub(card.definitionId or "", 1, 4) == "Sin_")
+		local eligible = if isSinCap
+			then false
+			elseif isChoosingA
 			then ((speciesCount[card.species] or 0) >= 2)
 			else (card.uid ~= _uidA and card.species == (cardA :: CardInstance).species)
 

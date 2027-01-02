@@ -397,7 +397,29 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 			isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 		})
 
+		local isSinCap = (card.rarity == "SinCapital" or card.race == "Pecado Capital" or string.sub(card.definitionId or "", 1, 4) == "Sin_")
+		if isSinCap then
+			local veil = Instance.new("Frame")
+			veil.Size = UDim2.fromScale(1, 1)
+			veil.BackgroundColor3 = Color3.new(0, 0, 0)
+			veil.BackgroundTransparency = 0.56
+			veil.ZIndex = 10
+			veil.Parent = v.root
+			local tag = Instance.new("TextLabel")
+			tag.Size = UDim2.new(0.9, 0, 0, 22)
+			tag.Position = UDim2.fromScale(0.5, 0.5)
+			tag.AnchorPoint = Vector2.new(0.5, 0.5)
+			tag.BackgroundColor3 = Color3.fromRGB(28, 18, 28)
+			tag.Font = ThemeConfig.Fonts.Mono
+			tag.Text = "PROTEGIDA"
+			tag.TextColor3 = Color3.fromRGB(220, 188, 255)
+			tag.TextScaled = true
+			tag.ZIndex = 11
+			tag.Parent = veil
+		end
+
 		wrapper.MouseEnter:Connect(function()
+			if isSinCap then return end
 			TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.new(0.5, 0, 0.5, -14) }):Play()
 			AudioController.PlaySFX("Hover", 1.05 + idx * 0.03, 0.2)
 		end)
@@ -405,6 +427,10 @@ renderCampfireEvent = function(snap: ActiveEventSnapshot)
 			TweenService:Create(v.root, TweenInfo.new(0.14), { Position = UDim2.fromScale(0.5, 0.5) }):Play()
 		end)
 		wrapper.Activated:Connect(function()
+			if isSinCap then
+				AudioController.PlaySFX("Cancel", 0.85, 0.3)
+				return
+			end
 			if CardView.HasHoveredSelo() or SeloJournalController.IsBlockingClick() then return end
 			_selectedUidA = card.uid
 			AudioController.PlaySFX("Confirm", 1.05, 0.35)

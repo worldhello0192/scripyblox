@@ -44,10 +44,30 @@ local function isRareCard(card: CardInstance): boolean
 	return card.rarity == "Rare" or card.race == "Rara" or (card.race :: any) == "Raro"
 end
 
-local function spawnRareYellowExplosion3D(worldPos: Vector3)
+local SIN_CARD_GLOW_COLORS: { [string]: { light: Color3, dark: Color3 } } = {
+	Sin_Sloth = { light = Color3.fromRGB(112, 238, 142), dark = Color3.fromRGB(18, 80, 40) },
+	Sin_Gluttony = { light = Color3.fromRGB(253, 230, 98), dark = Color3.fromRGB(106, 75, 8) },
+	Sin_Envy = { light = Color3.fromRGB(198, 130, 255), dark = Color3.fromRGB(54, 16, 88) },
+	Sin_Greed = { light = Color3.fromRGB(255, 240, 116), dark = Color3.fromRGB(154, 104, 4) },
+}
+
+local function getSinCardGlowColors(card: CardInstance): { light: Color3, dark: Color3 }?
+	return SIN_CARD_GLOW_COLORS[card.illustrationId or ""] or SIN_CARD_GLOW_COLORS[card.definitionId or ""]
+end
+
+local function isUnresolvedEnvy(card: CardInstance): boolean
+	local isEnvy = (card.definitionId == "Sin_Envy" or card.illustrationId == "Sin_Envy")
+	return isEnvy and (card.permanentModifiers == nil or table.find(card.permanentModifiers, "EnvyResolved") == nil)
+end
+
+local function spawnRareYellowExplosion3D(worldPos: Vector3, customColors: { light: Color3, dark: Color3 }?)
 	local room = Workspace:FindFirstChild("DarkOmensRoom")
 	local board = if room then room:FindFirstChild("CombatBoard3D") else nil
 	local fxParent: Instance = board or Workspace
+
+	local mainColor = if customColors then customColors.light else Color3.fromRGB(255, 226, 54)
+	local accentDark = if customColors then customColors.dark else Color3.fromRGB(255, 198, 34)
+	local accentHot = mainColor:Lerp(Color3.new(1, 1, 1), 0.38)
 
 	local flash = Instance.new("Part")
 	flash.Name = "RarePlayFlash"
@@ -56,7 +76,7 @@ local function spawnRareYellowExplosion3D(worldPos: Vector3)
 	flash.CanQuery = false
 	flash.Shape = Enum.PartType.Ball
 	flash.Material = Enum.Material.Neon
-	flash.Color = Color3.fromRGB(255, 226, 54)
+	flash.Color = mainColor
 	flash.Size = Vector3.new(0.22, 0.22, 0.22)
 	flash.CFrame = CFrame.new(worldPos)
 	flash.Transparency = 0.08
@@ -71,9 +91,9 @@ local function spawnRareYellowExplosion3D(worldPos: Vector3)
 	end)
 
 	local sparkColors = {
-		Color3.fromRGB(255, 234, 62),
-		Color3.fromRGB(255, 198, 34),
-		Color3.fromRGB(255, 248, 150),
+		mainColor,
+		accentDark,
+		accentHot,
 	}
 	for i = 1, 18 do
 		local ang = ((i - 1) / 18) * math.pi * 2 + (math.random() - 0.5) * 0.35
@@ -160,6 +180,7 @@ local _bossIntroPlaying = false
 local _greedUiBusy = false
 local _openGreedTollFn: ((offer: GameTypes.GreedTollOffer) -> ())? = nil
 local _openGreedSaleFn: ((sale: GameTypes.GreedSaleOffer) -> ())? = nil
+local _openEnvyCopyModalFn: ((offer: GameTypes.EnvyCopyOffer) -> ())? = nil
 local _flyCoinsFn: ((amount: number, originScale: Vector2) -> ())? = nil
 local _goldStatueGrads: { UIGradient } = {}
 local _spoilsLayer: Frame? = nil
@@ -849,6 +870,7 @@ local function render3DCardAtSlot(
 		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 		isBurrowed = isBurrowed == true,
 		isShielded = isShielded == true,
+		unresolvedEnvy = isUnresolvedEnvy(card),
 	})
 	CardView.Register3DCard(part, sgui, v.root)
 	if card.permanentModifiers and table.find(card.permanentModifiers, "EnvyAnomaly") ~= nil then
@@ -1107,6 +1129,7 @@ local function animate3DCardFlyIn(card: CardInstance, slotPart: BasePart)
 		resourceType = card.resourceType,
 		sigils = card.sigils,
 		isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
+		unresolvedEnvy = isUnresolvedEnvy(card),
 	})
 
 	local tw1 = TweenService:Create(ghost, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
@@ -1206,6 +1229,73 @@ local function animate3DCardBurn(card3D: BoardCard3D?, isSacrifice: boolean?, bl
 	}):Play()
 
 	CardView.AnimateBurnDeath(card3D.cardRoot)
+	if part.Parent then
+		part:Destroy()
+	end
+end
+
+local function animate3DCardDevour(card3D: BoardCard3D?, feederSlotPart: BasePart?)
+	if not card3D or not card3D.part.Parent then
+		return
+	end
+	if card3D.shieldHalo and card3D.shieldHalo.Parent then
+		card3D.shieldHalo:Destroy()
+	end
+	local part = card3D.part
+	part.CanQuery = false
+	local startPos = part.Position
+	local feederPos = if feederSlotPart then feederSlotPart.Position else startPos
+
+	-- Tear/shake the prey briefly before pulling it underneath the Gluttony card
+	spawn3DFloatingPopup(startPos + Vector3.new(0, 0.34, 0), "🍖 DEVORADA!", ThemeConfig.SinColors.Gluttony)
+	for _, dx in { -0.09, 0.09, -0.06, 0.05 } do
+		if part.Parent then
+			part.CFrame = card3D.baseCFrame * CFrame.Angles(0, math.rad(dx * 80), 0) + Vector3.new(dx, 0.14, 0)
+			part.Color = Color3.fromRGB(148, 86, 46)
+		end
+		task.wait(0.04)
+	end
+
+	-- Slide enemy card smoothly underneath the Gluttony card & shrink as it is devoured
+	local underCF = CFrame.new(feederPos.X, math.max(0.02, feederPos.Y - 0.02), feederPos.Z) * CFrame.Angles(0, math.rad(28), 0)
+	local pullTw = TweenService:Create(part, TweenInfo.new(0.24, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), {
+		CFrame = underCF,
+		Size = Vector3.new(0.32, 0.02, 0.24),
+		Color = Color3.fromRGB(48, 28, 16),
+		Transparency = 0.55,
+	})
+	pullTw:Play()
+	pullTw.Completed:Wait()
+
+	-- Mini paper shred + golden-yellow gluttony burst at devour point
+	local fxParent = part.Parent or Workspace
+	for i = 1, 14 do
+		local ang = ((i - 1) / 14) * math.pi * 2 + (math.random() - 0.5) * 0.4
+		local dist = 0.42 + math.random() * 0.58
+		local chip = Instance.new("Part")
+		chip.Name = "GluttonyPaperShred"
+		chip.Anchored = true
+		chip.CanCollide = false
+		chip.CanQuery = false
+		chip.Material = Enum.Material.Cardboard
+		chip.Color = if i % 3 == 0 then ThemeConfig.SinColors.Gluttony else ThemeConfig.Colors.AgedPaper
+		chip.Size = Vector3.new(math.random(8, 16) * 0.014, 0.02, math.random(8, 16) * 0.014)
+		chip.CFrame = CFrame.new(feederPos + Vector3.new(0, 0.12, 0)) * CFrame.Angles(math.random(), math.random(), math.random())
+		chip.Parent = fxParent
+
+		local dest = Vector3.new(feederPos.X + math.cos(ang) * dist, feederPos.Y + 0.28 + math.random() * 0.45, feederPos.Z + math.sin(ang) * dist)
+		local cTw = TweenService:Create(chip, TweenInfo.new(0.38, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = CFrame.new(dest) * CFrame.Angles(math.random() * 4, math.random() * 4, 0),
+			Transparency = 1,
+		})
+		cTw:Play()
+		cTw.Completed:Connect(function()
+			if chip.Parent then chip:Destroy() end
+		end)
+	end
+	spawn3DFloatingPopup(feederPos + Vector3.new(0, 0.42, 0), "+1 🦴 Osso", Color3.fromRGB(255, 228, 108))
+	CameraController.Shake(0.08, 0.16)
+	AudioController.PlaySFX("Confirm", 0.92, 0.42)
 	if part.Parent then
 		part:Destroy()
 	end
@@ -1323,6 +1413,7 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		local pCard = getLaneCard(snap.playerLanes, lane)
 		local eCard = getLaneCard(snap.enemyLanes, lane)
 		local isSleeping = pCard ~= nil and snap.sleepingUids ~= nil and snap.sleepingUids[pCard.uid] == true
+		local isEnemySleeping = eCard ~= nil and snap.sleepingUids ~= nil and snap.sleepingUids[eCard.uid] == true
 		local pBleeding = pCard ~= nil and snap.bleedingUids ~= nil and snap.bleedingUids[pCard.uid] == true
 		local eBleeding = eCard ~= nil and snap.bleedingUids ~= nil and snap.bleedingUids[eCard.uid] == true
 		local pShielded = pCard ~= nil and snap.shieldedUids ~= nil and snap.shieldedUids[pCard.uid] == true
@@ -1331,21 +1422,23 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 		local eBurrowed = eCard ~= nil and snap.burrowedUids ~= nil and snap.burrowedUids[eCard.uid] == true
 		local pExhaustedSac = isCardExhaustedSacrifice(snap, pCard)
 		render3DCardAtSlot(_queueCards3D, lane, _queueSlotParts[lane], getLaneCard(snap.enemyQueue, lane), true, false, false, false, false, false)
-		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], eCard, false, false, eBleeding, eShielded, eBurrowed, false)
+		render3DCardAtSlot(_enemyCards3D, lane, _enemySlotParts[lane], eCard, false, isEnemySleeping, eBleeding, eShielded, eBurrowed, false)
 		render3DCardAtSlot(_playerCards3D, lane, _playerSlotParts[lane], pCard, false, isSleeping, pBleeding, pShielded, pBurrowed, pExhaustedSac)
 	end
 	refreshPlayerLaneHighlights()
-	if snap.pendingTutorPick and snap.drawPilePreview and #snap.drawPilePreview > 0 and _openDeckPickerFn and _gui and not _gui:FindFirstChild("TricksterDrawModal") then
+	if snap.pendingEnvyCopy and _openEnvyCopyModalFn and _gui and _gui.Enabled and not _bossIntroPlaying and not _animating and not _gui:FindFirstChild("EnvyCopyModal") then
+		_openEnvyCopyModalFn(snap.pendingEnvyCopy)
+	elseif snap.pendingTutorPick and snap.drawPilePreview and #snap.drawPilePreview > 0 and _openDeckPickerFn and _gui and not _gui:FindFirstChild("TricksterDrawModal") then
 		_openDeckPickerFn(snap.drawPilePreview, "VASCULHAR (PEGA-RABUDA) — ESCOLHA UMA CARTA DO MONTE", "Tutor")
 	elseif not _bossIntroPlaying and not _greedUiBusy and not _animating and _gui and _gui.Enabled then
 		if snap.pendingGreedSale and _openGreedSaleFn and not _gui:FindFirstChild("GreedSaleModal") then
 			_openGreedSaleFn(snap.pendingGreedSale)
 		elseif snap.pendingGreedToll and _openGreedTollFn and not _gui:FindFirstChild("GreedTollModal") then
 			_openGreedTollFn(snap.pendingGreedToll)
-		elseif not _gui:FindFirstChild("TricksterDrawModal") and not _gui:FindFirstChild("CardZoomModal") and not _gui:FindFirstChild("GreedTollModal") and not _gui:FindFirstChild("GreedSaleModal") and not (_resultModal and _resultModal.Visible) then
+		elseif not _gui:FindFirstChild("EnvyCopyModal") and not _gui:FindFirstChild("TricksterDrawModal") and not _gui:FindFirstChild("CardZoomModal") and not _gui:FindFirstChild("GreedTollModal") and not _gui:FindFirstChild("GreedSaleModal") and not (_resultModal and _resultModal.Visible) then
 			GamepadController.ClearFocus()
 		end
-	elseif _gui and not _gui:FindFirstChild("TricksterDrawModal") and not _gui:FindFirstChild("CardZoomModal") and not _gui:FindFirstChild("GreedTollModal") and not _gui:FindFirstChild("GreedSaleModal") and not (_resultModal and _resultModal.Visible) then
+	elseif _gui and not _gui:FindFirstChild("EnvyCopyModal") and not _gui:FindFirstChild("TricksterDrawModal") and not _gui:FindFirstChild("CardZoomModal") and not _gui:FindFirstChild("GreedTollModal") and not _gui:FindFirstChild("GreedSaleModal") and not (_resultModal and _resultModal.Visible) then
 		GamepadController.ClearFocus()
 	end
 
@@ -1394,6 +1487,7 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 				resourceType = card.resourceType,
 				sigils = card.sigils,
 				isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
+				unresolvedEnvy = isUnresolvedEnvy(card),
 			})
 
 			if idx <= 9 then
@@ -1420,9 +1514,10 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 			end
 
 			local isRare = isRareCard(card)
+			local sinGlowCols = getSinCardGlowColors(card)
 			local isSelected = (_selectedCardUid == card.uid)
 			local rareGlow: Frame? = nil
-			if isRare then
+			if isRare or sinGlowCols then
 				local rg = Instance.new("Frame")
 				rg.Name = "RareHandGlow"
 				rg.Size = UDim2.new(1, 8, 1, 8)
@@ -1435,10 +1530,20 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 				Instance.new("UICorner", rg).CornerRadius = UDim.new(0, 8)
 				local rgStroke = Instance.new("UIStroke")
 				rgStroke.Name = "RareGlowStroke"
-				rgStroke.Color = Color3.fromRGB(255, 226, 48)
-				rgStroke.Thickness = 4.5
-				rgStroke.Transparency = 0.35
+				rgStroke.Color = if sinGlowCols then sinGlowCols.light else Color3.fromRGB(255, 226, 48)
+				rgStroke.Thickness = if sinGlowCols then 5.0 else 4.5
+				rgStroke.Transparency = 0.28
 				rgStroke.Parent = rg
+				if sinGlowCols then
+					local sGrad = Instance.new("UIGradient")
+					sGrad.Name = "SinGlowGradient"
+					sGrad.Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, sinGlowCols.light),
+						ColorSequenceKeypoint.new(0.5, sinGlowCols.dark),
+						ColorSequenceKeypoint.new(1, sinGlowCols.light),
+					})
+					sGrad.Parent = rgStroke
+				end
 				rareGlow = rg
 			end
 
@@ -1446,6 +1551,9 @@ local function applySnapshotToUI(snap: CombatSnapshot)
 			if stroke and isSelected then
 				stroke.Color = ThemeConfig.Colors.CandleAmber
 				stroke.Thickness = 3.5
+			elseif stroke and sinGlowCols then
+				stroke.Color = sinGlowCols.light
+				stroke.Thickness = 2.8
 			elseif stroke and isRare then
 				stroke.Color = Color3.fromRGB(255, 228, 68)
 				stroke.Thickness = 2.6
@@ -1814,7 +1922,7 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 	refreshPlayerLaneHighlights()
 
 	local ok, err = pcall(function()
-		for _, ev in nextSnap.events do
+		for idx, ev in nextSnap.events do
 			if ev.kind == "Attack" and ev.lane then
 				local isDirect = (ev.targetKind == "Direct")
 				local dmg = ev.amount or 0
@@ -1877,7 +1985,21 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 				local c3d = store[ev.lane]
 				store[ev.lane] = nil
 				if c3d then
-					animate3DCardBurn(c3d, ev.kind == "Sacrifice")
+					local devouredByLane: number? = nil
+					if ev.kind == "Death" and ev.side == "Enemy" then
+						for scanIdx = idx + 1, math.min(#nextSnap.events, idx + 4) do
+							local nxt = nextSnap.events[scanIdx]
+							if nxt.kind == "Sigil" and nxt.sigil == "Pecado da Gula" and nxt.targetLane == ev.lane and nxt.lane then
+								devouredByLane = nxt.lane
+								break
+							end
+						end
+					end
+					if devouredByLane then
+						animate3DCardDevour(c3d, _playerSlotParts[devouredByLane])
+					else
+						animate3DCardBurn(c3d, ev.kind == "Sacrifice")
+					end
 				end
 			elseif ev.kind == "Play" then
 				AudioController.PlaySFX("Confirm", 1.0, 0.3)
@@ -1960,6 +2082,23 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 							c3d.shieldHalo:Destroy()
 							c3d.shieldHalo = nil
 						end
+					end
+				elseif ev.sigil == "Toque de Midas" and (ev.amount or 0) > 0 then
+					local eSlot = _enemySlotParts[ev.lane]
+					if eSlot then
+						spawnRareYellowExplosion3D(eSlot.Position + Vector3.new(0, 0.14, 0))
+						spawn3DFloatingPopup(eSlot.Position + Vector3.new(0, 0.42, 0), `💀 +{ev.amount} 🪙 OURO!`, Color3.fromRGB(255, 224, 72))
+					end
+					if _flyCoinsFn then
+						_flyCoinsFn(ev.amount or 25, Vector2.new(0.50, 0.38))
+					end
+				elseif ev.sigil == "Pecado da Avareza" and (ev.amount or 0) > 0 then
+					local pSlot = _playerSlotParts[ev.lane]
+					if pSlot then
+						spawn3DFloatingPopup(pSlot.Position + Vector3.new(0, 0.38, 0), `+{ev.amount} 🦴 +{ev.amount} 🪙`, Color3.fromRGB(255, 224, 72))
+					end
+					if _flyCoinsFn then
+						_flyCoinsFn(ev.amount or 1, Vector2.new(0.50, 0.62))
 					end
 				elseif ev.sigil == "Ouro" and (ev.amount or 0) > 0 then
 					local slotP = _playerSlotParts[ev.lane]
@@ -2296,8 +2435,9 @@ local function bind3DBoardInteractions(
 					_animating = true
 					if chosenCard then
 						animate3DCardFlyIn(chosenCard, pPart)
-						if isRareCard(chosenCard) then
-							spawnRareYellowExplosion3D(pPart.Position + Vector3.new(0, 0.14, 0))
+						local burstCols = getSinCardGlowColors(chosenCard)
+						if isRareCard(chosenCard) or burstCols then
+							spawnRareYellowExplosion3D(pPart.Position + Vector3.new(0, 0.14, 0), burstCols)
 						end
 					end
 					AudioController.PlaySFX("Confirm", 1.0, 0.4)
@@ -2751,6 +2891,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 			isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
 			isBurrowed = isBur,
 			isShielded = isSh,
+			unresolvedEnvy = isUnresolvedEnvy(card),
 		}
 		local zCard = CardView.Create(zoomCardHolder, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), false)
 		zCard.root.ZIndex = 47
@@ -2786,15 +2927,17 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		nameLbl.ZIndex = 47
 		nameLbl.Parent = infoCol
 
-		local costStr = if card.resourceType == "Blood" then `{card.cost} Sangue` elseif card.resourceType == "Bones" then `{card.cost} Ossos` else "Grátis"
+		local costStr = if card.resourceType == "Blood" then `{card.cost} Sangue` elseif card.resourceType == "Bones" then `{card.cost} Ossos` elseif card.resourceType == "Gold" then `{card.cost} Ouro` else "Grátis"
 		local raceStr = card.race or "Desconhecida"
+		local atkStr = if isUnresolvedEnvy(card) then "?" else tostring(card.attack)
+		local hpStr = if isUnresolvedEnvy(card) then "?" else `{card.currentHealth}/{card.maxHealth}`
 		local statsLbl = Instance.new("TextLabel")
 		statsLbl.Size = UDim2.new(1, 0, 0, 34)
 		statsLbl.Position = UDim2.new(0, 0, 0, 74)
 		statsLbl.BackgroundTransparency = 1
 		statsLbl.Font = ThemeConfig.Fonts.Numbers
 		statsLbl.TextXAlignment = Enum.TextXAlignment.Left
-		statsLbl.Text = `⚔ Ataque: {card.attack}  •  ♥ Vida: {card.currentHealth}/{card.maxHealth}  •  Custo: {costStr}  •  {raceStr}`
+		statsLbl.Text = `⚔ Ataque: {atkStr}  •  ♥ Vida: {hpStr}  •  Custo: {costStr}  •  {raceStr}`
 		statsLbl.TextColor3 = ThemeConfig.Colors.AgedPaper
 		statsLbl.TextScaled = true
 		statsLbl.ZIndex = 47
@@ -3047,6 +3190,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 				resourceType = card.resourceType,
 				sigils = card.sigils,
 				isMerged = card.permanentModifiers ~= nil and table.find(card.permanentModifiers, "Merged") ~= nil,
+				unresolvedEnvy = isUnresolvedEnvy(card),
 			})
 
 			btn.Activated:Connect(function()
@@ -3110,6 +3254,7 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 			resourceType = drawnCard.resourceType,
 			sigils = drawnCard.sigils,
 			isMerged = drawnCard.permanentModifiers ~= nil and table.find(drawnCard.permanentModifiers, "Merged") ~= nil,
+			unresolvedEnvy = isUnresolvedEnvy(drawnCard),
 		})
 		local fScale = Instance.new("UIScale")
 		fScale.Scale = 1.15
@@ -3414,8 +3559,9 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 					if played and pPart and played.definitionId ~= "GoldBoulder" then
 						_animating = true
 						animate3DCardFlyIn(played, pPart)
-						if isRareCard(played) then
-							spawnRareYellowExplosion3D(pPart.Position + Vector3.new(0, 0.14, 0))
+						local burstCols = getSinCardGlowColors(played)
+						if isRareCard(played) or burstCols then
+							spawnRareYellowExplosion3D(pPart.Position + Vector3.new(0, 0.14, 0), burstCols)
 						end
 						_animating = false
 					end
@@ -3832,6 +3978,124 @@ function CombatController.Init(callbacks: { onExit: (won: boolean) -> () })
 		GamepadController.FocusFirst(offerBox, acceptBtn)
 	end
 
+	_openEnvyCopyModalFn = function(offer: GameTypes.EnvyCopyOffer)
+		if gui:FindFirstChild("EnvyCopyModal") then
+			return
+		end
+		local overlay = Instance.new("Frame")
+		overlay.Name = "EnvyCopyModal"
+		overlay.Size = UDim2.fromScale(1, 1)
+		overlay.BackgroundColor3 = Color3.fromRGB(10, 4, 18)
+		overlay.BackgroundTransparency = 0.28
+		overlay.ZIndex = 44
+		overlay.Active = true
+		overlay.Parent = gui
+
+		local box = Instance.new("Frame")
+		box.Size = UDim2.fromOffset(510, 268)
+		box.Position = UDim2.fromScale(0.5, 0.5)
+		box.AnchorPoint = Vector2.new(0.5, 0.5)
+		box.ZIndex = 45
+		box.BackgroundColor3 = Color3.fromRGB(20, 10, 32)
+		box.Parent = overlay
+		Instance.new("UICorner", box).CornerRadius = UDim.new(0, 12)
+		local bgGrad = Instance.new("UIGradient")
+		bgGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(48, 16, 78)),
+			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(22, 10, 36)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(12, 6, 20)),
+		})
+		bgGrad.Rotation = 135
+		bgGrad.Parent = box
+		local bStroke = Instance.new("UIStroke")
+		bStroke.Color = ThemeConfig.SinColors.Envy
+		bStroke.Thickness = 3
+		bStroke.Parent = box
+
+		local bScale = Instance.new("UIScale")
+		bScale.Scale = 0.85
+		bScale.Parent = box
+		TweenService:Create(bScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+		local speakerLbl = Instance.new("TextLabel")
+		speakerLbl.Size = UDim2.new(1, -28, 0, 28)
+		speakerLbl.Position = UDim2.new(0.5, 0, 0, 14)
+		speakerLbl.AnchorPoint = Vector2.new(0.5, 0)
+		speakerLbl.BackgroundTransparency = 1
+		speakerLbl.Font = ThemeConfig.Fonts.Title
+		speakerLbl.Text = "🪞 [Inveja:]"
+		speakerLbl.TextColor3 = Color3.fromRGB(218, 146, 255)
+		speakerLbl.TextScaled = true
+		speakerLbl.ZIndex = 46
+		speakerLbl.Parent = box
+
+		local msgLbl = Instance.new("TextLabel")
+		msgLbl.Size = UDim2.new(1, -36, 0, 56)
+		msgLbl.Position = UDim2.new(0.5, 0, 0, 44)
+		msgLbl.AnchorPoint = Vector2.new(0.5, 0)
+		msgLbl.BackgroundTransparency = 1
+		msgLbl.Font = ThemeConfig.Fonts.Title
+		msgLbl.TextWrapped = true
+		msgLbl.Text = "Devo copiar o selo dessa carta?"
+		msgLbl.TextColor3 = Color3.fromRGB(246, 232, 255)
+		msgLbl.TextScaled = true
+		msgLbl.ZIndex = 46
+		msgLbl.Parent = box
+
+		local targetLbl = Instance.new("TextLabel")
+		targetLbl.Size = UDim2.new(1, -36, 0, 32)
+		targetLbl.Position = UDim2.new(0.5, 0, 0, 108)
+		targetLbl.AnchorPoint = Vector2.new(0.5, 0)
+		targetLbl.BackgroundTransparency = 1
+		targetLbl.Font = ThemeConfig.Fonts.Mono
+		targetLbl.TextWrapped = true
+		targetLbl.Text = `Alvo: {offer.targetName}  •  Selo(s): {table.concat(offer.sigils, ", ")}`
+		targetLbl.TextColor3 = Color3.fromRGB(198, 130, 255)
+		targetLbl.TextScaled = true
+		targetLbl.ZIndex = 46
+		targetLbl.Parent = box
+
+		local alive = true
+		task.spawn(function()
+			local t = 0
+			while alive and overlay.Parent do
+				t += 0.05
+				msgLbl.Position = UDim2.new(0.5, math.sin(t * 2.2) * 2, 0, 44 + math.sin(t * 3.1) * 3)
+				task.wait(0.03)
+			end
+		end)
+
+		local busy = false
+		local function submitEnvy(accept: boolean)
+			if busy then return end
+			busy = true
+			alive = false
+			local res = combatBossFn:InvokeServer({ action = "ResolveEnvyCopy", accept = accept })
+			if overlay.Parent then overlay:Destroy() end
+			GamepadController.ClearFocus()
+			if res and res.ok and res.snapshot then
+				AudioController.PlaySFX(if accept then "Confirm" else "Cancel", 1.15, 0.42)
+				applySnapshotToUI(res.snapshot)
+			elseif _snapshot then
+				applySnapshotToUI(_snapshot)
+			end
+		end
+
+		local simBtn = UIStyleUtil.CreateActionButton(box, "SIM", UDim2.fromOffset(170, 46), UDim2.new(0.30, 0, 1, -24), {
+			onClick = function() submitEnvy(true) end,
+		})
+		simBtn.AnchorPoint = Vector2.new(0.5, 1)
+		simBtn.ZIndex = 47
+
+		local naoBtn = UIStyleUtil.CreateActionButton(box, "NÃO", UDim2.fromOffset(170, 46), UDim2.new(0.70, 0, 1, -24), {
+			onClick = function() submitEnvy(false) end,
+		})
+		naoBtn.AnchorPoint = Vector2.new(0.5, 1)
+		naoBtn.ZIndex = 47
+		GamepadController.EnsureGroup(box)
+		GamepadController.FocusFirst(box, simBtn)
+	end
+
 	local drawPrompt = Instance.new("Frame")
 	drawPrompt.Name = "DrawPromptBanner"
 	drawPrompt.Size = UDim2.new(0, 560, 0, 74)
@@ -4105,12 +4369,16 @@ function CombatController.Show(snapshot: CombatSnapshot)
 				end
 			end
 
-			-- Selected hand card hover float & Rare neon-yellow hand glow pulse
+			-- Selected hand card hover float & Rare / Sin Capital neon hand glow pulse
 			for _, hv in _handVisuals do
 				if hv.rareGlow and hv.rareGlow.Parent then
 					local gs = hv.rareGlow:FindFirstChild("RareGlowStroke") :: UIStroke?
 					if gs then
-						gs.Transparency = 0.25 + 0.28 * math.sin(_elapsed * 4.2 + hv.phase)
+						gs.Transparency = 0.22 + 0.28 * math.sin(_elapsed * 4.2 + hv.phase)
+						local sg = gs:FindFirstChild("SinGlowGradient") :: UIGradient?
+						if sg then
+							sg.Rotation = (_elapsed * 65 + hv.phase * 40) % 360
+						end
 					end
 				end
 				if _selectedCardUid == hv.uid and hv.cardRoot.Parent then

@@ -51,11 +51,12 @@ local function isRareCard(card: CardInstance): boolean
 end
 
 local function isEligibleChestOffering(card: CardInstance): boolean
+	local isSinCap = (card.rarity == "SinCapital" or card.race == "Pecado Capital" or string.sub(card.definitionId or "", 1, 4) == "Sin_")
 	local isStone = (card.definitionId == "Stone" or card.definitionId == "GreedStone" or card.definitionId == "MineStone" or card.species == "Pedra")
 	local isSquirrel = (card.definitionId == "Squirrel" or card.definitionId == "CopySquirrel" or card.species == "Esquilo")
 	local isRare = isRareCard(card)
-	local hasValue = (card.resourceType == "Blood" or card.resourceType == "Bones") and card.cost >= 1
-	return not isStone and not isSquirrel and not isRare and hasValue
+	local hasValue = (card.resourceType == "Blood" or card.resourceType == "Bones" or card.resourceType == "Gold") and card.cost >= 1
+	return not isSinCap and not isStone and not isSquirrel and not isRare and hasValue
 end
 
 local function ensureChestModel(): Model?
@@ -1122,7 +1123,8 @@ function GreedChest3DView.Render(
 				tag.AnchorPoint = Vector2.new(0.5, 0.5)
 				tag.BackgroundColor3 = Color3.fromRGB(28, 14, 14)
 				tag.Font = ThemeConfig.Fonts.Mono
-				tag.Text = if isRareCard(card) then "CARTA RARA" else "SEM VALOR"
+				local isSinCap = (card.rarity == "SinCapital" or card.race == "Pecado Capital" or string.sub(card.definitionId or "", 1, 4) == "Sin_")
+				tag.Text = if isSinCap then "PROTEGIDA" elseif isRareCard(card) then "CARTA RARA" else "SEM VALOR"
 				tag.TextColor3 = if isRareCard(card) then Color3.fromRGB(255, 214, 84) else Color3.fromRGB(218, 118, 118)
 				tag.TextScaled = true
 				tag.ZIndex = 21

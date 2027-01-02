@@ -263,6 +263,15 @@ function DeckService.FindCard(player: Player, uid: string): (CardInstance?, numb
 	return nil, nil
 end
 
+function DeckService.IsSinCapitalCard(card: CardInstance?): boolean
+	if not card then
+		return false
+	end
+	return card.rarity == "SinCapital"
+		or card.race == "Pecado Capital"
+		or string.sub(card.definitionId or "", 1, 4) == "Sin_"
+end
+
 function DeckService.RemoveCard(player: Player, uid: string): CardInstance?
 	local state = _playerDecks[player.UserId]
 	if not state or #state.cards <= 1 then
@@ -270,6 +279,9 @@ function DeckService.RemoveCard(player: Player, uid: string): CardInstance?
 	end
 	local card, idx = DeckService.FindCard(player, uid)
 	if card and idx then
+		if DeckService.IsSinCapitalCard(card) then
+			return nil
+		end
 		table.remove(state.cards, idx)
 		DeckService.RebuildHandAndDrawPile(state)
 		return card
@@ -301,7 +313,8 @@ function DeckService.GetMostUsedEligibleCard(player: Player, includeSquirrels: b
 	for _, c in state.cards do
 		local isStone = (c.definitionId == "Stone" or c.definitionId == "GreedStone" or c.definitionId == "MineStone" or c.species == "Pedra" or (c.race :: any) == "Objeto")
 		local isSq = (c.definitionId == "Squirrel" or c.definitionId == "CopySquirrel" or c.species == "Esquilo")
-		if (not excludeStones or not isStone) and (includeSquirrels or not isSq) then
+		local isSin = DeckService.IsSinCapitalCard(c)
+		if not isSin and (not excludeStones or not isStone) and (includeSquirrels or not isSq) then
 			table.insert(eligible, c)
 		end
 	end
@@ -507,6 +520,12 @@ function DeckService.ConfirmSinStarterPack(player: Player): (boolean, string?)
 	pack.confirmed = true
 	for _, card in pack.cards do
 		table.insert(state.cards, card)
+	end
+	-- Attach the fixed Pecado Capital champion card permanently to this run (never in random pool)
+	local sinDef = CardCatalog.GetSinCapital(pack.sinId)
+	if sinDef then
+		local champInst = createCardInstanceFromDef(sinDef)
+		table.insert(state.cards, champInst)
 	end
 	DeckService.RebuildHandAndDrawPile(state)
 	return true, pack.sinId

@@ -170,6 +170,14 @@ export type GreedSaleOffer = {
 	items: { GreedSaleItem },
 }
 
+export type EnvyCopyOffer = {
+	lane: number,
+	cardUid: string,
+	cardName: string,
+	targetName: string,
+	sigils: { string },
+}
+
 export type CombatSnapshot = {
 	turn: number,
 	phase: CombatPhase,
@@ -200,6 +208,7 @@ export type CombatSnapshot = {
 	shieldedUids: { [string]: boolean }?,
 	burrowedUids: { [string]: boolean }?,
 	pendingTutorPick: boolean?,
+	pendingEnvyCopy: EnvyCopyOffer?,
 	gold: number?,
 	goldAwarded: number?,
 	greedVaultPoints: number?,
@@ -250,9 +259,9 @@ export type RunMapState = {
 	maxCandles: number,
 }
 
-export type ResourceType = "Free" | "Blood" | "Bones"
+export type ResourceType = "Free" | "Blood" | "Bones" | "Gold"
 export type CardCategory = "Predator" | "Defender" | "Specialist" | "Sacrifice" | "Mystic"
-export type CardRarity = "Common" | "Uncommon" | "Rare" | "Mythic"
+export type CardRarity = "Common" | "Uncommon" | "Rare" | "Mythic" | "SinCapital"
 
 export type StatModifier = {
 	id: string,
@@ -261,7 +270,7 @@ export type StatModifier = {
 	source: string,
 }
 
-export type CardRace = "Selvagem" | "Ave" | "Sacrifício" | "Rara" | "Raro" | "Inseto" | "Anfíbio" | "Fome" | "Caverna"
+export type CardRace = "Selvagem" | "Ave" | "Sacrifício" | "Rara" | "Raro" | "Inseto" | "Anfíbio" | "Fome" | "Caverna" | "Pecado Capital"
 
 export type CardDefinition = {
 	id: string,

@@ -802,6 +802,70 @@ CardCatalog.Definitions = {
 	GoldStatue = CardCatalog.GoldStatueToken,
 } :: { [string]: CardDefinition }
 
+-- Fixed Pecado Capital champion cards (never in normal pools; bound permanently to Sin deck pick)
+CardCatalog.SinCapitalBySin = {
+	Sloth = {
+		id = "Sin_Sloth",
+		name = "Preguiça",
+		species = "Urso",
+		race = "Pecado Capital",
+		category = "Defender",
+		illustrationId = "Sin_Sloth",
+		attack = 1,
+		maxHealth = 3,
+		cost = 1,
+		resourceType = "Blood",
+		sigils = { "Pecado da Preguiça" },
+		rarity = "SinCapital",
+		description = "15% de chance ao entrar e por turno de adormecer uma carta aleatória do oponente por 2 turnos.",
+	},
+	Gluttony = {
+		id = "Sin_Gluttony",
+		name = "Pecado da Gula",
+		species = "Javali",
+		race = "Pecado Capital",
+		category = "Predator",
+		illustrationId = "Sin_Gluttony",
+		attack = 2,
+		maxHealth = 2,
+		cost = 1,
+		resourceType = "Blood",
+		sigils = { "Pecado da Gula" },
+		rarity = "SinCapital",
+		description = "Ao matar outra carta, devora-a em pedaços de papel e gera +1 Osso para o jogador.",
+	},
+	Envy = {
+		id = "Sin_Envy",
+		name = "Pecado da Inveja",
+		species = "Serpente",
+		race = "Pecado Capital",
+		category = "Specialist",
+		illustrationId = "Sin_Envy",
+		attack = 0,
+		maxHealth = 1,
+		cost = 1,
+		resourceType = "Blood",
+		sigils = { "Pecado da Inveja" },
+		rarity = "SinCapital",
+		description = "Copia Ataque e Vida da carta inimiga à frente (e pergunta se deseja copiar o selo até o fim da batalha).",
+	},
+	Greed = {
+		id = "Sin_Greed",
+		name = "Pecado da Avareza",
+		species = "Raposa",
+		race = "Pecado Capital",
+		category = "Predator",
+		illustrationId = "Sin_Greed",
+		attack = 0,
+		maxHealth = 4,
+		cost = 5,
+		resourceType = "Gold",
+		sigils = { "Pecado da Avareza" },
+		rarity = "SinCapital",
+		description = "Custa 5 Ouro. Ataque = 1 por dezena de ouro. Gera +1 Osso e +1 Ouro em abates/ataques diretos e marca inimigos com Toque de Midas.",
+	},
+} :: { [string]: CardDefinition }
+
 for _, def in CardCatalog.CommonPool do
 	CardCatalog.Definitions[def.id] = def
 end
@@ -816,6 +880,14 @@ end
 
 for _, def in CardCatalog.GreedPool do
 	CardCatalog.Definitions[def.id] = def
+end
+
+for _, def in CardCatalog.SinCapitalBySin do
+	CardCatalog.Definitions[def.id] = def
+end
+
+function CardCatalog.GetSinCapital(sinId: string): CardDefinition?
+	return CardCatalog.SinCapitalBySin[sinId]
 end
 
 function CardCatalog.Get(id: string): CardDefinition?

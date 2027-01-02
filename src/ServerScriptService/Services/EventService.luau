@@ -210,10 +210,12 @@ local function pickGeneralEventKind(player: Player): EventKind
 	if deck then
 		local speciesCount: { [string]: number } = {}
 		for _, c in deck.cards do
-			speciesCount[c.species] = (speciesCount[c.species] or 0) + 1
-			if speciesCount[c.species] >= 2 then
-				canOfferMerge = true
-				break
+			if not DeckService.IsSinCapitalCard(c) then
+				speciesCount[c.species] = (speciesCount[c.species] or 0) + 1
+				if speciesCount[c.species] >= 2 then
+					canOfferMerge = true
+					break
+				end
 			end
 		end
 	end
@@ -469,6 +471,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			if not card then
 				return false, "Carta não encontrada."
 			end
+			if DeckService.IsSinCapitalCard(card) then
+				return false, "Cartas de Pecado Capital não podem entrar na fogueira."
+			end
 			state.campfireCardUid = uid
 			state.campfireAttempt += 1
 			local risk = EventConfig.CampfireRiskByAttempt[math.min(6, state.campfireAttempt)] or 90
@@ -532,6 +537,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			if not donor or not target then
 				return false, "Cartas inválidas."
 			end
+			if DeckService.IsSinCapitalCard(donor) then
+				return false, "Cartas de Pecado Capital não podem ser sacrificadas — apenas receber selos."
+			end
 			if #donor.sigils == 0 then
 				return false, "A carta sacrificada precisa possuir pelo menos um selo."
 			end
@@ -571,6 +579,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			if not cardA or not cardB or cardA.species ~= cardB.species then
 				return false, "As duas cartas precisam ser da mesma espécie."
 			end
+			if DeckService.IsSinCapitalCard(cardA) or DeckService.IsSinCapitalCard(cardB) then
+				return false, "Cartas de Pecado Capital não podem participar de fusão."
+			end
 
 			cardA.attack = math.min(EventConfig.MaxMergedAttack, cardA.attack + cardB.attack)
 			cardA.maxHealth = math.min(EventConfig.MaxMergedHealth, cardA.maxHealth + cardB.maxHealth)
@@ -600,6 +611,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 		end
 	elseif state.kind == "Shred" then
 		local function isEligibleShredOffering(c: CardInstance): boolean
+			if DeckService.IsSinCapitalCard(c) then
+				return false
+			end
 			if c.definitionId == "Squirrel" or c.definitionId == "Stone" then
 				return false
 			end
@@ -661,6 +675,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 		end
 	elseif state.kind == "StatLoss" then
 		local function isLivingCreatureForStatLoss(c: CardInstance): boolean
+			if DeckService.IsSinCapitalCard(c) then
+				return false
+			end
 			if c.definitionId == "Squirrel" or c.definitionId == "CopySquirrel" or c.definitionId == "Stone" or c.definitionId == "GreedStone" then
 				return false
 			end
@@ -733,7 +750,18 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 		end
 	elseif state.kind == "NegativeSigil" then
 		if action == "AcceptCurse" then
-			local card = deck.cards[math.random(1, #deck.cards)]
+			local pool: { CardInstance } = {}
+			for _, c in deck.cards do
+				if not DeckService.IsSinCapitalCard(c) then
+					table.insert(pool, c)
+				end
+			end
+			local card = if #pool > 0 then pool[math.random(1, #pool)] else nil
+			if not card then
+				state.completed = true
+				state.resultMessage = "Nenhuma carta comum disponível para amaldiçoar."
+				return true, buildSnapshot(player, state)
+			end
 			local sigil = if math.random() < 0.5 then "Frágil" else "Maldita"
 			table.insert(card.sigils, sigil)
 			state.completed = true
@@ -747,8 +775,14 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			DeckService.AddGold(player, 5)
 			local upgradedName: string? = nil
 			local chosenCard: CardInstance? = nil
-			if #deck.cards > 0 then
-				local chosen = deck.cards[math.random(1, #deck.cards)]
+			local pool: { CardInstance } = {}
+			for _, c in deck.cards do
+				if not DeckService.IsSinCapitalCard(c) then
+					table.insert(pool, c)
+				end
+			end
+			if #pool > 0 then
+				local chosen = pool[math.random(1, #pool)]
 				chosen.maxHealth += 1
 				chosen.currentHealth += 1
 				upgradedName = chosen.name
@@ -764,6 +798,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 		end
 	elseif state.kind == "BanquetTable" then
 		local function isLivingCreatureForBanquet(c: CardInstance): boolean
+			if DeckService.IsSinCapitalCard(c) then
+				return false
+			end
 			if c.definitionId == "Squirrel" or c.definitionId == "CopySquirrel" or c.definitionId == "Stone" or c.definitionId == "GreedStone" then
 				return false
 			end
@@ -815,9 +852,11 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 				local creatures: { CardInstance } = {}
 				local fallback: { CardInstance } = {}
 				for _, c in deck.cards do
-					table.insert(fallback, c)
-					if c.definitionId ~= "Squirrel" and c.definitionId ~= "CopySquirrel" and c.definitionId ~= "Stone" and c.definitionId ~= "GreedStone" then
-						table.insert(creatures, c)
+					if not DeckService.IsSinCapitalCard(c) then
+						table.insert(fallback, c)
+						if c.definitionId ~= "Squirrel" and c.definitionId ~= "CopySquirrel" and c.definitionId ~= "Stone" and c.definitionId ~= "GreedStone" then
+							table.insert(creatures, c)
+						end
 					end
 				end
 				local source = if #creatures >= 3 then table.clone(creatures) else table.clone(fallback)
@@ -840,6 +879,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			local card = DeckService.FindCard(player, tostring(payload.cardUid))
 			if not card then
 				return false, "Carta não encontrada."
+			end
+			if DeckService.IsSinCapitalCard(card) then
+				return false, "Cartas de Pecado Capital não podem entrar no espelho."
 			end
 			local copy = {
 				uid = HttpService:GenerateGUID(false),
@@ -909,6 +951,9 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			local isSquirrel = (card.definitionId == "Squirrel" or card.definitionId == "CopySquirrel" or card.species == "Esquilo")
 			local isRare = (card.rarity == "Rare" or card.race == "Rara" or (card.race :: any) == "Raro")
 			local hasValue = (card.resourceType == "Blood" or card.resourceType == "Bones") and card.cost >= 1
+			if DeckService.IsSinCapitalCard(card) then
+				return false, "Cartas de Pecado Capital não podem ser sacrificadas no baú."
+			end
 			if isRare then
 				return false, "Cartas raras não podem ser sacrificadas no baú."
 			end
@@ -1113,8 +1158,8 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 		if action == "Entwine" then
 			local cardA = DeckService.FindCard(player, tostring(payload.uidA))
 			local cardB = DeckService.FindCard(player, tostring(payload.uidB))
-			if not cardA or not cardB or cardA.uid == cardB.uid then
-				return false, "Escolha duas cartas diferentes."
+			if not cardA or not cardB or cardA.uid == cardB.uid or DeckService.IsSinCapitalCard(cardA) or DeckService.IsSinCapitalCard(cardB) then
+				return false, "Escolha duas cartas elegíveis diferentes."
 			end
 			cardA.attack += 1
 			cardA.maxHealth += 1
@@ -1130,8 +1175,8 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 		if action == "Judge" then
 			local donor = DeckService.FindCard(player, tostring(payload.donorUid))
 			local noble = DeckService.FindCard(player, tostring(payload.nobleUid))
-			if not donor or not noble or donor.uid == noble.uid then
-				return false, "Escolha duas cartas diferentes."
+			if not donor or not noble or donor.uid == noble.uid or DeckService.IsSinCapitalCard(donor) then
+				return false, "Escolha duas cartas elegíveis diferentes."
 			end
 			DeckService.RemoveCard(player, donor.uid)
 			table.insert(noble.sigils, "Aéreo")
@@ -1142,8 +1187,8 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 	elseif state.kind == "EmberForge" then
 		if action == "Forge" then
 			local card = DeckService.FindCard(player, tostring(payload.cardUid))
-			if not card then
-				return false, "Carta não encontrada."
+			if not card or DeckService.IsSinCapitalCard(card) then
+				return false, "Carta indisponível para a forja."
 			end
 			card.attack += 2
 			table.insert(card.sigils, "Frágil")
