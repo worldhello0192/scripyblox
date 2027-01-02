@@ -3,6 +3,7 @@
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AntiLuckConfig = require(ReplicatedStorage.Shared.Configs.AntiLuckConfig)
 local CardCatalog = require(ReplicatedStorage.Shared.Configs.CardCatalog)
 local DifficultyConfig = require(ReplicatedStorage.Shared.Configs.DifficultyConfig)
 local EventConfig = require(ReplicatedStorage.Shared.Configs.EventConfig)
@@ -53,7 +54,33 @@ local EventService = {}
 
 local _activeEvents: { [number]: ActiveEventState } = {}
 local _lastNegativeCount: { [number]: number } = {}
+local _badLuckStreak: { [number]: number } = {}
+local _recentOfferIds: { [number]: { string } } = {}
 local _visitedMagicCave: { [number]: boolean } = {}
+
+local function getStreak(player: Player): number
+	return _badLuckStreak[player.UserId] or 0
+end
+
+local function bumpBadLuckStreak(player: Player)
+	_badLuckStreak[player.UserId] = (_badLuckStreak[player.UserId] or 0) + 1
+end
+
+local function resetBadLuckStreak(player: Player)
+	_badLuckStreak[player.UserId] = 0
+end
+
+local function recordRecentOfferId(player: Player, defId: string)
+	local hist = _recentOfferIds[player.UserId]
+	if not hist then
+		hist = {}
+		_recentOfferIds[player.UserId] = hist
+	end
+	table.insert(hist, defId)
+	while #hist > AntiLuckConfig.Events.RecentCardOfferWindow do
+		table.remove(hist, 1)
+	end
+end
 
 local EVENT_META: { [EventKind]: { title: string, description: string } } = {
 	Campfire = {
@@ -232,8 +259,8 @@ local function pickGeneralEventKind(player: Player): EventKind
 		table.insert(candidates, { kind = "Merge", weight = 25 })
 	end
 
-	-- Prevent back-to-back extreme negative events
-	if consecutiveNeg < 2 then
+	-- Prevent back-to-back negative events (bad luck protection)
+	if consecutiveNeg < AntiLuckConfig.Events.MaxConsecutiveNegativeEvents then
 		local w = math.round(14 * negWeight)
 		table.insert(candidates, { kind = "Shred", weight = w })
 		table.insert(candidates, { kind = "StatLoss", weight = w })
@@ -309,8 +336,20 @@ local CAVE_BLESSINGS: { BlessingInfo } = {
 	},
 }
 
-local function buildPickThreePool(): { CardDefinition }
-	local pool = table.clone(CardCatalog.GetAllNonRareCards())
+local function buildPickThreePool(player: Player?): { CardDefinition }
+	local rawPool = CardCatalog.GetAllNonRareCards()
+	local recent = if player then _recentOfferIds[player.UserId] else nil
+	local pool: { CardDefinition } = {}
+	if recent and #recent > 0 then
+		for _, def in rawPool do
+			if table.find(recent, def.id) == nil then
+				table.insert(pool, def)
+			end
+		end
+	end
+	if #pool < 3 then
+		pool = table.clone(rawPool)
+	end
 	for i = #pool, 2, -1 do
 		local j = math.random(1, i)
 		pool[i], pool[j] = pool[j], pool[i]
@@ -318,6 +357,9 @@ local function buildPickThreePool(): { CardDefinition }
 	local out: { CardDefinition } = {}
 	for i = 1, math.min(3, #pool) do
 		table.insert(out, pool[i])
+		if player then
+			recordRecentOfferId(player, pool[i].id)
+		end
 	end
 	return out
 end
@@ -394,7 +436,7 @@ function EventService.StartEvent(player: Player, nodeKind: string, sinId: string
 		completed = false,
 		resultMessage = nil,
 		minerTollAmount = if kind == "MinerToll" then computeProportionalToll(playerGold) else nil,
-		pickThreeChoices = if kind == "PickThreeCards" then buildPickThreePool() else nil,
+		pickThreeChoices = if kind == "PickThreeCards" then buildPickThreePool(player) else nil,
 		costCardSlots = if kind == "CostCardChoice" then buildCostCardSlots() else nil,
 		magicCaveVisitedBefore = if kind == "MagicCave" then caveVisitedBefore else nil,
 	}
@@ -432,7 +474,7 @@ function EventService.StartExactEvent(player: Player, exactKind: EventKind): (bo
 		completed = false,
 		resultMessage = nil,
 		minerTollAmount = if exactKind == "MinerToll" then computeProportionalToll(playerGold) else nil,
-		pickThreeChoices = if exactKind == "PickThreeCards" then buildPickThreePool() else nil,
+		pickThreeChoices = if exactKind == "PickThreeCards" then buildPickThreePool(player) else nil,
 		costCardSlots = if exactKind == "CostCardChoice" then buildCostCardSlots() else nil,
 		magicCaveVisitedBefore = if exactKind == "MagicCave" then caveVisitedBefore else nil,
 	}
@@ -476,13 +518,19 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			end
 			state.campfireCardUid = uid
 			state.campfireAttempt += 1
-			local risk = EventConfig.CampfireRiskByAttempt[math.min(6, state.campfireAttempt)] or 90
+			local baseRisk = EventConfig.CampfireRiskByAttempt[math.min(6, state.campfireAttempt)] or 90
+			local streak = getStreak(player)
+			local risk = if streak >= AntiLuckConfig.Events.NegativeStreakThreshold
+				then math.max(AntiLuckConfig.Events.CampfireMinRiskPercent, baseRisk - streak * AntiLuckConfig.Events.CampfireRiskReductionPerStack)
+				else baseRisk
 			local roll = math.random(1, 100)
 			if roll <= risk then
 				DeckService.RemoveCard(player, uid)
+				bumpBadLuckStreak(player)
 				state.completed = true
 				state.resultMessage = `As chamas consumiram {card.name}! (Risco era {risk}%)`
 			else
+				resetBadLuckStreak(player)
 				if payload.stat == "Attack" then
 					card.attack += 1
 					state.resultMessage = `{card.name} ganhou +1 de Ataque! Você pode parar ou arriscar novamente.`
@@ -764,6 +812,7 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			end
 			local sigil = if math.random() < 0.5 then "Frágil" else "Maldita"
 			table.insert(card.sigils, sigil)
+			bumpBadLuckStreak(player)
 			state.completed = true
 			state.cursedCardUid = card.uid
 			state.cursedSigilName = sigil
@@ -966,7 +1015,12 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 
 			DeckService.RemoveCard(player, card.uid)
 			state.completed = true
-			if math.random() < 0.5 then
+			local streak = getStreak(player)
+			local winChance = if streak >= AntiLuckConfig.Events.NegativeStreakThreshold
+				then math.min(AntiLuckConfig.Events.GreedChestMaxWinChance, AntiLuckConfig.Events.GreedChestBaseWinChance + streak * AntiLuckConfig.Events.GreedChestPityBonusPerStack)
+				else AntiLuckConfig.Events.GreedChestBaseWinChance
+			if math.random() < winChance then
+				resetBadLuckStreak(player)
 				local rareIds: { string } = {}
 				for id, def in CardCatalog.Definitions do
 					if def.rarity == "Rare" or def.race == "Rara" or (def.race :: any) == "Raro" then
@@ -982,6 +1036,7 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 				end
 				state.resultMessage = "Um bom negócio... dessa vez."
 			else
+				bumpBadLuckStreak(player)
 				state.rewardCard = nil
 				state.rewardCardName = nil
 				state.resultMessage = "Nem tudo que reluz é ouro, mas tudo que reluz é meu."
@@ -1011,6 +1066,7 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 			end
 			victim.cost += 1
 			DeckService.RebuildHandAndDrawPile(deck)
+			bumpBadLuckStreak(player)
 			state.completed = true
 			state.cursedCardUid = victim.uid
 			state.cursedSigilName = "Pedágio"
@@ -1040,11 +1096,24 @@ function EventService.PerformAction(player: Player, payload: any): (boolean, Act
 				return false, "Opção de custo inválida."
 			end
 			local offer = slots[slot]
-			local matching = CardCatalog.GetNonRareByCostFilter(offer.cost, offer.resourceType)
+			local rawMatching = CardCatalog.GetNonRareByCostFilter(offer.cost, offer.resourceType)
+			if #rawMatching == 0 then
+				rawMatching = CardCatalog.GetAllNonRareCards()
+			end
+			local recent = _recentOfferIds[player.UserId]
+			local matching: { CardDefinition } = {}
+			if recent and #recent > 0 then
+				for _, md in rawMatching do
+					if table.find(recent, md.id) == nil then
+						table.insert(matching, md)
+					end
+				end
+			end
 			if #matching == 0 then
-				matching = CardCatalog.GetAllNonRareCards()
+				matching = rawMatching
 			end
 			local def = matching[math.random(1, #matching)]
+			recordRecentOfferId(player, def.id)
 			local added = DeckService.AddCardFromDef(player, def)
 			state.rewardCard = added
 			state.rewardCardName = def.name
@@ -1203,11 +1272,15 @@ end
 
 function EventService.ResetRunFlags(player: Player)
 	_visitedMagicCave[player.UserId] = nil
+	_badLuckStreak[player.UserId] = nil
+	_recentOfferIds[player.UserId] = nil
 end
 
 function EventService.ClearPlayer(player: Player)
 	_activeEvents[player.UserId] = nil
 	_lastNegativeCount[player.UserId] = nil
+	_badLuckStreak[player.UserId] = nil
+	_recentOfferIds[player.UserId] = nil
 	_visitedMagicCave[player.UserId] = nil
 end
 

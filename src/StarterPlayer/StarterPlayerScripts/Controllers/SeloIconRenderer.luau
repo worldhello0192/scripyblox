@@ -19,11 +19,11 @@ local NEON_HOVER_BLUE = Color3.fromRGB(92, 242, 255)
 local NEON_HOVER_STROKE = Color3.fromRGB(64, 224, 255)
 
 local SIN_SIGIL_COLORS: { [string]: { light: Color3, dark: Color3 } } = {
-	["Pecado da Preguiça"] = { light = Color3.fromRGB(112, 238, 142), dark = Color3.fromRGB(18, 80, 40) },
-	["Pecado da Gula"] = { light = Color3.fromRGB(253, 230, 98), dark = Color3.fromRGB(106, 75, 8) },
-	["Pecado da Inveja"] = { light = Color3.fromRGB(198, 130, 255), dark = Color3.fromRGB(54, 16, 88) },
-	["Pecado da Avareza"] = { light = Color3.fromRGB(255, 240, 116), dark = Color3.fromRGB(154, 104, 4) },
-	["Toque de Midas"] = { light = Color3.fromRGB(255, 230, 92), dark = Color3.fromRGB(132, 84, 8) },
+	["Pecado da Preguiça"] = { light = Color3.fromRGB(48, 255, 118), dark = Color3.fromRGB(8, 76, 32) },
+	["Pecado da Gula"] = { light = Color3.fromRGB(255, 214, 24), dark = Color3.fromRGB(116, 56, 2) },
+	["Pecado da Inveja"] = { light = Color3.fromRGB(208, 72, 255), dark = Color3.fromRGB(60, 10, 104) },
+	["Pecado da Avareza"] = { light = Color3.fromRGB(255, 236, 36), dark = Color3.fromRGB(152, 72, 2) },
+	["Toque de Midas"] = { light = Color3.fromRGB(255, 224, 28), dark = Color3.fromRGB(132, 62, 0) },
 }
 
 local function isNegativeSelo(seloId: string): boolean
@@ -45,16 +45,16 @@ function SeloIconRenderer.DrawIcon(badge: GuiObject, seloId: string)
 	local stroke = Instance.new("UIStroke")
 	stroke.Name = "PatchStroke"
 	stroke.Color = if sinPalette then sinPalette.light else INK
-	stroke.Thickness = if sinPalette then 2.2 else 1.6
+	stroke.Thickness = if sinPalette then 2.6 else 1.6
 	stroke.Parent = badge
 
 	local aura = Instance.new("Frame")
 	aura.Name = "SeloAura"
-	aura.Size = UDim2.fromScale(0.84, 0.84)
+	aura.Size = UDim2.fromScale(if sinPalette then 0.94 else 0.84, if sinPalette then 0.94 else 0.84)
 	aura.Position = UDim2.fromScale(0.5, 0.5)
 	aura.AnchorPoint = Vector2.new(0.5, 0.5)
 	aura.BackgroundColor3 = if sinPalette then Color3.fromRGB(255, 255, 255) else glowCol
-	aura.BackgroundTransparency = if sinPalette then 0.36 else 0.72
+	aura.BackgroundTransparency = if sinPalette then 0.16 else 0.72
 	aura.BorderSizePixel = 0
 	aura.ZIndex = badge.ZIndex + 1
 	aura.Parent = badge
@@ -406,7 +406,7 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 		badge.Rotation = math.sin(elapsed * 28 + phase) * 5.2
 		(scale :: UIScale).Scale = 1.18 + math.sin(elapsed * 14 + phase) * 0.04
 	else
-		badge.BackgroundColor3 = PATCH_REST_BG
+		badge.BackgroundColor3 = if sinPalette then PATCH_REST_BG:Lerp(sinPalette.dark, 0.35) else PATCH_REST_BG
 		if aura then
 			aura.BackgroundColor3 = if sinPalette
 				then Color3.fromRGB(255, 255, 255)
@@ -417,7 +417,7 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 				elseif isTollGold
 				then tollOrangeGold
 				else NEON_REST_CYANS
-			aura.BackgroundTransparency = if sinPalette then (0.28 + pulse * 0.24) elseif (isDualBlue or isTollGold) then (0.34 + pulse * 0.34) else (0.68 + pulse * 0.14)
+			aura.BackgroundTransparency = if sinPalette then (0.12 + pulse * 0.18) elseif (isDualBlue or isTollGold) then (0.34 + pulse * 0.34) else (0.68 + pulse * 0.14)
 			local sg = aura:FindFirstChild("SinSigilGrad")
 			if sg and sg:IsA("UIGradient") then
 				sg.Rotation = (elapsed * 78 + phase * 45) % 360
@@ -431,7 +431,7 @@ function SeloIconRenderer.UpdatePatchVisual(badge: GuiObject, seloId: string, ho
 				elseif isTollGold
 				then tollOrangeGold
 				else INK
-			stroke.Thickness = if (sinPalette or isDualBlue or isTollGold) then 2.2 else 1.6
+			stroke.Thickness = if sinPalette then 2.6 elseif (isDualBlue or isTollGold) then 2.2 else 1.6
 			local stg = stroke:FindFirstChild("SinSigilStrokeGrad")
 			if stg and stg:IsA("UIGradient") then
 				stg.Rotation = (elapsed * 78 + phase * 45) % 360

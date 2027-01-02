@@ -4,6 +4,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AntiLuckConfig = require(ReplicatedStorage.Shared.Configs.AntiLuckConfig)
 local CardCatalog = require(ReplicatedStorage.Shared.Configs.CardCatalog)
 local DifficultyConfig = require(ReplicatedStorage.Shared.Configs.DifficultyConfig)
 local EnemyCatalog = require(ReplicatedStorage.Shared.Configs.EnemyCatalog)
@@ -80,6 +81,8 @@ export type CombatState = {
 	rewardGranted: boolean,
 	goldAwarded: number,
 	currentGold: number,
+	drawPityMisses: number,
+	recentDrawnDefIds: { string },
 	events: { CombatEvent },
 }
 
@@ -2109,12 +2112,51 @@ function CombatService.StartCombat(
 		table.insert(handCopy, sinCapitalCard)
 	end
 
+	local activeBlessings = DeckService.GetBlessings(player)
+	local startBones = if table.find(activeBlessings, "BoneLordBlessing") ~= nil then 8 else 0
+
+	-- Anti-Azar: Garantia de jogabilidade inicial nos turnos 1-2 entre as 2 cartas aleatórias
+	local function isTurn12Playable(card: CardInstance): boolean
+		if card.resourceType == "Free" or card.cost == 0 then
+			return true
+		elseif card.resourceType == "Blood" then
+			return card.cost <= AntiLuckConfig.OpeningHand.MaxTurn12BloodCost
+		elseif card.resourceType == "Gold" then
+			return card.cost <= deck.gold
+		elseif card.resourceType == "Bones" then
+			return card.cost <= (startBones + AntiLuckConfig.OpeningHand.MaxTurn12BoneCost)
+		end
+		return false
+	end
+
 	local drawCopy: { CardInstance } = {}
+	local randomHandStartIdx = #handCopy + 1
 	for i, c in otherPool do
 		if i <= 2 then
 			table.insert(handCopy, c)
 		else
 			table.insert(drawCopy, c)
+		end
+	end
+
+	local playableRandomCount = 0
+	for idx = randomHandStartIdx, #handCopy do
+		if isTurn12Playable(handCopy[idx]) then
+			playableRandomCount += 1
+		end
+	end
+	if playableRandomCount < AntiLuckConfig.OpeningHand.MinGuaranteedPlayableRandomCards and #drawCopy > 0 and #handCopy >= randomHandStartIdx then
+		local swapDrawIdx: number? = nil
+		for dIdx, dc in drawCopy do
+			if isTurn12Playable(dc) then
+				swapDrawIdx = dIdx
+				break
+			end
+		end
+		if swapDrawIdx then
+			local replaceHandIdx = math.random(randomHandStartIdx, #handCopy)
+			handCopy[replaceHandIdx], drawCopy[swapDrawIdx] = drawCopy[swapDrawIdx], handCopy[replaceHandIdx]
+			shuffleList(drawCopy)
 		end
 	end
 
@@ -2128,9 +2170,6 @@ function CombatService.StartCombat(
 			table.insert(mirroredPool, cCopy)
 		end
 	end
-
-	local activeBlessings = DeckService.GetBlessings(player)
-	local startBones = if table.find(activeBlessings, "BoneLordBlessing") ~= nil then 8 else 0
 
 	if table.find(activeBlessings, "SquirrelBlessing") ~= nil then
 		local sqDef = CardCatalog.Get("Squirrel")
@@ -2257,6 +2296,8 @@ function CombatService.StartCombat(
 		rewardGranted = false,
 		goldAwarded = 0,
 		currentGold = deck.gold,
+		drawPityMisses = 0,
+		recentDrawnDefIds = {},
 		events = {},
 	}
 
@@ -2366,9 +2407,90 @@ function CombatService.DrawCard(player: Player, source: any, chosenCardUid: any)
 			return false, "Monte de compras vazio."
 		end
 		local pickIdx = 1
-		if table.find(state.blessings, "TricksterBlessing") ~= nil and type(chosenCardUid) == "string" then
+		local explicitTutor = table.find(state.blessings, "TricksterBlessing") ~= nil and type(chosenCardUid) == "string"
+		local function isLowCostOrPlayableDraw(c: CardInstance): boolean
+			if c.resourceType == "Free" or c.cost == 0 then
+				return true
+			elseif c.resourceType == "Blood" then
+				return c.cost <= AntiLuckConfig.CombatDraw.LowCostMaxBlood
+			elseif c.resourceType == "Gold" then
+				return c.cost <= state.currentGold
+			elseif c.resourceType == "Bones" then
+				return c.cost <= (state.bones + AntiLuckConfig.CombatDraw.LowCostMaxBonesBuffer)
+			end
+			return false
+		end
+		local function hasSynergyWithHandOrBoard(c: CardInstance): boolean
+			local activeRaces: { [string]: boolean } = {}
+			local needsBones = false
+			local needsHeavyBlood = false
+			local hasAllies = false
+			for _, hc in state.hand do
+				if hc.race and hc.race ~= "Sacrifício" then activeRaces[hc.race] = true end
+				if hc.resourceType == "Bones" then needsBones = true end
+				if hc.resourceType == "Blood" and hc.cost >= 2 then needsHeavyBlood = true end
+			end
+			for l = 1, LANE_COUNT do
+				local pc = state.playerLanes[l]
+				if pc then
+					hasAllies = true
+					if pc.race and pc.race ~= "Sacrifício" then activeRaces[pc.race] = true end
+				end
+			end
+			if c.race and activeRaces[c.race] then return true end
+			if needsBones and (SigilSystem.HasSigil(c, "Quebra Ossos") or SigilSystem.HasSigil(c, "Mutilador de Ossos") or SigilSystem.HasSigil(c, "Banquete") or SigilSystem.HasSigil(c, "Sacrifício")) then
+				return true
+			end
+			if needsHeavyBlood and (SigilSystem.HasSigil(c, "Sacrifício Digno") or SigilSystem.HasSigil(c, "Sacrifício Infinito")) then
+				return true
+			end
+			if hasAllies and (SigilSystem.HasSigil(c, "Coragem") or SigilSystem.HasSigil(c, "Líder")) then
+				return true
+			end
+			return false
+		end
+
+		if explicitTutor then
 			for i, c in state.drawPile do
 				if c.uid == chosenCardUid then
+					pickIdx = i
+					break
+				end
+			end
+		elseif #state.drawPile > 1 then
+			-- Anti-Azar: Pity ponderado + controle de repetição
+			local distinctDefs: { [string]: boolean } = {}
+			local distinctCount = 0
+			for _, dc in state.drawPile do
+				if not distinctDefs[dc.definitionId] then
+					distinctDefs[dc.definitionId] = true
+					distinctCount += 1
+				end
+			end
+			local pityActive = state.drawPityMisses >= AntiLuckConfig.CombatDraw.PityThreshold
+			local weights: { number } = {}
+			local totalW = 0
+			for i, dc in state.drawPile do
+				local w = 1.0
+				if distinctCount > 1 and table.find(state.recentDrawnDefIds, dc.definitionId) ~= nil then
+					w *= AntiLuckConfig.CombatDraw.RepeatPenaltyMultiplier
+				end
+				if pityActive then
+					if isLowCostOrPlayableDraw(dc) then
+						w *= AntiLuckConfig.CombatDraw.PlayableWeightBoost
+					end
+					if hasSynergyWithHandOrBoard(dc) then
+						w *= AntiLuckConfig.CombatDraw.SynergyWeightBoost
+					end
+				end
+				weights[i] = w
+				totalW += w
+			end
+			local roll = math.random() * totalW
+			local acc = 0
+			for i, w in weights do
+				acc += w
+				if roll <= acc then
 					pickIdx = i
 					break
 				end
@@ -2376,6 +2498,15 @@ function CombatService.DrawCard(player: Player, source: any, chosenCardUid: any)
 		end
 		local drawn = table.remove(state.drawPile, pickIdx) :: CardInstance
 		table.insert(state.hand, drawn)
+		if isLowCostOrPlayableDraw(drawn) or hasSynergyWithHandOrBoard(drawn) then
+			state.drawPityMisses = 0
+		else
+			state.drawPityMisses += 1
+		end
+		table.insert(state.recentDrawnDefIds, drawn.definitionId)
+		while #state.recentDrawnDefIds > AntiLuckConfig.CombatDraw.RecentRepeatWindow do
+			table.remove(state.recentDrawnDefIds, 1)
+		end
 	else
 		return false, "Fonte de compra inválida."
 	end
@@ -2723,27 +2854,42 @@ function CombatService.HandleBossAction(player: Player, payload: any): (boolean,
 		state.greedTollPending = nil
 
 		if not paid then
-			-- Place Pedra de Ouro (0/5, +10 gold when broken) blocking an empty player lane
-			local blockLane: number? = nil
+			-- Anti-Azar: nunca bloquear o último espaço livre do jogador com Pedra de Ouro
+			local openLaneCount = 0
 			for l = 1, LANE_COUNT do
-				if l ~= toll.lane and state.playerLanes[l] == nil then
-					blockLane = l
-					break
+				if state.playerLanes[l] == nil then
+					openLaneCount += 1
 				end
 			end
-			if not blockLane and toll.lane and state.playerLanes[toll.lane] == nil then
-				blockLane = toll.lane
-			end
-			if blockLane then
-				local boulder = createGoldBoulderCard()
-				state.playerLanes[blockLane] = boulder
-				state.boardTurns[boulder.uid] = 0
+			if openLaneCount - 1 < AntiLuckConfig.Protection.MinOpenPlayerLanesAfterObstacle then
 				pushEvent(state, {
-					kind = "Play",
+					kind = "Turn",
 					side = "Player",
-					lane = blockLane,
-					text = `A Avareza bloqueou a coluna {blockLane} com Pedra de Ouro (0⚔/5♥)!`,
+					text = "A Avareza poupou seu último espaço livre para evitar bloqueio total.",
 				})
+			else
+				-- Place Pedra de Ouro (0/5, +10 gold when broken) blocking an empty player lane
+				local blockLane: number? = nil
+				for l = 1, LANE_COUNT do
+					if l ~= toll.lane and state.playerLanes[l] == nil then
+						blockLane = l
+						break
+					end
+				end
+				if not blockLane and toll.lane and state.playerLanes[toll.lane] == nil then
+					blockLane = toll.lane
+				end
+				if blockLane then
+					local boulder = createGoldBoulderCard()
+					state.playerLanes[blockLane] = boulder
+					state.boardTurns[boulder.uid] = 0
+					pushEvent(state, {
+						kind = "Play",
+						side = "Player",
+						lane = blockLane,
+						text = `A Avareza bloqueou a coluna {blockLane} com Pedra de Ouro (0⚔/5♥)!`,
+					})
+				end
 			end
 		end
 

@@ -2,6 +2,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AntiLuckConfig = require(ReplicatedStorage.Shared.Configs.AntiLuckConfig)
 local DifficultyConfig = require(ReplicatedStorage.Shared.Configs.DifficultyConfig)
 local MapConfig = require(ReplicatedStorage.Shared.Configs.MapConfig)
 local GameTypes = require(ReplicatedStorage.Shared.Types.GameTypes)
@@ -118,8 +119,8 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 	local nodes: { [string]: MapNode } = {}
 	local nodeOrder: { string } = {}
 
-	-- Extended 11-row branching path (9 encounters before Boss) so players encounter rich events & build their deck
-	local rowLayouts = {
+	-- Extended 11-row branching path; occasionally expands 2-branch rows into a connected 3rd path
+	local rowLayouts: { { cols: { number } } } = {
 		{ cols = { 2 } },
 		{ cols = { 1, 3 } },
 		{ cols = { 1, 2, 3 } },
@@ -132,9 +133,22 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 		{ cols = { 1, 3 } },
 		{ cols = { 2 } },
 	}
+	local thirdAdded = false
+	for rIdx = 2, #rowLayouts - 1 do
+		if #rowLayouts[rIdx].cols == 2 and math.random() < AntiLuckConfig.Map.ThirdBranchChance then
+			rowLayouts[rIdx] = { cols = { 1, 2, 3 } }
+			thirdAdded = true
+		end
+	end
+	if not thirdAdded then
+		-- Guarantee occasional 3rd branch connectivity even on unlucky rolls
+		local fallbackRow = ({ 2, 4, 6, 8 })[math.random(1, 4)]
+		rowLayouts[fallbackRow] = { cols = { 1, 2, 3 } }
+	end
 
 	local rowNodeIds: { { string } } = {}
 	local commonEventBag: { string } = {}
+	local prevRowEventLabels: { [string]: boolean } = {}
 
 	local function refillCommonBag()
 		table.clear(commonEventBag)
@@ -154,6 +168,8 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 	for rowIdx, layout in rowLayouts do
 		local ids: { string } = {}
 		local usedRowEventLabels: { [string]: boolean } = {}
+		local usedKindsInRow: { [MapNodeKind]: boolean } = {}
+		local allBranchKinds: { MapNodeKind } = { "Event", "Combat", "ModifiedCombat", "Shop", "Campfire" }
 		for _, colIdx in layout.cols do
 			local id = `r{rowIdx}_c{colIdx}`
 			local kind: MapNodeKind = "Combat"
@@ -167,26 +183,50 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 				label = `Chefe: {theme.title}`
 			else
 				kind = pickBalancedKind(rowIdx, theme.exclusiveEvent)
+				if AntiLuckConfig.Map.PreventDuplicateKindsInRow and usedKindsInRow[kind] then
+					local altPool: { MapNodeKind } = {}
+					for _, kCand in allBranchKinds do
+						if not usedKindsInRow[kCand] then
+							table.insert(altPool, kCand)
+						end
+					end
+					if #altPool > 0 then
+						kind = altPool[math.random(1, #altPool)]
+					end
+				end
+				usedKindsInRow[kind] = true
+
 				if kind == "Event" then
-					if math.random() < 0.28 then
+					if math.random() < 0.28 and not usedRowEventLabels[theme.exclusiveEvent] and not prevRowEventLabels[theme.exclusiveEvent] then
 						if sinId == "Greed" then
 							label = if math.random() < 0.5 then "Baú Trancado" else "Pedágio do Mineiro"
 						else
 							label = theme.exclusiveEvent
 						end
+						usedRowEventLabels[label] = true
 					else
 						if #commonEventBag == 0 then
 							refillCommonBag()
 						end
 						local pickedIdx: number? = nil
 						for idx, candidate in commonEventBag do
-							if not usedRowEventLabels[candidate] then
+							local adjBlocked = AntiLuckConfig.Map.AvoidAdjacentEventRepeats and prevRowEventLabels[candidate]
+							if not usedRowEventLabels[candidate] and not adjBlocked then
 								pickedIdx = idx
 								break
 							end
 						end
 						if not pickedIdx then
 							refillCommonBag()
+							for idx, candidate in commonEventBag do
+								local adjBlocked = AntiLuckConfig.Map.AvoidAdjacentEventRepeats and prevRowEventLabels[candidate]
+								if not usedRowEventLabels[candidate] and not adjBlocked then
+									pickedIdx = idx
+									break
+								end
+							end
+						end
+						if not pickedIdx then
 							for idx, candidate in commonEventBag do
 								if not usedRowEventLabels[candidate] then
 									pickedIdx = idx
@@ -218,17 +258,30 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 			table.insert(nodeOrder, id)
 			table.insert(ids, id)
 		end
+		prevRowEventLabels = usedRowEventLabels
 		table.insert(rowNodeIds, ids)
 	end
 
-	-- Connect every node forward cleanly across all rows so zero paths disconnect and all reach Boss
+	-- Connect every node forward cleanly across all rows (supports 1->2, 1->3, 2->2, 2->3, 3->2, 3->3, 2->1, 3->1)
 	for r = 1, #rowLayouts - 1 do
 		local curCols = rowLayouts[r].cols
 		local nxtCols = rowLayouts[r + 1].cols
-		if #curCols == 1 and #nxtCols == 2 then
+		if #curCols == 1 then
 			local fromId = `r{r}_c{curCols[1]}`
 			for _, nc in nxtCols do
 				table.insert(nodes[fromId].nextIds, `r{r + 1}_c{nc}`)
+			end
+		elseif #nxtCols == 1 then
+			for _, cc in curCols do
+				table.insert(nodes[`r{r}_c{cc}`].nextIds, `r{r + 1}_c{nxtCols[1]}`)
+			end
+		elseif #curCols == 2 and #nxtCols == 2 then
+			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c1`)
+			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c3`)
+			if math.random() < 0.5 then
+				table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c3`)
+			else
+				table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c1`)
 			end
 		elseif #curCols == 2 and #nxtCols == 3 then
 			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c1`)
@@ -240,10 +293,12 @@ local function generateMapGraph(mapIndex: number, sinId: string, excludeMagicCav
 			table.insert(nodes[`r{r}_c2`].nextIds, `r{r + 1}_c1`)
 			table.insert(nodes[`r{r}_c2`].nextIds, `r{r + 1}_c3`)
 			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c3`)
-		elseif #curCols == 2 and #nxtCols == 1 then
-			for _, cc in curCols do
-				table.insert(nodes[`r{r}_c{cc}`].nextIds, `r{r + 1}_c{nxtCols[1]}`)
-			end
+		elseif #curCols == 3 and #nxtCols == 3 then
+			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c1`)
+			table.insert(nodes[`r{r}_c1`].nextIds, `r{r + 1}_c2`)
+			table.insert(nodes[`r{r}_c2`].nextIds, `r{r + 1}_c2`)
+			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c2`)
+			table.insert(nodes[`r{r}_c3`].nextIds, `r{r + 1}_c3`)
 		end
 	end
 

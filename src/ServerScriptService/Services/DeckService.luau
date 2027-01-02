@@ -3,6 +3,7 @@
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AntiLuckConfig = require(ReplicatedStorage.Shared.Configs.AntiLuckConfig)
 local CardCatalog = require(ReplicatedStorage.Shared.Configs.CardCatalog)
 local IllustrationCatalog = require(ReplicatedStorage.Shared.Configs.IllustrationCatalog)
 local MapConfig = require(ReplicatedStorage.Shared.Configs.MapConfig)
@@ -309,14 +310,41 @@ function DeckService.GetMostUsedEligibleCard(player: Player, includeSquirrels: b
 	if not state then
 		return nil
 	end
+	local function isTurn12Playable(c: CardInstance): boolean
+		if c.resourceType == "Free" or c.cost == 0 then
+			return true
+		elseif c.resourceType == "Blood" then
+			return c.cost <= AntiLuckConfig.OpeningHand.MaxTurn12BloodCost
+		elseif c.resourceType == "Gold" then
+			return c.cost <= state.gold
+		elseif c.resourceType == "Bones" then
+			return c.cost <= AntiLuckConfig.OpeningHand.MaxTurn12BoneCost
+		end
+		return false
+	end
+
+	local playableCount = 0
+	for _, c in state.cards do
+		if not DeckService.IsSinCapitalCard(c) and c.definitionId ~= "Stone" and isTurn12Playable(c) then
+			playableCount += 1
+		end
+	end
+
 	local eligible: { CardInstance } = {}
+	local safeFallback: { CardInstance } = {}
 	for _, c in state.cards do
 		local isStone = (c.definitionId == "Stone" or c.definitionId == "GreedStone" or c.definitionId == "MineStone" or c.species == "Pedra" or (c.race :: any) == "Objeto")
 		local isSq = (c.definitionId == "Squirrel" or c.definitionId == "CopySquirrel" or c.species == "Esquilo")
 		local isSin = DeckService.IsSinCapitalCard(c)
 		if not isSin and (not excludeStones or not isStone) and (includeSquirrels or not isSq) then
-			table.insert(eligible, c)
+			table.insert(safeFallback, c)
+			if not (AntiLuckConfig.Protection.ProtectMinimumPlayableDeckCard and playableCount <= 1 and isTurn12Playable(c) and not isSq) then
+				table.insert(eligible, c)
+			end
 		end
+	end
+	if #eligible == 0 then
+		eligible = safeFallback
 	end
 	if #eligible == 0 then
 		return nil

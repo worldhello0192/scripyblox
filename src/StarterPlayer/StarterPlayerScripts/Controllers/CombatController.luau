@@ -2138,6 +2138,7 @@ local function playTurnResolutionSequence(nextSnap: CombatSnapshot)
 		warn("[CombatController] Turn sequence error:", err)
 	end
 
+	_animating = false
 	applySnapshotToUI(nextSnap)
 
 	if nextSnap.isBoss and nextSnap.bossSinId and (nextSnap.bossPhase or 1) > prevBossPhase and nextSnap.phase ~= "Victory" and nextSnap.phase ~= "Defeat" then
@@ -2441,10 +2442,16 @@ local function bind3DBoardInteractions(
 						end
 					end
 					AudioController.PlaySFX("Confirm", 1.0, 0.4)
-					if #res.snapshot.events > 1 then
+					if res.snapshot.pendingEnvyCopy ~= nil then
+						local placed = getLaneCard(res.snapshot.playerLanes, lane) or chosenCard
+						render3DCardAtSlot(_playerCards3D, lane, pPart, placed, false)
+						_animating = false
+						applySnapshotToUI(res.snapshot)
+					elseif #res.snapshot.events > 1 then
 						render3DCardAtSlot(_playerCards3D, lane, pPart, chosenCard, false)
 						playTurnResolutionSequence(res.snapshot)
 					else
+						_animating = false
 						applySnapshotToUI(res.snapshot)
 					end
 					_animating = false

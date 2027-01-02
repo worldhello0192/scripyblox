@@ -1379,7 +1379,7 @@ function CardView.Create(parent: Instance, size: UDim2, position: UDim2, artClic
 			if data.resourceType == "Gold" then
 				costLabel.BackgroundColor3 = Color3.fromRGB(16, 12, 10)
 				costLabel.TextColor3 = Color3.fromRGB(255, 224, 88)
-				costLabel.Text = `{data.cost} 🪙`
+				costLabel.Text = `{data.cost}🪙`
 				local bgGrad = Instance.new("UIGradient")
 				bgGrad.Name = "GoldCostBgGrad"
 				bgGrad.Color = ColorSequence.new({
